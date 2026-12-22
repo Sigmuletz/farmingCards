@@ -4,6 +4,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 static int failures = 0;
 
@@ -91,7 +92,10 @@ static void TestSeedsPerHarvest(void)
         CHECK(harvest.seeds >= 1 && harvest.seeds <= 3);
         if (harvest.seeds >= 1 && harvest.seeds <= 3) counts[harvest.seeds]++;
     }
-    for (int seeds = 1; seeds <= 3; seeds++) CHECK(counts[seeds] > 800);
+    // 52%, 33% and 15%, give or take 3 points
+    CHECK(abs(counts[1] - 1560) < 90);
+    CHECK(abs(counts[2] - 990) < 90);
+    CHECK(abs(counts[3] - 450) < 90);
 }
 
 static void TestSettings(void)
@@ -115,11 +119,37 @@ static void TestSettings(void)
     SettingSet(SET_CORN_GROW_TIME, NAN);
     CHECK(SettingGet(SET_CORN_GROW_TIME) > 0);
 
-    // A maximum below the minimum gives the minimum.
+    // Chances over 100% in total favour 3 seeds.
     Harvest harvest;
-    SettingSet(SET_CORN_SEEDS_MIN, 5);
+    SettingSet(SET_CORN_TWO_SEEDS_CHANCE, 100);
+    SettingSet(SET_CORN_THREE_SEEDS_CHANCE, 100);
     FarmHarvest(&farm, 0, 0, &harvest);
-    CHECK(harvest.seeds == 5);
+    CHECK(harvest.seeds == 3);
+    ResetSettings();
+}
+
+static void TestShovel(void)
+{
+    Farm farm;
+    FarmReset(&farm, 1);
+    Tile *tile = &farm.tiles[0][0];
+
+    CHECK(!FarmPlaceCard(&farm, 0, 0, CARD_SHOVEL));
+    tile->stage = STAGE_SOIL;
+    CHECK(FarmPlaceCard(&farm, 0, 0, CARD_SHOVEL));
+    CHECK(tile->stage == STAGE_GRASS);
+
+    tile->stage = STAGE_SOIL;
+    FarmPlaceCard(&farm, 0, 0, CARD_WHEAT_SEED);
+    CHECK(!FarmPlaceCard(&farm, 0, 0, CARD_SHOVEL));    // Never destroys a crop
+    CHECK(tile->stage == STAGE_SEEDED);
+
+    SettingSet(SET_SHOVEL_TIME, 1);
+    tile->stage = STAGE_SOIL;
+    FarmPlaceCard(&farm, 0, 0, CARD_SHOVEL);
+    CHECK(!FarmPlaceCard(&farm, 0, 0, CARD_WHEAT_SEED));
+    Run(&farm, 1.1f);
+    CHECK(tile->stage == STAGE_GRASS);
     ResetSettings();
 }
 
@@ -140,6 +170,7 @@ int main(void)
     TestSun();
     TestSeedsPerHarvest();
     TestSettings();
+    TestShovel();
     TestLastSeed();
     printf(failures ? "%d checks failed\n" : "All farm checks passed\n", failures);
     return failures ? 1 : 0;

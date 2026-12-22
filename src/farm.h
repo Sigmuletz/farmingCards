@@ -15,6 +15,7 @@ typedef enum {
     CARD_CORN_SEED,
     CARD_WATER,
     CARD_SUN,
+    CARD_SHOVEL,    // Turns empty soil back into grass
     CARD_COUNT
 } Card;
 

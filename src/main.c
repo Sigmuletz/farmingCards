@@ -59,7 +59,7 @@ static Popup popups[CROP_COUNT];    // One per crop, so sweeping over a row stay
 static char message[96] = "";
 static float messageLeft = 0;
 
-static const char *const CARD_NAMES[CARD_COUNT] = { "Soil", "Wheat seed", "Corn seed", "Water", "Sun" };
+static const char *const CARD_NAMES[CARD_COUNT] = { "Soil", "Wheat seed", "Corn seed", "Water", "Sun", "Shovel" };
 static const char *const CROP_NAMES[CROP_COUNT] = { "Wheat", "Corn" };
 static const char *const SPEED_NAMES[SPEED_COUNT] = { "Normal", "Fast", "Super" };
 
@@ -249,6 +249,18 @@ static void DrawSeed(Crop crop, float x, float y, float radius)
     DrawCircleV((Vector2){ x - radius*0.2f, y - radius*0.3f }, radius*0.25f, Fade(WHITE, 0.6f));
 }
 
+static void DrawShovel(float x, float y, float height)
+{
+    const float unit = height/60;
+    const Color wood = { 168, 112, 60, 255 };
+    const Color steel = { 128, 140, 150, 255 };
+    DrawRectangleRounded((Rectangle){ x - 9*unit, y - 30*unit, 18*unit, 5*unit }, 0.8f, 4, wood);
+    DrawRectangleRec((Rectangle){ x - 2*unit, y - 28*unit, 4*unit, 36*unit }, wood);
+    DrawRectangleRounded((Rectangle){ x - 10*unit, y + 6*unit, 20*unit, 16*unit }, 0.3f, 4, steel);
+    DrawTriangle((Vector2){ x - 10*unit, y + 19*unit }, (Vector2){ x, y + 32*unit },
+                 (Vector2){ x + 10*unit, y + 19*unit }, steel);
+}
+
 static void DrawSoil(Rectangle area, bool wet)
 {
     const Color base = wet ? SOIL_WET : SOIL;
@@ -274,6 +286,7 @@ static Color CardColor(Card card)
         case CARD_SOIL: return (Color){ 206, 152, 100, 255 };
         case CARD_WATER: return (Color){ 110, 190, 250, 255 };
         case CARD_SUN: return SUN;
+        case CARD_SHOVEL: return PAPER;
         default: return WHEAT;
     }
 }
@@ -324,6 +337,8 @@ static void DrawTile(int x, int y)
             DrawDrop(centerX, area.y + 12 + 12*progress, 5);
         else if (tile->applying == CARD_SUN)
             DrawSun(centerX, area.y + 16, 6);
+        else if (tile->applying == CARD_SHOVEL)
+            DrawShovel(centerX, area.y + 12 + 4*progress, 24);
         else
             DrawSeed(CardCrop(tile->applying), centerX, area.y + 8 + 12*progress, 4);
         DrawBar(area, progress, CardColor(tile->applying));
@@ -380,6 +395,7 @@ static void DrawCardPicture(Card card, float x, float y, float scale)
             break;
         case CARD_WATER: DrawDrop(x, y + 12*scale, 22*scale); break;
         case CARD_SUN: DrawSun(x, y, 20*scale); break;
+        case CARD_SHOVEL: DrawShovel(x, y, 84*scale); break;
         default: break;
     }
 }
@@ -387,6 +403,7 @@ static void DrawCardPicture(Card card, float x, float y, float scale)
 static const char *CardNote(Card card)
 {
     if (card == CARD_SUN) return TextFormat("Grows %gx", SettingGet(SET_SUN_BOOST));
+    if (card == CARD_SHOVEL) return "Removes soil";
     if (IsSeedCard(card))
         return TextFormat("Grows in %gs", SettingGet(CropSetting(CardCrop(card), SET_WHEAT_GROW_TIME)));
     return TextFormat("Takes %gs", CardApplyTime(card));
@@ -439,18 +456,12 @@ static void DrawBarn(void)
     DrawText(clock, SIDE_X + SIDE_WIDTH - MeasureText(clock, 20), 154, 20, INK);
 }
 
-static void DrawSteps(void)
-{
-    static const char *const STEPS[] = { "1. Soil", "2. Seed", "3. Water", "4. Click ripe", "    crops" };
-    const Rectangle area = CardRect(CARD_COUNT);
-    DrawText("How to grow", (int)area.x + 8, (int)area.y + 16, 20, INK);
-    for (int i = 0; i < 5; i++) DrawText(STEPS[i], (int)area.x + 8, (int)area.y + 52 + i*28, 20, INK_SOFT);
-}
-
 static const char *TileNote(int x, int y)
 {
     const Tile *tile = &farm.tiles[y][x];
     const char *crop = CROP_NAMES[tile->crop];
+    if (tile->applying == CARD_SHOVEL)
+        return TextFormat("Removing soil, %.1fs left", fmaxf(CardApplyTime(CARD_SHOVEL) - tile->applyElapsed, 0));
     if (tile->applying != CARD_NONE)
         return TextFormat("Applying %s, %.1fs left", TextToLower(CARD_NAMES[tile->applying]),
             fmaxf(CardApplyTime(tile->applying) - tile->applyElapsed, 0));
@@ -471,9 +482,12 @@ static const char *TileNote(int x, int y)
 static void DrawStatus(void)
 {
     int x, y;
-    if (messageLeft > 0) DrawText(message, SIDE_X, 660, 20, BAD);
-    else if (TileAt(GetMousePosition(), &x, &y)) DrawText(TileNote(x, y), SIDE_X, 660, 20, INK);
-    else DrawText("Space: pause    1, 2, 3: speed", SIDE_X, 660, 20, INK_SOFT);
+    if (messageLeft > 0) DrawText(message, SIDE_X, 648, 20, BAD);
+    else if (TileAt(GetMousePosition(), &x, &y)) DrawText(TileNote(x, y), SIDE_X, 648, 20, INK);
+    else {
+        DrawText("Drag soil, seed, then water. Click ripe crops.", SIDE_X, 648, 20, INK_SOFT);
+        DrawText("Space: pause    1, 2, 3: speed", SIDE_X, 676, 20, INK_SOFT);
+    }
 }
 
 static void DrawDraggedCard(void)
@@ -506,7 +520,6 @@ static void DrawGame(void)
             !paused && speed == (Speed)i);
     DrawBarn();
     for (int card = 0; card < CARD_COUNT; card++) DrawCard(card);
-    DrawSteps();
     DrawStatus();
     DrawPopups();
     DrawDraggedCard();
