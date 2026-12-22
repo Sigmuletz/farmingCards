@@ -19,6 +19,17 @@ Crop CardCrop(Card card)
     return (card == CARD_CORN_SEED || card == CARD_CORN) ? CROP_CORN : CROP_WHEAT;
 }
 
+Tool CardTool(Card card)
+{
+    if (card == CARD_WATER) return TOOL_WATERING_CAN;
+    return IsSeedCard(card) ? TOOL_HOE : TOOL_NONE;
+}
+
+int ToolCoins(Tool tool)
+{
+    return (int)SettingGet(SET_WATERING_CAN_COINS + (int)tool);
+}
+
 int CropSetting(Crop crop, int wheatSetting)
 {
     return wheatSetting + (int)crop*(SET_CORN_GROW_TIME - SET_WHEAT_GROW_TIME);
@@ -233,6 +244,61 @@ bool FarmPlaceCard(Farm *farm, int x, int y, Card card)
     }
     StartApplying(tile, card);
     return true;
+}
+
+const char *FarmCheckBuyTool(const Farm *farm, Tool tool)
+{
+    if (farm->tools[tool] != TOOL_FOR_SALE) return "You have this tool already";
+    return (farm->coins >= ToolCoins(tool)) ? NULL : "Not enough coins for this tool";
+}
+
+bool FarmBuyTool(Farm *farm, Tool tool)
+{
+    if (FarmCheckBuyTool(farm, tool) != NULL) return false;
+    farm->coins -= ToolCoins(tool);
+    farm->tools[tool] = TOOL_ON;
+    return true;
+}
+
+void FarmToggleTool(Farm *farm, Tool tool)
+{
+    if (farm->tools[tool] == TOOL_FOR_SALE) return;
+    farm->tools[tool] = (farm->tools[tool] == TOOL_ON) ? TOOL_OFF : TOOL_ON;
+}
+
+Block FarmBlock(const Farm *farm, int x, int y, Tool tool)
+{
+    const bool on = tool != TOOL_NONE && farm->tools[tool] == TOOL_ON;
+    const int size = on ? (int)SettingGet(SET_TOOL_SIZE) : 1;
+    // At the right and bottom edges the block shifts to stay on the field.
+    const int last = FARM_SIZE - size;
+    return (Block){ (x > last) ? last : x, (y > last) ? last : y, size };
+}
+
+const char *FarmCheckBlock(const Farm *farm, int x, int y, Card card)
+{
+    // The tile under the pointer gives the reason if no tile can take the card.
+    const char *problem = FarmCheckCard(farm, x, y, card);
+    if (problem == NULL || x < 0 || y < 0 || x >= FARM_SIZE || y >= FARM_SIZE) return problem;
+
+    const Block block = FarmBlock(farm, x, y, CardTool(card));
+    for (int row = block.y; row < block.y + block.size; row++)
+        for (int column = block.x; column < block.x + block.size; column++)
+            if (FarmCheckCard(farm, column, row, card) == NULL) return NULL;
+    return problem;
+}
+
+int FarmPlaceBlock(Farm *farm, int x, int y, Card card)
+{
+    if (FarmCheckBlock(farm, x, y, card) != NULL) return 0;
+
+    // The tile under the pointer goes first, in case there are too few seeds for all of them.
+    int placed = FarmPlaceCard(farm, x, y, card) ? 1 : 0;
+    const Block block = FarmBlock(farm, x, y, CardTool(card));
+    for (int row = block.y; row < block.y + block.size; row++)
+        for (int column = block.x; column < block.x + block.size; column++)
+            if ((column != x || row != y) && FarmPlaceCard(farm, column, row, card)) placed++;
+    return placed;
 }
 
 const char *FarmCheckHarvest(const Farm *farm, int x, int y)

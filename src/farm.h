@@ -23,6 +23,17 @@ typedef enum {
     CARD_COUNT
 } Card;
 
+// Bought once, then kept. A tool that is on makes its action cover a block of squares.
+typedef enum {
+    TOOL_NONE = -1,
+    TOOL_WATERING_CAN,  // Water cards
+    TOOL_HOE,           // Seed cards
+    TOOL_SICKLE,        // Harvesting
+    TOOL_COUNT
+} Tool;
+
+typedef enum { TOOL_FOR_SALE, TOOL_OFF, TOOL_ON } ToolState;
+
 typedef enum {
     STAGE_GRASS,
     STAGE_SOIL,     // Ready for a seed
@@ -47,6 +58,7 @@ typedef struct {
     int seeds[CROP_COUNT];
     int crops[CROP_COUNT];              // Harvested and not discarded yet
     int coins;
+    ToolState tools[TOOL_COUNT];
     double time;                        // Game seconds since the farm started
     unsigned int random;
 } Farm;
@@ -57,6 +69,12 @@ typedef struct {
     int yield;
 } Harvest;
 
+// A square group of tiles that one action covers
+typedef struct {
+    int x, y;   // Top left tile
+    int size;   // Tiles per side
+} Block;
+
 void FarmReset(Farm *farm, unsigned int randomSeed);
 void FarmUpdate(Farm *farm, float seconds);
 
@@ -65,6 +83,17 @@ const char *FarmCheckCard(const Farm *farm, int x, int y, Card card);
 bool FarmPlaceCard(Farm *farm, int x, int y, Card card);
 const char *FarmCheckHarvest(const Farm *farm, int x, int y);    // Like FarmCheckCard
 bool FarmHarvest(Farm *farm, int x, int y, Harvest *result);
+
+const char *FarmCheckBuyTool(const Farm *farm, Tool tool);      // Like FarmCheckCard
+bool FarmBuyTool(Farm *farm, Tool tool);    // The new tool is on
+void FarmToggleTool(Farm *farm, Tool tool); // Does nothing for a tool you don't own
+
+// The tiles that an action on tile x, y covers. It is 1 tile unless the tool is on.
+Block FarmBlock(const Farm *farm, int x, int y, Tool tool);
+
+// Like FarmCheckCard and FarmPlaceCard, for every tile the card covers. Tiles that can't take the card are skipped.
+const char *FarmCheckBlock(const Farm *farm, int x, int y, Card card);  // NULL if at least 1 tile can take it
+int FarmPlaceBlock(Farm *farm, int x, int y, Card card);                // Returns how many tiles took it
 
 // Harvested crops need storage. Seeds don't.
 int FarmStored(const Farm *farm);
@@ -79,6 +108,8 @@ int FarmDiscard(Farm *farm, Card card, int count);          // Returns the coins
 
 bool IsSeedCard(Card card);
 bool IsCropCard(Card card);
+Tool CardTool(Card card);               // The tool that spreads this card, or TOOL_NONE
+int ToolCoins(Tool tool);               // Price
 Crop CardCrop(Card card);               // Only for the seed and crop cards
 int CardCoins(Card card);               // Coins for discarding one
 float CardApplyTime(Card card);

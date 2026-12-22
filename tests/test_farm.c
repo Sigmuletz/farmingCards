@@ -266,6 +266,68 @@ static void TestStorage(void)
     ResetSettings();
 }
 
+static void TestBuyingTools(void)
+{
+    Farm farm;
+    FarmReset(&farm, 1);
+    farm.coins = 9;
+    CHECK(!FarmBuyTool(&farm, TOOL_HOE));
+    FarmToggleTool(&farm, TOOL_HOE);                        // Can't switch on a tool you don't own
+    CHECK(farm.coins == 9 && farm.tools[TOOL_HOE] == TOOL_FOR_SALE);
+
+    farm.coins = 25;
+    CHECK(FarmBuyTool(&farm, TOOL_HOE));
+    CHECK(farm.coins == 15 && farm.tools[TOOL_HOE] == TOOL_ON);
+    CHECK(farm.tools[TOOL_WATERING_CAN] == TOOL_FOR_SALE && farm.tools[TOOL_SICKLE] == TOOL_FOR_SALE);
+    CHECK(!FarmBuyTool(&farm, TOOL_HOE) && farm.coins == 15);
+    FarmToggleTool(&farm, TOOL_HOE);
+    CHECK(farm.tools[TOOL_HOE] == TOOL_OFF);
+    CHECK(!FarmBuyTool(&farm, TOOL_HOE) && farm.coins == 15);
+
+    SettingSet(SET_SICKLE_COINS, 15);
+    CHECK(FarmBuyTool(&farm, TOOL_SICKLE) && farm.coins == 0);
+    ResetSettings();
+}
+
+static void TestToolBlocks(void)
+{
+    Farm farm;
+    FarmReset(&farm, 1);
+    for (int y = 0; y < FARM_SIZE; y++)
+        for (int x = 0; x < FARM_SIZE; x++) farm.tiles[y][x].stage = STAGE_SOIL;
+    farm.seeds[CROP_WHEAT] = 9;
+
+    // One square without the tools, four with them.
+    CHECK(FarmPlaceBlock(&farm, 0, 0, CARD_WHEAT_SEED) == 1);
+    farm.tools[TOOL_HOE] = TOOL_ON;
+    CHECK(FarmPlaceBlock(&farm, 4, 4, CARD_WHEAT_SEED) == 4 && farm.seeds[CROP_WHEAT] == 4);
+    CHECK(farm.tiles[5][5].stage == STAGE_SEEDED && farm.tiles[4][6].stage == STAGE_SOIL);
+    CHECK(FarmPlaceBlock(&farm, 4, 4, CARD_WHEAT_SEED) == 0 && farm.seeds[CROP_WHEAT] == 4);
+    CHECK(FarmPlaceBlock(&farm, 5, 5, CARD_WHEAT_SEED) == 3);   // Skips the planted square
+
+    // The last seed goes to the square under the pointer, also when the edge shifts the block.
+    CHECK(FarmPlaceBlock(&farm, FARM_SIZE - 1, FARM_SIZE - 1, CARD_WHEAT_SEED) == 1);
+    CHECK(farm.tiles[FARM_SIZE - 1][FARM_SIZE - 1].stage == STAGE_SEEDED && farm.seeds[CROP_WHEAT] == 0);
+    CHECK(FarmPlaceBlock(&farm, 10, 10, CARD_WHEAT_SEED) == 0);
+    CHECK(FarmPlaceBlock(&farm, FARM_SIZE, 0, CARD_CORN_SEED) == 0 && FarmPlaceBlock(&farm, -1, 0, CARD_CORN_SEED) == 0);
+
+    CHECK(FarmPlaceBlock(&farm, 4, 4, CARD_WATER) == 1);        // The hoe doesn't spread water
+    farm.tools[TOOL_WATERING_CAN] = TOOL_ON;
+    CHECK(FarmPlaceBlock(&farm, 4, 4, CARD_WATER) == 3);
+    Run(&farm, 1.1f);
+    CHECK(FarmPlaceBlock(&farm, 4, 4, CARD_SUN) == 1);          // No tool spreads sun
+
+    Block block = FarmBlock(&farm, FARM_SIZE - 1, 3, TOOL_SICKLE);
+    CHECK(block.x == FARM_SIZE - 1 && block.y == 3 && block.size == 1);
+    farm.tools[TOOL_SICKLE] = TOOL_ON;
+    block = FarmBlock(&farm, FARM_SIZE - 1, 3, TOOL_SICKLE);
+    CHECK(block.x == FARM_SIZE - 2 && block.y == 3 && block.size == 2);
+    SettingSet(SET_TOOL_SIZE, 16);
+    block = FarmBlock(&farm, 7, 7, TOOL_SICKLE);
+    CHECK(block.x == 0 && block.y == 0 && block.size == 16);
+    ResetSettings();
+}
+
 int main(void)
 {
     TestGrowing();
@@ -277,6 +339,8 @@ int main(void)
     TestDiscard();
     TestWarehouse();
     TestStorage();
+    TestBuyingTools();
+    TestToolBlocks();
     printf(failures ? "%d checks failed\n" : "All farm checks passed\n", failures);
     return failures ? 1 : 0;
 }
