@@ -21,17 +21,19 @@ Drag cards onto the 16x16 field. The game runs in real time.
 7. Drag spare seeds, wheat or corn onto the **discard pile** for coins. The left
    half takes one card and the right half takes all of them. Wheat and corn give
    2 coins each and seeds give 1. Your last seed of each crop always stays.
-8. You can hold 20 crops at first. When storage is full, ripe crops wait on the
-   field. Drag a **warehouse** onto 2 empty squares, side by side, to hold 50
-   more. It costs 10 corn and 10 coins and takes 10 seconds to build. Seeds
-   don't take up storage, and a warehouse can't be removed.
-9. Tools cost 10 coins each. Click one to buy it, and click it again to turn it
-   off or on. While it is on, one action covers a 2x2 block of plots:
-   - **Watering can**: a water card waters 4 plots.
-   - **Hoe**: a seed card plants 4 seeds, and uses 4.
-   - **Sickle**: a click harvests 4 plots.
+8. Harvested crops go to your hand. You can hold as many as you like, but the
+   cards get squeezed together until they are hard to pick out.
+9. Drag a **warehouse** onto 2 empty squares, side by side, to take up to 50
+   crops out of your hand. It costs 10 corn and 10 coins and takes 10 seconds to
+   build. It can't be removed. Drag crops from the **Stored** box to discard
+   them.
+10. Tools cost 10 coins each. Click one to buy it, and click it again to turn it
+    off or on. While it is on, one action covers a 2x2 block of plots:
+    - **Watering can**: a water card waters 4 plots.
+    - **Hoe**: a seed card plants 4 seeds, and uses 4.
+    - **Sickle**: a click harvests 4 plots.
 
-   Plots in the block that can't be used are skipped.
+    Plots in the block that can't be used are skipped.
 
 Space pauses, and 1, 2 and 3 pick normal, fast and super speed. You can place
 cards and harvest while paused. Soil, water and sun cards never run out.

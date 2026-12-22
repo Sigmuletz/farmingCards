@@ -146,19 +146,21 @@ static void UpdateTile(Tile *tile, float seconds)
     Grow(tile, seconds);
 }
 
-void FarmUpdate(Farm *farm, float seconds)
+static int CountCrops(const int crops[CROP_COUNT])
 {
-    farm->time += seconds;
-    for (int y = 0; y < FARM_SIZE; y++)
-        for (int x = 0; x < FARM_SIZE; x++)
-            UpdateTile(&farm->tiles[y][x], seconds);
+    int count = 0;
+    for (int crop = 0; crop < CROP_COUNT; crop++) count += crops[crop];
+    return count;
+}
+
+int FarmHandSize(const Farm *farm)
+{
+    return CountCrops(farm->hand);
 }
 
 int FarmStored(const Farm *farm)
 {
-    int stored = 0;
-    for (int crop = 0; crop < CROP_COUNT; crop++) stored += farm->crops[crop];
-    return stored;
+    return CountCrops(farm->crops) - FarmHandSize(farm);
 }
 
 int FarmCapacity(const Farm *farm)
@@ -167,7 +169,37 @@ int FarmCapacity(const Farm *farm)
     for (int y = 0; y < FARM_SIZE; y++)
         for (int x = 0; x < FARM_SIZE; x++)
             if (farm->tiles[y][x].stage == STAGE_WAREHOUSE && farm->tiles[y][x].part == 0) warehouses++;
-    return (int)SettingGet(SET_BASE_STORAGE) + warehouses*(int)SettingGet(SET_WAREHOUSE_STORAGE);
+    return warehouses*(int)SettingGet(SET_WAREHOUSE_STORAGE);
+}
+
+// Moves crops from the hand into free warehouse space, or back out if the warehouses got smaller in Admin.
+static void FillWarehouses(Farm *farm)
+{
+    int room = FarmCapacity(farm) - FarmStored(farm);
+    for (int crop = 0; crop < CROP_COUNT && room != 0; crop++) {
+        int moved = room;
+        if (moved > farm->hand[crop]) moved = farm->hand[crop];
+        if (moved < farm->hand[crop] - farm->crops[crop]) moved = farm->hand[crop] - farm->crops[crop];
+        farm->hand[crop] -= moved;
+        room -= moved;
+    }
+}
+
+// Crops leave the hand before the warehouses.
+static void SpendCrops(Farm *farm, Crop crop, int count)
+{
+    farm->crops[crop] -= count;
+    farm->hand[crop] = (farm->hand[crop] > count) ? farm->hand[crop] - count : 0;
+    FillWarehouses(farm);
+}
+
+void FarmUpdate(Farm *farm, float seconds)
+{
+    farm->time += seconds;
+    for (int y = 0; y < FARM_SIZE; y++)
+        for (int x = 0; x < FARM_SIZE; x++)
+            UpdateTile(&farm->tiles[y][x], seconds);
+    FillWarehouses(farm);   // A warehouse may be finished now
 }
 
 int WarehouseLeft(int x)
@@ -227,7 +259,7 @@ bool FarmPlaceCard(Farm *farm, int x, int y, Card card)
     if (FarmCheckCard(farm, x, y, card) != NULL) return false;
 
     if (card == CARD_WAREHOUSE) {
-        farm->crops[CROP_CORN] -= (int)SettingGet(SET_WAREHOUSE_CORN);
+        SpendCrops(farm, CROP_CORN, (int)SettingGet(SET_WAREHOUSE_CORN));
         farm->coins -= (int)SettingGet(SET_WAREHOUSE_COINS);
         for (int part = 0; part < WAREHOUSE_TILES; part++) {
             Tile *tile = &farm->tiles[y][WarehouseLeft(x) + part];
@@ -301,23 +333,13 @@ int FarmPlaceBlock(Farm *farm, int x, int y, Card card)
     return placed;
 }
 
-const char *FarmCheckHarvest(const Farm *farm, int x, int y)
-{
-    if (x < 0 || y < 0 || x >= FARM_SIZE || y >= FARM_SIZE) return "Nothing to harvest";
-
-    const Tile *tile = &farm->tiles[y][x];
-    if (tile->stage != STAGE_RIPE) return "Nothing to harvest";
-
-    // A ripe crop waits on the field until all of it fits.
-    const int yield = (int)SettingGet(CropSetting(tile->crop, SET_WHEAT_YIELD));
-    return (FarmStored(farm) + yield <= FarmCapacity(farm)) ? NULL : "Storage full. Discard or build a warehouse.";
-}
-
 bool FarmHarvest(Farm *farm, int x, int y, Harvest *result)
 {
-    if (FarmCheckHarvest(farm, x, y) != NULL) return false;
+    if (x < 0 || y < 0 || x >= FARM_SIZE || y >= FARM_SIZE) return false;
 
     Tile *tile = &farm->tiles[y][x];
+    if (tile->stage != STAGE_RIPE) return false;
+
     const Crop crop = tile->crop;
     *result = (Harvest){
         .crop = crop,
@@ -326,6 +348,8 @@ bool FarmHarvest(Farm *farm, int x, int y, Harvest *result)
     };
     farm->seeds[crop] += result->seeds;
     farm->crops[crop] += result->yield;
+    farm->hand[crop] += result->yield;
+    FillWarehouses(farm);
 
     // The soil stays until it is removed with the shovel. The next crop needs its own seed, water and sun.
     *tile = (Tile){ .stage = STAGE_SOIL, .applying = CARD_NONE };
@@ -353,8 +377,8 @@ int FarmDiscard(Farm *farm, Card card, int count)
     if (count > available) count = available;
     if (count <= 0) return 0;
 
-    int *owned = IsSeedCard(card) ? farm->seeds : farm->crops;
-    owned[CardCrop(card)] -= count;
+    if (IsSeedCard(card)) farm->seeds[CardCrop(card)] -= count;
+    else SpendCrops(farm, CardCrop(card), count);
 
     const int earned = count*CardCoins(card);
     farm->coins += earned;
