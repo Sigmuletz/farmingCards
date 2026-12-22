@@ -16,6 +16,8 @@ typedef enum {
     CARD_WATER,
     CARD_SUN,
     CARD_SHOVEL,    // Turns empty soil back into grass
+    CARD_WHEAT,     // Harvested crops can only be discarded for coins
+    CARD_CORN,
     CARD_COUNT
 } Card;
 
@@ -39,7 +41,8 @@ typedef struct {
 typedef struct {
     Tile tiles[FARM_SIZE][FARM_SIZE];   // [y][x]
     int seeds[CROP_COUNT];
-    int harvested[CROP_COUNT];
+    int crops[CROP_COUNT];              // Harvested and not discarded yet
+    int coins;
     double time;                        // Game seconds since the farm started
     unsigned int random;
 } Farm;
@@ -58,7 +61,15 @@ const char *FarmCheckCard(const Farm *farm, int x, int y, Card card);
 bool FarmPlaceCard(Farm *farm, int x, int y, Card card);
 bool FarmHarvest(Farm *farm, int x, int y, Harvest *result);
 
-Crop CardCrop(Card card);               // Only for the seed cards
+// The discard pile turns seeds and harvested crops into coins.
+const char *FarmCheckDiscard(const Farm *farm, Card card);  // Like FarmCheckCard
+int FarmDiscardable(const Farm *farm, Card card);           // How many can go now
+int FarmDiscard(Farm *farm, Card card, int count);          // Returns the coins earned
+
+bool IsSeedCard(Card card);
+bool IsCropCard(Card card);
+Crop CardCrop(Card card);               // Only for the seed and crop cards
+int CardCoins(Card card);               // Coins for discarding one
 float CardApplyTime(Card card);
 int CropSetting(Crop crop, int wheatSetting);
 

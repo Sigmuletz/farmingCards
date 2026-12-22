@@ -53,7 +53,7 @@ static void TestGrowing(void)
 
     CHECK(FarmHarvest(&farm, 0, 0, &harvest));
     CHECK(harvest.crop == CROP_WHEAT && harvest.yield == 1);
-    CHECK(farm.harvested[CROP_WHEAT] == 1 && farm.harvested[CROP_CORN] == 0);
+    CHECK(farm.crops[CROP_WHEAT] == 1 && farm.crops[CROP_CORN] == 0);
     CHECK(farm.seeds[CROP_WHEAT] == 2 + harvest.seeds);
     CHECK(tile->stage == STAGE_SOIL);
 }
@@ -164,6 +164,42 @@ static void TestLastSeed(void)
     CHECK(!FarmPlaceCard(&farm, FARM_SIZE, 0, CARD_SOIL));
 }
 
+static void TestDiscard(void)
+{
+    Farm farm;
+    FarmReset(&farm, 1);
+    CHECK(farm.coins == 0);
+
+    // Cards that never run out would be endless coins.
+    CHECK(FarmCheckDiscard(&farm, CARD_SOIL) != NULL && FarmDiscard(&farm, CARD_SOIL, 1) == 0);
+    CHECK(FarmCheckDiscard(&farm, CARD_WHEAT) != NULL && FarmDiscard(&farm, CARD_WHEAT, 1) == 0);
+
+    farm.crops[CROP_WHEAT] = 5;
+    farm.crops[CROP_CORN] = 4;
+    CHECK(FarmCheckDiscard(&farm, CARD_WHEAT) == NULL);
+    CHECK(!FarmPlaceCard(&farm, 0, 0, CARD_WHEAT));
+    CHECK(FarmDiscard(&farm, CARD_WHEAT, 1) == 2);
+    CHECK(farm.crops[CROP_WHEAT] == 4 && farm.crops[CROP_CORN] == 4 && farm.coins == 2);
+    CHECK(FarmDiscard(&farm, CARD_WHEAT, 99) == 8);
+    CHECK(farm.crops[CROP_WHEAT] == 0 && farm.coins == 10);
+    CHECK(FarmDiscard(&farm, CARD_CORN, -1) == 0 && farm.crops[CROP_CORN] == 4);
+
+    // One seed of each crop always stays.
+    CHECK(FarmDiscardable(&farm, CARD_CORN_SEED) == 2);
+    CHECK(FarmDiscard(&farm, CARD_CORN_SEED, 3) == 2);
+    CHECK(farm.seeds[CROP_CORN] == 1 && farm.seeds[CROP_WHEAT] == 3 && farm.coins == 12);
+    CHECK(FarmCheckDiscard(&farm, CARD_CORN_SEED) != NULL && FarmDiscard(&farm, CARD_CORN_SEED, 1) == 0);
+
+    SettingSet(SET_CORN_COINS, 7);
+    SettingSet(SET_WHEAT_SEED_COINS, 5);
+    SettingSet(SET_START_COINS, 20);
+    CHECK(FarmDiscard(&farm, CARD_CORN, 1) == 7);
+    CHECK(FarmDiscard(&farm, CARD_WHEAT_SEED, 1) == 5);
+    FarmReset(&farm, 1);
+    CHECK(farm.coins == 20 && farm.crops[CROP_CORN] == 0);
+    ResetSettings();
+}
+
 int main(void)
 {
     TestGrowing();
@@ -172,6 +208,7 @@ int main(void)
     TestSettings();
     TestShovel();
     TestLastSeed();
+    TestDiscard();
     printf(failures ? "%d checks failed\n" : "All farm checks passed\n", failures);
     return failures ? 1 : 0;
 }
