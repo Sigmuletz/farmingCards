@@ -57,6 +57,13 @@ typedef struct {
     int part;           // Which square of a warehouse this is, from the left. Also set while building.
 } Tile;
 
+// Everything the farm can own
+typedef struct {
+    int crops[CROP_COUNT];
+    int seeds[CROP_COUNT];
+    int coins;
+} Goods;
+
 typedef struct {
     Tile tiles[FARM_SIZE][FARM_SIZE];   // [y][x]
     int seeds[CROP_COUNT];
@@ -67,6 +74,11 @@ typedef struct {
     int toolPlots[TOOL_COUNT];          // Tiles left, for the tools you own
     double time;                        // Game seconds since the farm started
     unsigned int random;
+
+    // Totals since the farm started, for the graph. What was used is gained minus owned.
+    Goods gained;                       // Counts what the farm started with
+    int cardsUsed[CARD_COUNT];
+    int toolPlotsUsed[TOOL_COUNT];
 } Farm;
 
 typedef struct {
