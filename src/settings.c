@@ -28,6 +28,7 @@ static Setting settings[SET_COUNT] = {
     [SET_HOE_COINS]          = SETTING("hoeCoins",         "Tools", "Hoe price in coins",          "", 0, 9999, 1, 10),
     [SET_SICKLE_COINS]       = SETTING("sickleCoins",      "Tools", "Sickle price in coins",       "", 0, 9999, 1, 10),
     [SET_TOOL_SIZE]          = SETTING("toolSize",         "Tools", "Plots per side (2 is 2x2)",   "", 1, 16, 1, 2),
+    [SET_TOOL_USES]          = SETTING("toolUses",         "Tools", "Uses before a tool wears out", "", 1, 9999, 1, 5),
 
     [SET_WHEAT_GROW_TIME]   = SETTING("wheatGrowTime",   "Wheat", "Time to mature",           "s", 0.1, 3600, 0.1, 10),
     [SET_WHEAT_TWO_SEEDS_CHANCE]   = SETTING("wheatTwoSeedsChance",   "Wheat", "Chance of 2 seeds", "%", 0, 100, 1, 33),

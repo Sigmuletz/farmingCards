@@ -23,7 +23,7 @@ typedef enum {
     CARD_COUNT
 } Card;
 
-// Bought once, then kept. A tool that is on makes its action cover a block of squares.
+// A tool that is on makes its action cover a block of tiles. It wears out after a number of uses.
 typedef enum {
     TOOL_NONE = -1,
     TOOL_WATERING_CAN,  // Water cards
@@ -60,6 +60,7 @@ typedef struct {
     int hand[CROP_COUNT];               // The part of crops that no warehouse has room for
     int coins;
     ToolState tools[TOOL_COUNT];
+    int toolUses[TOOL_COUNT];           // Uses left, for the tools you own
     double time;                        // Game seconds since the farm started
     unsigned int random;
 } Farm;
@@ -94,6 +95,9 @@ Block FarmBlock(const Farm *farm, int x, int y, Tool tool);
 // Like FarmCheckCard and FarmPlaceCard, for every tile the card covers. Tiles that can't take the card are skipped.
 const char *FarmCheckBlock(const Farm *farm, int x, int y, Card card);  // NULL if at least 1 tile can take it
 int FarmPlaceBlock(Farm *farm, int x, int y, Card card);                // Returns how many tiles took it
+
+// Harvests every ripe tile the sickle covers and returns how many there were. results has the total for each crop.
+int FarmHarvestBlock(Farm *farm, int x, int y, Harvest results[CROP_COUNT]);
 
 // There is no limit on crops. Warehouses fill up first and the rest crowds the hand.
 int FarmHandSize(const Farm *farm);

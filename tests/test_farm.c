@@ -313,6 +313,7 @@ static void TestToolBlocks(void)
     for (int y = 0; y < FARM_SIZE; y++)
         for (int x = 0; x < FARM_SIZE; x++) farm.tiles[y][x].stage = STAGE_SOIL;
     farm.seeds[CROP_WHEAT] = 9;
+    for (int tool = 0; tool < TOOL_COUNT; tool++) farm.toolUses[tool] = 99;
 
     // One square without the tools, four with them.
     CHECK(FarmPlaceBlock(&farm, 0, 0, CARD_WHEAT_SEED) == 1);
@@ -345,6 +346,48 @@ static void TestToolBlocks(void)
     ResetSettings();
 }
 
+static void TestToolWear(void)
+{
+    Farm farm;
+    Harvest harvests[CROP_COUNT];
+    FarmReset(&farm, 1);
+    farm.coins = 30;
+    farm.seeds[CROP_WHEAT] = 99;
+    for (int y = 0; y < FARM_SIZE; y++)
+        for (int x = 0; x < FARM_SIZE; x++) farm.tiles[y][x].stage = STAGE_SOIL;
+
+    FarmBuyTool(&farm, TOOL_HOE);
+    CHECK(farm.toolUses[TOOL_HOE] == 5);
+    for (int i = 0; i < 4; i++) CHECK(FarmPlaceBlock(&farm, i*2, 0, CARD_WHEAT_SEED) == 4);
+    CHECK(farm.toolUses[TOOL_HOE] == 1);
+
+    // Refused, single and switched off actions don't wear it.
+    CHECK(FarmPlaceBlock(&farm, 0, 0, CARD_WHEAT_SEED) == 0);
+    FarmToggleTool(&farm, TOOL_HOE);
+    CHECK(FarmPlaceBlock(&farm, 0, 4, CARD_WHEAT_SEED) == 1);
+    CHECK(FarmPlaceBlock(&farm, 1, 4, CARD_WHEAT_SEED) == 1 && FarmPlaceBlock(&farm, 1, 5, CARD_WHEAT_SEED) == 1);
+    FarmToggleTool(&farm, TOOL_HOE);
+    CHECK(FarmPlaceBlock(&farm, 0, 4, CARD_WHEAT_SEED) == 1);
+    CHECK(farm.tools[TOOL_HOE] == TOOL_ON && farm.toolUses[TOOL_HOE] == 1);
+
+    // The fifth use still covers 4 tiles. After that the tool is for sale again.
+    CHECK(FarmPlaceBlock(&farm, 0, 8, CARD_WHEAT_SEED) == 4);
+    CHECK(farm.tools[TOOL_HOE] == TOOL_FOR_SALE);
+    CHECK(FarmPlaceBlock(&farm, 4, 8, CARD_WHEAT_SEED) == 1);
+
+    SettingSet(SET_TOOL_USES, 1);
+    CHECK(FarmBuyTool(&farm, TOOL_HOE) && farm.toolUses[TOOL_HOE] == 1);
+    CHECK(FarmBuyTool(&farm, TOOL_SICKLE));
+    farm.tiles[12][0] = (Tile){ .stage = STAGE_RIPE, .crop = CROP_WHEAT, .applying = CARD_NONE };
+    farm.tiles[12][1] = farm.tiles[13][0] = farm.tiles[12][0];
+    farm.tiles[13][1] = (Tile){ .stage = STAGE_RIPE, .crop = CROP_CORN, .applying = CARD_NONE };
+    CHECK(FarmHarvestBlock(&farm, 0, 12, harvests) == 4);
+    CHECK(harvests[CROP_WHEAT].yield == 3 && harvests[CROP_CORN].yield == 1);
+    CHECK(farm.tools[TOOL_SICKLE] == TOOL_FOR_SALE && farm.tools[TOOL_HOE] == TOOL_ON);
+    CHECK(FarmHarvestBlock(&farm, 0, 12, harvests) == 0);
+    ResetSettings();
+}
+
 int main(void)
 {
     TestGrowing();
@@ -358,6 +401,7 @@ int main(void)
     TestHand();
     TestBuyingTools();
     TestToolBlocks();
+    TestToolWear();
     printf(failures ? "%d checks failed\n" : "All farm checks passed\n", failures);
     return failures ? 1 : 0;
 }

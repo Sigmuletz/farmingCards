@@ -64,6 +64,7 @@ static bool paused = false;
 static Card dragged = CARD_NONE;
 static bool draggedFromHand = false;
 static bool harvesting = false;     // The mouse went down on the field and is still held
+static int sweepX, sweepY;          // The tile where it went down
 static Popup popups[CROP_COUNT];    // One per crop, so sweeping over a row stays readable
 static CoinPopup coinPopup;
 static Card lastDiscarded = CARD_NONE;     // On top of the discard pile
@@ -255,27 +256,47 @@ static void PressTool(Tool tool)
     else ShowMessage(TextFormat("This costs %d coins. Discard crops to earn some.", ToolCoins(tool)));
 }
 
-static void HarvestAt(int x, int y)
+// Says so if the tool wore out in the action that just ended.
+static void ReportWornTool(Tool tool, ToolState before)
 {
-    if (farm.tiles[y][x].stage != STAGE_RIPE) return;
-    Harvest harvest;
-    FarmHarvest(&farm, x, y, &harvest);
-
-    const Rectangle tile = TileRect(x, y);
-    Popup *popup = &popups[harvest.crop];
-    if (popup->age < POPUP_SECONDS/2) {
-        // Quick harvests add up in one popup.
-        harvest.seeds += popup->harvest.seeds;
-        harvest.yield += popup->harvest.yield;
-    }
-    *popup = (Popup){ { tile.x + TILE/2.0f, tile.y - harvest.crop*32.0f }, 0, harvest };
+    if (tool == TOOL_NONE || before == TOOL_FOR_SALE || farm.tools[tool] != TOOL_FOR_SALE) return;
+    ShowMessage(TextFormat("Your %s wore out. A new one costs %d.", TextToLower(TOOL_NAMES[tool]), ToolCoins(tool)));
 }
 
-static void HarvestBlock(int x, int y)
+// The tiles a harvest on tile x, y covers. In a sweep the blocks line up with the first one,
+// so the sickle isn't used again until the pointer leaves the block it just cut.
+static Block HarvestBlock(int x, int y)
 {
-    const Block block = FarmBlock(&farm, x, y, TOOL_SICKLE);
-    for (int row = block.y; row < block.y + block.size; row++)
-        for (int column = block.x; column < block.x + block.size; column++) HarvestAt(column, row);
+    if (harvesting && farm.tools[TOOL_SICKLE] == TOOL_ON) {
+        const int size = (int)SettingGet(SET_TOOL_SIZE);
+        x -= ((x - sweepX)%size + size)%size;
+        y -= ((y - sweepY)%size + size)%size;
+        if (x < 0) x = 0;
+        if (y < 0) y = 0;
+    }
+    return FarmBlock(&farm, x, y, TOOL_SICKLE);
+}
+
+static void HarvestAt(int x, int y)
+{
+    const Block block = HarvestBlock(x, y);
+    const ToolState before = farm.tools[TOOL_SICKLE];
+    Harvest harvests[CROP_COUNT];
+    if (FarmHarvestBlock(&farm, block.x, block.y, harvests) == 0) return;
+    ReportWornTool(TOOL_SICKLE, before);
+
+    const Rectangle tile = TileRect(x, y);
+    for (int crop = 0; crop < CROP_COUNT; crop++) {
+        Harvest harvest = harvests[crop];
+        if (harvest.seeds == 0) continue;
+        Popup *popup = &popups[crop];
+        if (popup->age < POPUP_SECONDS/2) {
+            // Quick harvests add up in one popup.
+            harvest.seeds += popup->harvest.seeds;
+            harvest.yield += popup->harvest.yield;
+        }
+        *popup = (Popup){ { tile.x + TILE/2.0f, tile.y - crop*32.0f }, 0, harvest };
+    }
 }
 
 static void DiscardDragged(bool all)
@@ -305,8 +326,14 @@ static void DropDragged(Vector2 mouse)
         ShowMessage("Hold the card and drag it onto the field");
     } else {
         const char *problem = FarmCheckBlock(&farm, x, y, dragged);
-        if (problem == NULL) FarmPlaceBlock(&farm, x, y, dragged);
-        else ShowMessage(problem);
+        if (problem == NULL) {
+            const Tool tool = CardTool(dragged);
+            const ToolState before = (tool == TOOL_NONE) ? TOOL_FOR_SALE : farm.tools[tool];
+            FarmPlaceBlock(&farm, x, y, dragged);
+            ReportWornTool(tool, before);
+        } else {
+            ShowMessage(problem);
+        }
     }
     dragged = CARD_NONE;
     draggedFromHand = false;
@@ -325,6 +352,8 @@ static void HandleInput(void)
 
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
         harvesting = onField;
+        sweepX = x;
+        sweepY = y;
 
         if (CheckCollisionPointRec(mouse, SpeedButtonRect(0))) paused = !paused;
         for (int i = 0; i < SPEED_COUNT; i++)
@@ -340,7 +369,7 @@ static void HandleInput(void)
         if (dragged == CARD_NONE) DragCropAt(mouse);
     }
 
-    if (harvesting && onField) HarvestBlock(x, y);
+    if (harvesting && onField) HarvestAt(x, y);
 
     if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
         harvesting = false;
@@ -674,7 +703,7 @@ static void DrawField(void)
                         DrawRectangleRec(TileRect(column, row), Fade(WHITE, 0.35f));
         DrawRectangleLinesEx(target, 3, fits ? WHITE : BAD);
     } else {
-        const Block block = FarmBlock(&farm, x, y, TOOL_SICKLE);
+        const Block block = HarvestBlock(x, y);
         const bool harvest = BlockHasRipe(block);
         DrawRectangleLinesEx(harvest ? BlockRect(block) : TileRect(x, y), harvest ? 3 : 2, Fade(WHITE, 0.8f));
     }
@@ -854,8 +883,7 @@ static void DrawToolCard(Tool tool)
         DrawText(price, (int)(centerX - width/2), (int)area.y + NOTE_Y, 20, usable ? INK : BAD);
         DrawCoin(centerX + width/2 - 8, area.y + NOTE_Y + 9, 8);
     } else {
-        const int size = (int)SettingGet(SET_TOOL_SIZE);
-        DrawTextCentered((state == TOOL_ON) ? TextFormat("On, %d plots", size*size) : "Off", centerX, area.y + NOTE_Y, 20,
+        DrawTextCentered(TextFormat("%s, %d left", (state == TOOL_ON) ? "On" : "Off", farm.toolUses[tool]), centerX, area.y + NOTE_Y, 20,
                          (state == TOOL_ON) ? LEAF_DARK : INK_SOFT);
     }
     if (!usable) DrawRectangleRounded(area, 0.1f, 8, Fade(PANEL, 0.6f));
@@ -973,9 +1001,10 @@ static Tool ToolAt(Vector2 point)
 static const char *ToolNote(Tool tool)
 {
     static const char *const ACTIONS[TOOL_COUNT] = { "Waters", "Plants", "Harvests" };
-    static const char *const HINTS[] = { "Click to buy.", "Click to turn on.", "Click to turn off." };
     const int size = (int)SettingGet(SET_TOOL_SIZE);
-    return TextFormat("%s %d plots at once. %s", ACTIONS[tool], size*size, HINTS[farm.tools[tool]]);
+    const int uses = (farm.tools[tool] == TOOL_FOR_SALE) ? (int)SettingGet(SET_TOOL_USES) : farm.toolUses[tool];
+    return TextFormat("%s %d plots at once. %d use%s%s.", ACTIONS[tool], size*size, uses, (uses == 1) ? "" : "s",
+        (farm.tools[tool] == TOOL_FOR_SALE) ? "" : " left");
 }
 
 static void DrawStatus(void)
@@ -983,7 +1012,11 @@ static void DrawStatus(void)
     int x, y;
     Tool tool;
     if (messageLeft > 0) DrawText(message, SIDE_X, 668, 20, messageColor);
-    else if ((tool = ToolAt(GetMousePosition())) != TOOL_NONE) DrawText(ToolNote(tool), SIDE_X, 668, 20, INK);
+    else if ((tool = ToolAt(GetMousePosition())) != TOOL_NONE) {
+        static const char *const HINTS[] = { "Click to buy.", "Click to turn on.", "Click to turn off." };
+        DrawText(ToolNote(tool), SIDE_X, 668, 20, INK);
+        DrawText(HINTS[farm.tools[tool]], SIDE_X, 692, 20, INK_SOFT);
+    }
     else if (CheckCollisionPointRec(GetMousePosition(), DiscardRect()))
         DrawText("Drop spare seeds or crops here for coins.", SIDE_X, 668, 20, INK);
     else if (HandCardAt(GetMousePosition()) >= 0) {

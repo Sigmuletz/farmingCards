@@ -33,7 +33,9 @@ Drag cards onto the 16x16 field. The game runs in real time.
     - **Hoe**: a seed card plants 4 seeds, and uses 4.
     - **Sickle**: a click harvests 4 plots.
 
-    Plots in the block that can't be used are skipped.
+    Plots in the block that can't be used are skipped. A tool wears out after 5
+    uses, and then you can buy a new one. An action that reaches only 1 plot
+    doesn't count as a use.
 
 Space pauses, and 1, 2 and 3 pick normal, fast and super speed. You can place
 cards and harvest while paused. Soil, water and sun cards never run out.
