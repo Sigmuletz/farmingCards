@@ -40,6 +40,7 @@ float CardApplyTime(Card card)
         case CARD_WATER: return (float)SettingGet(SET_WATER_TIME);
         case CARD_SUN: return (float)SettingGet(SET_SUN_TIME);
         case CARD_SHOVEL: return (float)SettingGet(SET_SHOVEL_TIME);
+        case CARD_WAREHOUSE: return (float)SettingGet(SET_WAREHOUSE_TIME);
         default: return 0;
     }
 }
@@ -88,10 +89,18 @@ static void FinishApplying(Tile *tile)
         case CARD_WATER: tile->stage = STAGE_GROWING; break;
         case CARD_SUN: tile->sunny = true; break;
         case CARD_SHOVEL: tile->stage = STAGE_GRASS; break;
+        case CARD_WAREHOUSE: tile->stage = STAGE_WAREHOUSE; break;
         default: break;
     }
     tile->applying = CARD_NONE;
     tile->applyElapsed = 0;
+}
+
+static void StartApplying(Tile *tile, Card card)
+{
+    tile->applying = card;
+    tile->applyElapsed = 0;
+    if (CardApplyTime(card) <= 0) FinishApplying(tile);
 }
 
 static void Grow(Tile *tile, float seconds)
@@ -134,14 +143,51 @@ void FarmUpdate(Farm *farm, float seconds)
             UpdateTile(&farm->tiles[y][x], seconds);
 }
 
+int FarmStored(const Farm *farm)
+{
+    int stored = 0;
+    for (int crop = 0; crop < CROP_COUNT; crop++) stored += farm->crops[crop];
+    return stored;
+}
+
+int FarmCapacity(const Farm *farm)
+{
+    int warehouses = 0;
+    for (int y = 0; y < FARM_SIZE; y++)
+        for (int x = 0; x < FARM_SIZE; x++)
+            if (farm->tiles[y][x].stage == STAGE_WAREHOUSE && farm->tiles[y][x].part == 0) warehouses++;
+    return (int)SettingGet(SET_BASE_STORAGE) + warehouses*(int)SettingGet(SET_WAREHOUSE_STORAGE);
+}
+
+int WarehouseLeft(int x)
+{
+    // On the last column the warehouse shifts left to stay on the field.
+    return (x > FARM_SIZE - WAREHOUSE_TILES) ? FARM_SIZE - WAREHOUSE_TILES : x;
+}
+
+static const char *CheckWarehouse(const Farm *farm, int x, int y)
+{
+    for (int part = 0; part < WAREHOUSE_TILES; part++) {
+        const Tile *tile = &farm->tiles[y][WarehouseLeft(x) + part];
+        const bool empty = tile->stage == STAGE_GRASS || tile->stage == STAGE_SOIL;
+        if (!empty || tile->applying != CARD_NONE) return "A warehouse needs 2 empty squares";
+    }
+    if (farm->crops[CROP_CORN] < (int)SettingGet(SET_WAREHOUSE_CORN)) return "Not enough corn for a warehouse";
+    if (farm->coins < (int)SettingGet(SET_WAREHOUSE_COINS)) return "Not enough coins for a warehouse";
+    return NULL;
+}
+
 const char *FarmCheckCard(const Farm *farm, int x, int y, Card card)
 {
     if (x < 0 || y < 0 || x >= FARM_SIZE || y >= FARM_SIZE) return "Drop cards on the field";
     if (IsCropCard(card)) return "Crops go on the discard pile";
 
+    if (card == CARD_WAREHOUSE) return CheckWarehouse(farm, x, y);
+
     const Tile *tile = &farm->tiles[y][x];
     if (tile->applying != CARD_NONE) return "Still busy with the last card";
     if (tile->stage == STAGE_RIPE) return "Harvest this crop first";
+    if (tile->stage == STAGE_WAREHOUSE) return "There is a warehouse here";
 
     switch (card) {
         case CARD_SOIL:
@@ -169,24 +215,43 @@ bool FarmPlaceCard(Farm *farm, int x, int y, Card card)
 {
     if (FarmCheckCard(farm, x, y, card) != NULL) return false;
 
+    if (card == CARD_WAREHOUSE) {
+        farm->crops[CROP_CORN] -= (int)SettingGet(SET_WAREHOUSE_CORN);
+        farm->coins -= (int)SettingGet(SET_WAREHOUSE_COINS);
+        for (int part = 0; part < WAREHOUSE_TILES; part++) {
+            Tile *tile = &farm->tiles[y][WarehouseLeft(x) + part];
+            tile->part = part;
+            StartApplying(tile, card);
+        }
+        return true;
+    }
+
     Tile *tile = &farm->tiles[y][x];
     if (IsSeedCard(card)) {
         tile->crop = CardCrop(card);
         farm->seeds[tile->crop]--;
     }
-    tile->applying = card;
-    tile->applyElapsed = 0;
-    if (CardApplyTime(card) <= 0) FinishApplying(tile);
+    StartApplying(tile, card);
     return true;
+}
+
+const char *FarmCheckHarvest(const Farm *farm, int x, int y)
+{
+    if (x < 0 || y < 0 || x >= FARM_SIZE || y >= FARM_SIZE) return "Nothing to harvest";
+
+    const Tile *tile = &farm->tiles[y][x];
+    if (tile->stage != STAGE_RIPE) return "Nothing to harvest";
+
+    // A ripe crop waits on the field until all of it fits.
+    const int yield = (int)SettingGet(CropSetting(tile->crop, SET_WHEAT_YIELD));
+    return (FarmStored(farm) + yield <= FarmCapacity(farm)) ? NULL : "Storage full. Discard or build a warehouse.";
 }
 
 bool FarmHarvest(Farm *farm, int x, int y, Harvest *result)
 {
-    if (x < 0 || y < 0 || x >= FARM_SIZE || y >= FARM_SIZE) return false;
+    if (FarmCheckHarvest(farm, x, y) != NULL) return false;
 
     Tile *tile = &farm->tiles[y][x];
-    if (tile->stage != STAGE_RIPE) return false;
-
     const Crop crop = tile->crop;
     *result = (Harvest){
         .crop = crop,
