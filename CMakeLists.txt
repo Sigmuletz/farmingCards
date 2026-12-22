@@ -21,7 +21,7 @@ FetchContent_Declare(raylib
 )
 FetchContent_MakeAvailable(raylib)
 
-add_executable(farming_cards src/main.c src/farm.c src/settings.c)
+add_executable(farming_cards src/main.c src/farm.c src/history.c src/settings.c)
 target_link_libraries(farming_cards PRIVATE raylib)
 
 if(MSVC)
@@ -32,7 +32,7 @@ endif()
 
 if(NOT EMSCRIPTEN)
   enable_testing()
-  add_executable(test_farm tests/test_farm.c src/farm.c src/settings.c)
+  add_executable(test_farm tests/test_farm.c src/farm.c src/history.c src/settings.c)
   target_include_directories(test_farm PRIVATE src)
   if(UNIX)
     target_link_libraries(test_farm PRIVATE m)

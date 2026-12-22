@@ -76,19 +76,37 @@ static int RollSeeds(Farm *farm, Crop crop)
     return (roll < three + two) ? 2 : 1;
 }
 
+// Everything the farm gets goes through these, so the totals stay right.
+static void GainCrops(Farm *farm, Crop crop, int count)
+{
+    farm->crops[crop] += count;
+    farm->hand[crop] += count;      // Call FillWarehouses() after this
+    farm->gained.crops[crop] += count;
+}
+
+static void GainSeeds(Farm *farm, Crop crop, int count)
+{
+    farm->seeds[crop] += count;
+    farm->gained.seeds[crop] += count;
+}
+
+static void GainCoins(Farm *farm, int count)
+{
+    farm->coins += count;
+    farm->gained.coins += count;
+}
+
 void FarmReset(Farm *farm, unsigned int randomSeed)
 {
-    *farm = (Farm){
-        .coins = (int)SettingGet(SET_START_COINS),
-        .random = randomSeed ? randomSeed : 1,
-    };
+    *farm = (Farm){ .random = randomSeed ? randomSeed : 1 };
+    GainCoins(farm, (int)SettingGet(SET_START_COINS));
 
     for (int y = 0; y < FARM_SIZE; y++)
         for (int x = 0; x < FARM_SIZE; x++)
             farm->tiles[y][x].applying = CARD_NONE;
 
     for (int crop = 0; crop < CROP_COUNT; crop++)
-        farm->seeds[crop] = (int)SettingGet(CropSetting(crop, SET_WHEAT_START_SEEDS));
+        GainSeeds(farm, crop, (int)SettingGet(CropSetting(crop, SET_WHEAT_START_SEEDS)));
 }
 
 static void FinishApplying(Tile *tile)
@@ -205,11 +223,8 @@ static void SpendCrops(Farm *farm, Crop crop, int count)
 
 void FarmGive(Farm *farm, int coins, int cropsOfEach)
 {
-    farm->coins += coins;
-    for (int crop = 0; crop < CROP_COUNT; crop++) {
-        farm->crops[crop] += cropsOfEach;
-        farm->hand[crop] += cropsOfEach;
-    }
+    GainCoins(farm, coins);
+    for (int crop = 0; crop < CROP_COUNT; crop++) GainCrops(farm, crop, cropsOfEach);
     FillWarehouses(farm);
 }
 
@@ -277,6 +292,7 @@ const char *FarmCheckCard(const Farm *farm, int x, int y, Card card)
 bool FarmPlaceCard(Farm *farm, int x, int y, Card card)
 {
     if (FarmCheckCard(farm, x, y, card) != NULL) return false;
+    farm->cardsUsed[card]++;
 
     if (card == CARD_WAREHOUSE) {
         SpendCrops(farm, CROP_CORN, (int)SettingGet(SET_WAREHOUSE_CORN));
@@ -326,6 +342,7 @@ static void WearTool(Farm *farm, Tool tool, int tiles)
 {
     if (tool == TOOL_NONE || farm->tools[tool] != TOOL_ON) return;
     farm->toolPlots[tool] -= tiles;
+    farm->toolPlotsUsed[tool] += tiles;
     if (farm->toolPlots[tool] <= 0) farm->tools[tool] = TOOL_FOR_SALE;
 }
 
@@ -396,9 +413,8 @@ bool FarmHarvest(Farm *farm, int x, int y, Harvest *result)
         .seeds = RollSeeds(farm, crop),
         .yield = (int)SettingGet(CropSetting(crop, SET_WHEAT_YIELD)),
     };
-    farm->seeds[crop] += result->seeds;
-    farm->crops[crop] += result->yield;
-    farm->hand[crop] += result->yield;
+    GainSeeds(farm, crop, result->seeds);
+    GainCrops(farm, crop, result->yield);
     FillWarehouses(farm);
 
     // The soil stays until it is removed with the shovel, and the sun until it runs out.
@@ -452,6 +468,6 @@ int FarmDiscard(Farm *farm, Card card, int count)
     else SpendCrops(farm, CardCrop(card), count);
 
     const int earned = count*CardCoins(card);
-    farm->coins += earned;
+    GainCoins(farm, earned);
     return earned;
 }

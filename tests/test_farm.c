@@ -1,5 +1,6 @@
 // Checks the farm rules without a window. Prints each failure and returns 1 if any.
 #include "farm.h"
+#include "history.h"
 #include "settings.h"
 
 #include <math.h>
@@ -455,6 +456,75 @@ static void TestToolWear(void)
     ResetSettings();
 }
 
+// Owning plus using has to match gaining, whatever happens on the farm.
+static void TestTotals(void)
+{
+    static History history;
+    Farm farm;
+    Harvest harvest;
+    SettingSet(SET_START_COINS, 5);
+    FarmReset(&farm, 1);
+    HistoryReset(&history, &farm);
+    CHECK(history.samples[0].owned.seeds[CROP_WHEAT] == 3 && history.samples[0].used.seeds[CROP_WHEAT] == 0);
+    CHECK(history.samples[0].gained.coins == 5 && history.samples[0].used.coins == 0);
+
+    FarmPlaceCard(&farm, 0, 0, CARD_SOIL);
+    CHECK(!FarmPlaceCard(&farm, 0, 0, CARD_SOIL));      // A card that can't be placed doesn't count
+    Run(&farm, 1.1f);
+    FarmPlaceCard(&farm, 0, 0, CARD_WHEAT_SEED);
+    FarmPlaceCard(&farm, 0, 0, CARD_WATER);
+    Run(&farm, 11.1f);
+    CHECK(FarmHarvest(&farm, 0, 0, &harvest));
+
+    Sample sample = HistorySample(&farm);
+    CHECK(sample.cardsUsed[CARD_SOIL] == 1 && sample.cardsUsed[CARD_WATER] == 1 && sample.cardsUsed[CARD_SUN] == 0);
+    CHECK(sample.gained.crops[CROP_WHEAT] == 1 && sample.owned.crops[CROP_WHEAT] == 1);
+    CHECK(sample.gained.seeds[CROP_WHEAT] == 3 + harvest.seeds && sample.used.seeds[CROP_WHEAT] == 1);
+
+    FarmDiscard(&farm, CARD_WHEAT, 1);
+    FarmGive(&farm, 50, 10);
+    FarmPlaceCard(&farm, 5, 5, CARD_WAREHOUSE);
+    FarmBuyTool(&farm, TOOL_WATERING_CAN);
+    for (int x = 0; x < 2; x++) FarmPlaceCard(&farm, x, 8, CARD_SOIL);
+    Run(&farm, 1.1f);
+    CHECK(FarmPlaceBlock(&farm, 0, 8, CARD_WATER) == 2);
+
+    sample = HistorySample(&farm);
+    CHECK(sample.gained.crops[CROP_WHEAT] == 11 && sample.used.crops[CROP_WHEAT] == 1);
+    CHECK(sample.used.crops[CROP_CORN] == 10 && sample.owned.crops[CROP_CORN] == 0);
+    CHECK(sample.gained.coins == 57 && sample.used.coins == 20 && sample.owned.coins == 37);
+    CHECK(sample.toolPlotsUsed[TOOL_WATERING_CAN] == 2);
+    ResetSettings();
+}
+
+static void TestHistoryLength(void)
+{
+    static History history;
+    Farm farm;
+    FarmReset(&farm, 1);
+    HistoryReset(&history, &farm);
+
+    for (int second = 1; second < HISTORY_SAMPLES; second++) {
+        FarmUpdate(&farm, 0.5f);
+        HistoryUpdate(&history, &farm);     // Too soon for a sample
+        FarmUpdate(&farm, 0.5f);
+        HistoryUpdate(&history, &farm);
+    }
+    CHECK(history.count == HISTORY_SAMPLES && history.interval == 1);
+
+    // A long game keeps its start and stays in order.
+    for (int second = 0; second < 5000; second++) {
+        FarmUpdate(&farm, 1);
+        HistoryUpdate(&history, &farm);
+        CHECK(history.count <= HISTORY_SAMPLES);
+    }
+    CHECK(history.samples[0].time == 0);
+    CHECK(history.interval == 32 && history.count > HISTORY_SAMPLES/2);
+    for (int i = 1; i < history.count; i++)
+        CHECK(history.samples[i].time - history.samples[i - 1].time == history.interval);
+    CHECK(farm.time - history.samples[history.count - 1].time < history.interval);
+}
+
 int main(void)
 {
     TestGrowing();
@@ -471,6 +541,8 @@ int main(void)
     TestBuyingTools();
     TestToolBlocks();
     TestToolWear();
+    TestTotals();
+    TestHistoryLength();
     printf(failures ? "%d checks failed\n" : "All farm checks passed\n", failures);
     return failures ? 1 : 0;
 }

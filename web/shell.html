@@ -39,6 +39,28 @@
     #admin button { padding: 7px 12px; color: #3e3022; background: #ecdcb4; border: 1px solid #a8946a; border-radius: 6px; }
     #admin button:hover { background: #fff; }
     #admin .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    #history { margin: 0 0 12px; padding: 6px 12px 10px; background: #fff; border: 1px solid #c9b78d; border-radius: 8px; }
+    #history > summary { font-weight: 600; cursor: pointer; }
+    #views { display: flex; margin: 8px 0; }
+    #views button { flex: 1; padding: 5px 0; border-radius: 0; }
+    #views button + button { border-left: 0; }
+    #views button:first-child { border-radius: 6px 0 0 6px; }
+    #views button:last-child { border-radius: 0 6px 6px 0; }
+    #views button[aria-pressed=true] { color: #fff; background: #46622e; border-color: #46622e; }
+    #admin #view-note, #admin #history-time { margin: 0; font-size: 13px; }
+    #admin #history-time { font-variant-numeric: tabular-nums; }
+    .chart { margin-top: 12px; }
+    .chart h2 { margin: 0; font-size: 14px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 13px; color: #6b573f; }
+    .legend i { display: inline-block; width: 14px; height: 3px; margin-right: 5px; border-radius: 2px; vertical-align: middle; }
+    .legend b { color: #3e3022; font-variant-numeric: tabular-nums; }
+    .chart svg { display: block; width: 100%; height: 104px; touch-action: pan-y; cursor: crosshair; }
+    .chart text { font-size: 11px; fill: #6b573f; font-variant-numeric: tabular-nums; }
+    #history-table { margin-top: 10px; font-size: 13px; }
+    #history-table summary { cursor: pointer; }
+    #history-table div { max-height: 220px; margin-top: 6px; overflow: auto; }
+    #history-table table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    #history-table th, #history-table td { padding: 2px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid #e9dfc4; }
     #copied { box-sizing: border-box; width: 100%; height: 120px; margin-top: 8px; }
     @media (max-width: 800px) { #admin { width: 270px; } }
   </style>
@@ -55,6 +77,14 @@
     <header><h1>Admin</h1><button id="close-admin" type="button">Close</button></header>
     <p>Changes apply right away and are saved in this browser. Values you changed are green.</p>
     <div class="actions"><button id="give" type="button">Add 50 coins, 10 corn, 10 wheat</button></div>
+    <details id="history" open>
+      <summary>Farm history</summary>
+      <div id="views" role="group" aria-label="What the graphs show"></div>
+      <p id="view-note"></p>
+      <p id="history-time"></p>
+      <div id="charts"></div>
+      <details id="history-table"><summary>Show as a table</summary><div tabindex="0"><table></table></div></details>
+    </details>
     <form id="fields"></form>
     <div class="actions">
       <button id="new-farm" type="button">Start new farm</button>
@@ -125,16 +155,200 @@
       }
     }
 
+    // ---- Farm history graphs. The game decides which graphs and lines there are, see AdminHistoryJson().
+
+    // One colour per crop, in the order of Crop in src/farm.h. These stay apart for colourblind players too.
+    const CROP_COLORS = ['#f2a600', '#00854a', '#d8342c', '#6a4ce2'];
+    const CHART_COLORS = {
+      Crops: CROP_COLORS,
+      Seeds: CROP_COLORS,
+      Coins: ['#a0622d'],
+      Cards: ['#a0622d', '#257de0', '#f2a600'],     // Soil, water, sun
+    };
+    const OTHER_COLORS = ['#00a184', '#6a4ce2', '#ee7fac'];
+    const VIEW_NOTES = {
+      Owned: 'What the farm has now, in hand and in warehouses.',
+      Gained: 'Total so far, with what the farm started with.',
+      Used: 'Total so far: planted, sold, spent or built with.',
+    };
+    const CHART_HEIGHT = 104;
+    const PLOT = { left: 34, right: 8, top: 8, bottom: 18 };
+
+    let farmHistory = null;
+    let viewName = 'Owned';
+    let hoverTime = null;       // Game seconds under the pointer, or null to show the latest values
+
+    const clock = seconds => {
+      const s = Math.floor(seconds), pad = n => String(n).padStart(2, '0');
+      return s < 3600 ? `${Math.floor(s/60)}:${pad(s%60)}` : `${Math.floor(s/3600)}:${pad(Math.floor(s/60)%60)}:${pad(s%60)}`;
+    };
+    const shortNumber = n => n < 10000 ? String(n) : `${+(n/1000).toFixed(1)}K`;
+
+    function html(tag, text, ...children) {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      node.append(...children);
+      return node;
+    }
+
+    function svg(tag, attributes, text) {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    // The smallest 1, 2 or 5 times a power of ten that fits the highest value in 2 steps
+    function axisStep(highest) {
+      let power = 1;
+      while (true) {
+        for (const step of [1, 2, 5]) if (step*power*2 >= highest) return step*power;
+        power *= 10;
+      }
+    }
+
+    const seriesColor = (chart, index) => {
+      const colors = CHART_COLORS[chart.name] || OTHER_COLORS;
+      return colors[index] || '#6b573f';
+    };
+
+    // The sample closest to the pointer, or the last one
+    function shownIndex() {
+      const times = farmHistory.times;
+      if (hoverTime === null) return times.length - 1;
+      let closest = 0;
+      for (let i = 1; i < times.length; i++)
+        if (Math.abs(times[i] - hoverTime) < Math.abs(times[closest] - hoverTime)) closest = i;
+      return closest;
+    }
+
+    function drawChart(section, chart, shown) {
+      const [legend, plot] = [section.querySelector('.legend'), section.querySelector('svg')];
+      const times = farmHistory.times;
+      const width = plot.clientWidth;
+      const end = Math.max(times[times.length - 1], 1);
+      const step = axisStep(Math.max(1, ...chart.series.flatMap(s => s.values)));
+      const bottom = CHART_HEIGHT - PLOT.bottom;
+      const right = width - PLOT.right;
+      const x = time => PLOT.left + time/end*(right - PLOT.left);
+      const y = value => bottom - value/(step*2)*(bottom - PLOT.top);
+
+      legend.replaceChildren(...chart.series.map((s, i) => {
+        const key = document.createElement('i');
+        key.style.background = seriesColor(chart, i);
+        const name = chart.series.length > 1 ? s.name + ' ' : '';
+        return html('span', '', key, name, html('b', s.values[shown].toLocaleString('en')));
+      }));
+
+      const marks = [];
+      for (const value of [0, step, step*2]) {
+        marks.push(svg('line', { x1: PLOT.left, x2: right, y1: y(value), y2: y(value), stroke: value ? '#ece4d0' : '#c9b78d' }));
+        marks.push(svg('text', { x: PLOT.left - 6, y: y(value) + 4, 'text-anchor': 'end' }, shortNumber(value)));
+      }
+      marks.push(svg('text', { x: PLOT.left, y: CHART_HEIGHT - 4 }, '0:00'));
+      marks.push(svg('text', { x: right, y: CHART_HEIGHT - 4, 'text-anchor': 'end' }, clock(end)));
+      if (hoverTime !== null)
+        marks.push(svg('line', { x1: x(times[shown]), x2: x(times[shown]), y1: PLOT.top, y2: bottom, stroke: '#6b573f' }));
+      chart.series.forEach((s, i) => marks.push(svg('polyline', {
+        points: s.values.map((value, k) => `${x(times[k]).toFixed(1)},${y(value).toFixed(1)}`).join(' '),
+        fill: 'none', stroke: seriesColor(chart, i), 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round',
+      })));
+      chart.series.forEach((s, i) => marks.push(svg('circle', {
+        cx: x(times[shown]), cy: y(s.values[shown]), r: 4, fill: seriesColor(chart, i), stroke: '#fff', 'stroke-width': 2, 'paint-order': 'stroke',
+      })));
+      plot.replaceChildren(...marks);
+      plot.setAttribute('aria-label', `${chart.name}, ${viewName.toLowerCase()}: ` +
+        chart.series.map(s => `${s.name} ${s.values[shown]}`).join(', '));
+    }
+
+    function buildCharts(view) {
+      el('charts').replaceChildren(...view.charts.map(chart => {
+        const section = html('section', '', html('h2', chart.name), html('div', ''), svg('svg', { role: 'img' }));
+        section.className = 'chart';
+        section.children[1].className = 'legend';
+        return section;
+      }));
+    }
+
+    function drawTable(view) {
+      if (!el('history-table').open) return;
+      const groups = html('tr', '', html('th', ''));
+      const names = html('tr', '', html('th', 'Time'));
+      for (const chart of view.charts) {
+        const group = html('th', chart.name);
+        group.colSpan = chart.series.length;
+        groups.append(group);
+        for (const s of chart.series) names.append(html('th', s.name));
+      }
+      const all = view.charts.flatMap(chart => chart.series);
+      const rows = farmHistory.times.map((time, i) =>
+        html('tr', '', html('td', clock(time)), ...all.map(s => html('td', s.values[i])))).reverse();
+      el('history-table').querySelector('table').replaceChildren(groups, names, ...rows);
+    }
+
+    function drawHistory() {
+      const view = farmHistory.views.find(v => v.name === viewName);
+      if (el('charts').children.length !== view.charts.length) buildCharts(view);
+      const shown = shownIndex();
+      el('view-note').textContent = VIEW_NOTES[viewName] || '';
+      el('history-time').textContent = `${hoverTime === null ? 'Now' : 'At'} ${clock(farmHistory.times[shown])} of game time`;
+      view.charts.forEach((chart, i) => {
+        const section = el('charts').children[i];
+        section.querySelector('h2').textContent = chart.name;
+        drawChart(section, chart, shown);
+      });
+      return view;
+    }
+
+    function updateHistory() {
+      if (el('admin').hidden || !el('history').open) return;
+      farmHistory = JSON.parse(Module.ccall('AdminHistoryJson', 'string', [], []));
+      drawTable(drawHistory());
+    }
+
+    function startHistory() {
+      farmHistory = JSON.parse(Module.ccall('AdminHistoryJson', 'string', [], []));
+      for (const { name } of farmHistory.views) {
+        const button = html('button', name);
+        button.type = 'button';
+        button.setAttribute('aria-pressed', name === viewName);
+        button.addEventListener('click', () => {
+          viewName = name;
+          for (const other of el('views').children) other.setAttribute('aria-pressed', other === button);
+          updateHistory();
+        });
+        el('views').append(button);
+      }
+      // Pointing at one graph shows the same moment in all of them.
+      const point = e => {
+        const plot = e.target.closest('svg');
+        if (!plot) return;
+        const box = plot.getBoundingClientRect();
+        const share = (e.clientX - box.left - PLOT.left)/(box.width - PLOT.left - PLOT.right);
+        hoverTime = Math.min(Math.max(share, 0), 1)*Math.max(farmHistory.times[farmHistory.times.length - 1], 1);
+        drawHistory();
+      };
+      el('charts').addEventListener('pointermove', point);
+      el('charts').addEventListener('pointerdown', point);
+      el('charts').addEventListener('pointerleave', () => { hoverTime = null; drawHistory(); });
+      el('history').addEventListener('toggle', updateHistory);
+      el('history-table').addEventListener('toggle', updateHistory);
+      addEventListener('resize', updateHistory);
+      setInterval(updateHistory, 1000);
+    }
+
     function showAdmin(open) {
       el('admin').hidden = !open;
       el('open-admin').hidden = open;
       el('open-admin').setAttribute('aria-expanded', open);
       canvas.focus();
+      updateHistory();
     }
 
     function startAdmin() {
       settings = JSON.parse(Module.ccall('AdminSettingsJson', 'string', [], []));
       buildFields();
+      startHistory();
       const saved = loadSaved();
       for (const s of settings) {
         if (typeof saved[s.key] !== 'number') continue;
@@ -147,9 +361,13 @@
     el('fields').addEventListener('submit', e => e.preventDefault());
     el('open-admin').addEventListener('click', () => showAdmin(true));
     el('close-admin').addEventListener('click', () => showAdmin(false));
-    el('give').addEventListener('click', () => Module.ccall('AdminGive', null, ['number', 'number'], [50, 10]));
+    el('give').addEventListener('click', () => {
+      Module.ccall('AdminGive', null, ['number', 'number'], [50, 10]);
+      updateHistory();
+    });
     el('new-farm').addEventListener('click', () => {
       Module.ccall('AdminNewFarm', null, [], []);
+      updateHistory();
       el('note').textContent = 'Started a new farm.';
     });
     el('reset').addEventListener('click', () => {
