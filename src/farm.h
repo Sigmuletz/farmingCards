@@ -7,18 +7,20 @@
 #define FARM_SIZE 16
 #define WAREHOUSE_TILES 2   // Side by side
 
-typedef enum { CROP_WHEAT, CROP_CORN, CROP_COUNT } Crop;
+typedef enum { CROP_WHEAT, CROP_CORN, CROP_APPLE, CROP_COUNT } Crop;
 
 typedef enum {
     CARD_NONE = -1,
     CARD_SOIL,
     CARD_WHEAT_SEED,
     CARD_CORN_SEED,
+    CARD_APPLE_SEED,
     CARD_WATER,
     CARD_SUN,
     CARD_SHOVEL,    // Turns empty soil back into grass
     CARD_WHEAT,     // Harvested crops can only be discarded for coins
     CARD_CORN,
+    CARD_APPLE,
     CARD_WAREHOUSE, // A building, paid for with corn and coins
     CARD_COUNT
 } Card;
@@ -103,6 +105,10 @@ const char *FarmCheckBuyTool(const Farm *farm, Tool tool);      // Like FarmChec
 bool FarmBuyTool(Farm *farm, Tool tool);    // A tool you didn't own yet is on
 void FarmToggleTool(Farm *farm, Tool tool); // Does nothing for a tool you don't own
 
+// The market sells apple seeds. Prices are fixed.
+const char *FarmCheckBuyAppleSeed(const Farm *farm);            // Like FarmCheckCard
+bool FarmBuyAppleSeed(Farm *farm);
+
 // The tiles that an action on tile x, y covers. It is 1 tile unless the tool is on.
 Block FarmBlock(const Farm *farm, int x, int y, Tool tool);
 
@@ -137,6 +143,7 @@ bool IsCropCard(Card card);
 Tool CardTool(Card card);               // The tool that spreads this card, or TOOL_NONE
 int ToolCoins(Tool tool);               // Price
 Crop CardCrop(Card card);               // Only for the seed and crop cards
+Card CropCard(Crop crop);               // The card of a harvested crop
 int CardCoins(Card card);               // Coins for discarding one
 float CardApplyTime(Card card);
 int CropSetting(Crop crop, int wheatSetting);

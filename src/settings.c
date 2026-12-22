@@ -31,10 +31,13 @@ static Setting settings[SET_COUNT] = {
     [SET_TOOL_SIZE]          = SETTING("toolSize",         "Tools", "Plots per side (2 is 2x2)",   "", 1, 16, 1, 2),
     [SET_TOOL_PLOTS]         = SETTING("toolPlots",        "Tools", "Plots before a tool wears out", "", 1, 9999, 1, 20),
 
+    [SET_APPLE_SEED_PRICE] = SETTING("appleSeedPrice", "Market", "Apple seed price in coins", "", 0, 9999, 1, 15),
+
     [SET_WHEAT_GROW_TIME]   = SETTING("wheatGrowTime",   "Wheat", "Time to mature",           "s", 0.1, 3600, 0.1, 10),
     [SET_WHEAT_TWO_SEEDS_CHANCE]   = SETTING("wheatTwoSeedsChance",   "Wheat", "Chance of 2 seeds", "%", 0, 100, 1, 33),
     [SET_WHEAT_THREE_SEEDS_CHANCE] = SETTING("wheatThreeSeedsChance", "Wheat", "Chance of 3 seeds", "%", 0, 100, 1, 15),
-    [SET_WHEAT_YIELD]       = SETTING("wheatYield",      "Wheat", "Wheat per harvest",        "",  0, 99, 1, 1),
+    [SET_WHEAT_YIELD]      = SETTING("wheatYield",     "Wheat", "Least wheat per harvest", "", 0, 99, 1, 1),
+    [SET_WHEAT_MOST_YIELD] = SETTING("wheatMostYield", "Wheat", "Most wheat per harvest",  "", 0, 99, 1, 1),
     [SET_WHEAT_START_SEEDS] = SETTING("wheatStartSeeds", "Wheat", "Seeds on a new farm",      "",  0, 256, 1, 3),
     [SET_WHEAT_COINS]      = SETTING("wheatCoins",     "Wheat", "Coins for 1 wheat",      "", 0, 999, 1, 2),
     [SET_WHEAT_SEED_COINS] = SETTING("wheatSeedCoins", "Wheat", "Coins for 1 wheat seed", "", 0, 999, 1, 1),
@@ -42,10 +45,20 @@ static Setting settings[SET_COUNT] = {
     [SET_CORN_GROW_TIME]   = SETTING("cornGrowTime",   "Corn", "Time to mature",           "s", 0.1, 3600, 0.1, 10),
     [SET_CORN_TWO_SEEDS_CHANCE]   = SETTING("cornTwoSeedsChance",   "Corn", "Chance of 2 seeds", "%", 0, 100, 1, 33),
     [SET_CORN_THREE_SEEDS_CHANCE] = SETTING("cornThreeSeedsChance", "Corn", "Chance of 3 seeds", "%", 0, 100, 1, 15),
-    [SET_CORN_YIELD]       = SETTING("cornYield",      "Corn", "Corn per harvest",         "",  0, 99, 1, 1),
+    [SET_CORN_YIELD]      = SETTING("cornYield",     "Corn", "Least corn per harvest", "", 0, 99, 1, 1),
+    [SET_CORN_MOST_YIELD] = SETTING("cornMostYield", "Corn", "Most corn per harvest",  "", 0, 99, 1, 1),
     [SET_CORN_START_SEEDS] = SETTING("cornStartSeeds", "Corn", "Seeds on a new farm",      "",  0, 256, 1, 3),
     [SET_CORN_COINS]      = SETTING("cornCoins",     "Corn", "Coins for 1 corn",      "", 0, 999, 1, 2),
     [SET_CORN_SEED_COINS] = SETTING("cornSeedCoins", "Corn", "Coins for 1 corn seed", "", 0, 999, 1, 1),
+
+    [SET_APPLE_GROW_TIME] = SETTING("appleGrowTime", "Apple", "Time to mature", "s", 0.1, 3600, 0.1, 30),
+    [SET_APPLE_TWO_SEEDS_CHANCE]   = SETTING("appleTwoSeedsChance",   "Apple", "Chance of 2 seeds", "%", 0, 100, 1, 50),
+    [SET_APPLE_THREE_SEEDS_CHANCE] = SETTING("appleThreeSeedsChance", "Apple", "Chance of 3 seeds", "%", 0, 100, 1, 0),
+    [SET_APPLE_YIELD]       = SETTING("appleYield",      "Apple", "Least apples per harvest", "", 0, 99, 1, 2),
+    [SET_APPLE_MOST_YIELD]  = SETTING("appleMostYield",  "Apple", "Most apples per harvest",  "", 0, 99, 1, 5),
+    [SET_APPLE_START_SEEDS] = SETTING("appleStartSeeds", "Apple", "Seeds on a new farm",      "", 0, 256, 1, 0),
+    [SET_APPLE_COINS]       = SETTING("appleCoins",      "Apple", "Coins for 1 apple",        "", 0, 999, 1, 3),
+    [SET_APPLE_SEED_COINS]  = SETTING("appleSeedCoins",  "Apple", "Coins for 1 apple seed",   "", 0, 999, 1, 5),
 };
 
 const Setting *SettingInfo(int id)

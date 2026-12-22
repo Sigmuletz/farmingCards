@@ -333,15 +333,15 @@ static void TestHand(void)
     CHECK(FarmHandSize(&farm) == 2 && FarmStored(&farm) == 50);
 
     FarmGive(&farm, 50, 10);
-    CHECK(farm.coins >= 50 && farm.crops[CROP_WHEAT] == 46 && farm.crops[CROP_CORN] == 26);
-    CHECK(FarmHandSize(&farm) == 22 && FarmStored(&farm) == 50);
+    CHECK(farm.coins >= 50 && farm.crops[CROP_WHEAT] == 46 && farm.crops[CROP_CORN] == 26 && farm.crops[CROP_APPLE] == 10);
+    CHECK(FarmHandSize(&farm) == 32 && FarmStored(&farm) == 50);
     FarmDiscard(&farm, CARD_WHEAT, 10);
     FarmDiscard(&farm, CARD_CORN, 10);
 
     // A smaller warehouse gives crops back and never loses any
     SettingSet(SET_WAREHOUSE_STORAGE, 5);
     FarmUpdate(&farm, 0.01f);
-    CHECK(FarmStored(&farm) == 5 && FarmHandSize(&farm) == 47);
+    CHECK(FarmStored(&farm) == 5 && FarmHandSize(&farm) == 57);
     SettingSet(SET_WAREHOUSE_STORAGE, 0);
     FarmUpdate(&farm, 0.01f);
     CHECK(FarmStored(&farm) == 0 && farm.hand[CROP_WHEAT] == 36 && farm.hand[CROP_CORN] == 16);
@@ -456,6 +456,62 @@ static void TestToolWear(void)
     ResetSettings();
 }
 
+static void TestApples(void)
+{
+    Farm farm;
+    Harvest harvest;
+    FarmReset(&farm, 12345);
+    Tile *tile = &farm.tiles[0][0];
+    CHECK(farm.seeds[CROP_APPLE] == 0);
+
+    // The market
+    farm.coins = 14;
+    CHECK(!FarmBuyAppleSeed(&farm) && farm.coins == 14 && farm.seeds[CROP_APPLE] == 0);
+    farm.coins = 31;
+    CHECK(FarmBuyAppleSeed(&farm) && FarmBuyAppleSeed(&farm) && !FarmBuyAppleSeed(&farm));
+    CHECK(farm.coins == 1 && farm.seeds[CROP_APPLE] == 2);
+    CHECK(farm.gained.seeds[CROP_APPLE] == 2);
+
+    // 1 s of water, then 30 s of growth. The tree is gone after the harvest.
+    tile->stage = STAGE_SOIL;
+    CHECK(FarmPlaceCard(&farm, 0, 0, CARD_APPLE_SEED));
+    CHECK(tile->crop == CROP_APPLE && farm.seeds[CROP_APPLE] == 1);
+    FarmPlaceCard(&farm, 0, 0, CARD_WATER);
+    Run(&farm, 30.9f);
+    CHECK(tile->stage == STAGE_GROWING);
+    Run(&farm, 0.2f);
+    CHECK(FarmHarvest(&farm, 0, 0, &harvest));
+    CHECK(tile->stage == STAGE_SOIL && farm.crops[CROP_APPLE] == harvest.yield);
+    CHECK(farm.seeds[CROP_APPLE] == 1 + harvest.seeds);
+    CHECK(farm.gained.crops[CROP_APPLE] == harvest.yield && farm.gained.seeds[CROP_APPLE] == 2 + harvest.seeds);
+
+    // 2 to 5 apples and 1 or 2 seeds, each equally often
+    int apples[6] = { 0 };
+    int seeds[3] = { 0 };
+    for (int i = 0; i < 4000; i++) {
+        *tile = (Tile){ .stage = STAGE_RIPE, .crop = CROP_APPLE, .applying = CARD_NONE };
+        FarmHarvest(&farm, 0, 0, &harvest);
+        const bool inRange = harvest.yield >= 2 && harvest.yield <= 5 && harvest.seeds >= 1 && harvest.seeds <= 2;
+        CHECK(inRange);
+        if (!inRange) continue;
+        apples[harvest.yield]++;
+        seeds[harvest.seeds]++;
+    }
+    for (int i = 2; i <= 5; i++) CHECK(abs(apples[i] - 1000) < 120);
+    CHECK(abs(seeds[1] - 2000) < 150);
+
+    farm.coins = 0;
+    CHECK(CropCard(CROP_APPLE) == CARD_APPLE && CardCrop(CARD_APPLE) == CROP_APPLE);
+    CHECK(FarmDiscard(&farm, CARD_APPLE, 2) == 6 && FarmDiscard(&farm, CARD_APPLE_SEED, 1) == 5);
+
+    // With the most below the least, the least counts.
+    SettingSet(SET_APPLE_MOST_YIELD, 1);
+    *tile = (Tile){ .stage = STAGE_RIPE, .crop = CROP_APPLE, .applying = CARD_NONE };
+    FarmHarvest(&farm, 0, 0, &harvest);
+    CHECK(harvest.yield == 2);
+    ResetSettings();
+}
+
 // Owning plus using has to match gaining, whatever happens on the farm.
 static void TestTotals(void)
 {
@@ -541,6 +597,7 @@ int main(void)
     TestBuyingTools();
     TestToolBlocks();
     TestToolWear();
+    TestApples();
     TestTotals();
     TestHistoryLength();
     printf(failures ? "%d checks failed\n" : "All farm checks passed\n", failures);
