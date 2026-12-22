@@ -50,6 +50,12 @@ everyone, edit the table in `src/settings.c`. A new row there shows up in the
 panel by itself. For testing, a button at the top of the panel adds 50 coins,
 10 corn and 10 wheat.
 
+**Farm history** in the same panel draws every crop, its seeds and your coins
+over game time. Pick what you own, what you gained in total or what you used in
+total. **Used** also shows soil, water and sun cards and the plots worked with
+each tool. Point at a graph to read the values at that moment. A new farm starts
+a new history. It covers the whole game, with less detail the longer you play.
+
 ## Build for the web
 
 You need Git, [CMake](https://cmake.org/) 3.25 or newer,
@@ -92,6 +98,7 @@ rules, which you run with `ctest --test-dir build/desktop -C Release`.
 ## Layout
 
 - `src/farm.c`: the farm rules
+- `src/history.c`: samples of the farm over time, for the graphs
 - `src/settings.c`: every timing and value
 - `src/main.c`: drawing and input
 - `web/shell.html`: the web page around the game, with the admin panel

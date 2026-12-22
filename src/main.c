@@ -1,10 +1,12 @@
 // Farming Cards: drawing and input. The rules are in farm.c, the numbers in settings.c.
 
 #include "farm.h"
+#include "history.h"
 #include "raylib.h"
 #include "settings.h"
 
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <time.h>
 
@@ -59,6 +61,7 @@ typedef struct {
 } CoinPopup;
 
 static Farm farm;
+static History history;
 static Speed speed = SPEED_NORMAL;
 static bool paused = false;
 static Card dragged = CARD_NONE;
@@ -1132,6 +1135,7 @@ static void DrawGame(void)
 static void NewFarm(void)
 {
     FarmReset(&farm, (unsigned int)time(NULL));
+    HistoryReset(&history, &farm);
     for (int i = 0; i < CROP_COUNT; i++) popups[i].age = POPUP_SECONDS;
     coinPopup.age = POPUP_SECONDS;
     lastDiscarded = CARD_NONE;
@@ -1145,7 +1149,10 @@ static void UpdateDrawFrame(void)
     const float seconds = fminf(GetFrameTime(), MAX_FRAME_SECONDS);
 
     HandleInput();
-    if (!paused) FarmUpdate(&farm, seconds*(float)SettingGet(SET_SPEED_NORMAL + speed));
+    if (!paused) {
+        FarmUpdate(&farm, seconds*(float)SettingGet(SET_SPEED_NORMAL + speed));
+        HistoryUpdate(&history, &farm);
+    }
 
     // Messages keep running while paused, so they use real time.
     for (int i = 0; i < CROP_COUNT; i++) popups[i].age += seconds;
@@ -1190,6 +1197,80 @@ EMSCRIPTEN_KEEPALIVE void AdminNewFarm(void)
 EMSCRIPTEN_KEEPALIVE void AdminGive(int coins, int cropsOfEach)
 {
     FarmGive(&farm, coins, cropsOfEach);
+}
+
+// The history as JSON: {"times":[...],"views":[{"name","charts":[{"name","series":[{"name","values":[...]}]}]}]}
+// A new crop or tool shows up in it by itself.
+
+#define HISTORY_SERIES (3*(2*CROP_COUNT + 1) + CARD_COUNT + TOOL_COUNT)
+
+static char historyJson[(HISTORY_SERIES + 1)*(HISTORY_SAMPLES + 1)*12 + 4096];  // A number and its comma take up to 12
+static int historyLength;
+static Sample historyNow;       // Added to the end, so the graph is always up to date
+
+static void Json(const char *format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    const int room = (int)sizeof historyJson - historyLength;
+    const int length = vsnprintf(historyJson + historyLength, room, format, arguments);
+    va_end(arguments);
+    historyLength += (length < room) ? length : room - 1;
+}
+
+// first is this number in the first sample. The other samples have it at the same place.
+static void JsonSeries(const char *name, const int *first)
+{
+    const size_t offset = (size_t)((const char *)first - (const char *)&history.samples[0]);
+    Json("{\"name\":\"%s\",\"values\":[", name);
+    for (int i = 0; i < history.count; i++) Json("%d,", *(const int *)((const char *)&history.samples[i] + offset));
+    Json("%d]}", *(const int *)((const char *)&historyNow + offset));
+}
+
+static void JsonGoods(const char *view, const Goods *first)
+{
+    Json("{\"name\":\"%s\",\"charts\":[{\"name\":\"Crops\",\"series\":[", view);
+    for (int crop = 0; crop < CROP_COUNT; crop++) {
+        if (crop > 0) Json(",");
+        JsonSeries(CROP_NAMES[crop], &first->crops[crop]);
+    }
+    Json("]},{\"name\":\"Seeds\",\"series\":[");
+    for (int crop = 0; crop < CROP_COUNT; crop++) {
+        if (crop > 0) Json(",");
+        JsonSeries(CROP_NAMES[crop], &first->seeds[crop]);
+    }
+    Json("]},{\"name\":\"Coins\",\"series\":[");
+    JsonSeries("Coins", &first->coins);
+    Json("]}");
+}
+
+EMSCRIPTEN_KEEPALIVE const char *AdminHistoryJson(void)
+{
+    static const Card FIELD_CARDS[] = { CARD_SOIL, CARD_WATER, CARD_SUN };
+    const Sample *first = &history.samples[0];
+    historyNow = HistorySample(&farm);
+    historyLength = 0;
+
+    Json("{\"times\":[");
+    for (int i = 0; i < history.count; i++) Json("%.1f,", history.samples[i].time);
+    Json("%.1f],\"views\":[", historyNow.time);
+    JsonGoods("Owned", &first->owned);
+    Json("]},");
+    JsonGoods("Gained", &first->gained);
+    Json("]},");
+    JsonGoods("Used", &first->used);
+    Json(",{\"name\":\"Cards\",\"series\":[");
+    for (int i = 0; i < (int)(sizeof FIELD_CARDS/sizeof FIELD_CARDS[0]); i++) {
+        if (i > 0) Json(",");
+        JsonSeries(CARD_NAMES[FIELD_CARDS[i]], &first->cardsUsed[FIELD_CARDS[i]]);
+    }
+    Json("]},{\"name\":\"Plots worked with tools\",\"series\":[");
+    for (int tool = 0; tool < TOOL_COUNT; tool++) {
+        if (tool > 0) Json(",");
+        JsonSeries(TOOL_NAMES[tool], &first->toolPlotsUsed[tool]);
+    }
+    Json("]}]}]}");
+    return historyJson;
 }
 #endif
 
