@@ -68,34 +68,45 @@ static Popup popups[CROP_COUNT];    // One per crop, so sweeping over a row stay
 static CoinPopup coinPopup;
 static Card lastDiscarded = CARD_NONE;     // On top of the discard pile
 static char message[96] = "";
+static Color messageColor;
 static float messageLeft = 0;
 
 static const char *const CARD_NAMES[CARD_COUNT] = { "Soil", "Wheat seed", "Corn seed", "Water", "Sun", "Shovel",
     "Wheat", "Corn", "Warehouse" };
+static const char *const TOOL_NAMES[TOOL_COUNT] = { "Watering can", "Hoe", "Sickle" };
 static const char *const CROP_NAMES[CROP_COUNT] = { "Wheat", "Corn" };
 static const char *const SPEED_NAMES[SPEED_COUNT] = { "Normal", "Fast", "Super" };
 
 // ---------------------------------------------------------------- Layout
 
-// The cards sit in rows of 3 slots. The warehouse is wider, to fit its price.
+// From the top of a card
+#define TITLE_Y 7
+#define NOTE_Y 62
+
+// The cards sit in rows of 3 slots, with the tools in the third row. The warehouse is wider, to fit its price.
 static Rectangle SlotRect(int slot, int width)
 {
-    return (Rectangle){ SIDE_X + (slot%3)*180.0f, 194 + (slot/3)*113.0f, width*180.0f - 12, 101 };
+    return (Rectangle){ SIDE_X + (slot%3)*180.0f, 180 + (slot/3)*98.0f, width*180.0f - 12, 87 };
 }
 
 static Rectangle CardRect(int card)
 {
-    return SlotRect((card == CARD_WAREHOUSE) ? 6 : card, (card == CARD_WAREHOUSE) ? 2 : 1);
+    return SlotRect((card == CARD_WAREHOUSE) ? 9 : card, (card == CARD_WAREHOUSE) ? 2 : 1);
+}
+
+static Rectangle ToolRect(int tool)
+{
+    return SlotRect(6 + tool, 1);
 }
 
 static Rectangle DiscardRect(void)
 {
-    return SlotRect(8, 1);
+    return SlotRect(11, 1);
 }
 
 static Rectangle StorageRect(void)
 {
-    return SlotRect(9, 1);
+    return SlotRect(12, 1);
 }
 
 static Rectangle StoredCropRect(Crop crop)
@@ -107,7 +118,7 @@ static Rectangle StoredCropRect(Crop crop)
 // The hand gives up its first slot once there is a warehouse to show.
 static Rectangle HandRect(void)
 {
-    return (FarmCapacity(&farm) > 0) ? SlotRect(10, 2) : SlotRect(9, 3);
+    return (FarmCapacity(&farm) > 0) ? SlotRect(13, 2) : SlotRect(12, 3);
 }
 
 // While a card is dragged, the left half of the pile takes 1 and the right half takes all.
@@ -140,7 +151,14 @@ static bool TileAt(Vector2 point, int *x, int *y)
 static void ShowMessage(const char *text)
 {
     snprintf(message, sizeof message, "%s", text);
+    messageColor = BAD;
     messageLeft = MESSAGE_SECONDS;
+}
+
+static void ShowGoodMessage(const char *text)
+{
+    ShowMessage(text);
+    messageColor = LEAF_DARK;
 }
 
 // Crops in the hand without the one being dragged
@@ -225,6 +243,18 @@ static void SelectSpeed(Speed selected)
     paused = false;
 }
 
+static void PressTool(Tool tool)
+{
+    static const char *const BOUGHT[TOOL_COUNT] = {
+        "Bought. Water now covers more plots.",
+        "Bought. Seeds now cover more plots.",
+        "Bought. Harvests now cover more plots.",
+    };
+    if (farm.tools[tool] != TOOL_FOR_SALE) FarmToggleTool(&farm, tool);
+    else if (FarmBuyTool(&farm, tool)) ShowGoodMessage(BOUGHT[tool]);
+    else ShowMessage(TextFormat("This costs %d coins. Discard crops to earn some.", ToolCoins(tool)));
+}
+
 static void HarvestAt(int x, int y)
 {
     if (farm.tiles[y][x].stage != STAGE_RIPE) return;
@@ -239,6 +269,13 @@ static void HarvestAt(int x, int y)
         harvest.yield += popup->harvest.yield;
     }
     *popup = (Popup){ { tile.x + TILE/2.0f, tile.y - harvest.crop*32.0f }, 0, harvest };
+}
+
+static void HarvestBlock(int x, int y)
+{
+    const Block block = FarmBlock(&farm, x, y, TOOL_SICKLE);
+    for (int row = block.y; row < block.y + block.size; row++)
+        for (int column = block.x; column < block.x + block.size; column++) HarvestAt(column, row);
 }
 
 static void DiscardDragged(bool all)
@@ -267,8 +304,8 @@ static void DropDragged(Vector2 mouse)
     } else if (CheckCollisionPointRec(mouse, CardRect(dragged))) {
         ShowMessage("Hold the card and drag it onto the field");
     } else {
-        const char *problem = FarmCheckCard(&farm, x, y, dragged);
-        if (problem == NULL) FarmPlaceCard(&farm, x, y, dragged);
+        const char *problem = FarmCheckBlock(&farm, x, y, dragged);
+        if (problem == NULL) FarmPlaceBlock(&farm, x, y, dragged);
         else ShowMessage(problem);
     }
     dragged = CARD_NONE;
@@ -298,10 +335,12 @@ static void HandleInput(void)
             if (CanDrag(card)) dragged = card;
             else ShowMessage(CantDragReason(card));
         }
+        for (int tool = 0; tool < TOOL_COUNT; tool++)
+            if (CheckCollisionPointRec(mouse, ToolRect(tool))) PressTool(tool);
         if (dragged == CARD_NONE) DragCropAt(mouse);
     }
 
-    if (harvesting && onField) HarvestAt(x, y);
+    if (harvesting && onField) HarvestBlock(x, y);
 
     if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
         harvesting = false;
@@ -401,6 +440,46 @@ static void DrawShovel(float x, float y, float height)
     DrawRectangleRounded((Rectangle){ x - 10*unit, y + 6*unit, 20*unit, 16*unit }, 0.3f, 4, steel);
     DrawTriangle((Vector2){ x - 10*unit, y + 19*unit }, (Vector2){ x, y + 32*unit },
                  (Vector2){ x + 10*unit, y + 19*unit }, steel);
+}
+
+static void DrawWateringCan(float x, float y, float height)
+{
+    const float unit = height/60;
+    const Color metal = { 70, 132, 168, 255 };
+    const Color dark = ColorBrightness(metal, -0.3f);
+    DrawRing((Vector2){ x + 20*unit, y + 4*unit }, 12*unit, 17*unit, -100, 100, 24, dark);
+    DrawLineEx((Vector2){ x - 14*unit, y + 20*unit }, (Vector2){ x - 38*unit, y - 14*unit }, 7*unit, metal);
+    DrawLineEx((Vector2){ x - 46*unit, y - 9*unit }, (Vector2){ x - 31*unit, y - 20*unit }, 6*unit, dark);
+    DrawRectangleRounded((Rectangle){ x - 20*unit, y - 14*unit, 42*unit, 42*unit }, 0.2f, 6, metal);
+    DrawRectangleRec((Rectangle){ x - 20*unit, y - 6*unit, 42*unit, 5*unit }, dark);
+    for (int i = 0; i < 3; i++) DrawCircleV((Vector2){ x - (50 - i*7)*unit, y + (4 + (i%2)*9)*unit }, 3*unit, WATER);
+}
+
+static void DrawHoe(float x, float y, float height)
+{
+    const float unit = height/60;
+    const Color wood = { 168, 112, 60, 255 };
+    const Color steel = { 128, 140, 150, 255 };
+    DrawLineEx((Vector2){ x - 22*unit, y + 28*unit }, (Vector2){ x + 14*unit, y - 24*unit }, 5*unit, wood);
+    DrawLineEx((Vector2){ x + 10*unit, y - 27*unit }, (Vector2){ x + 27*unit, y - 15*unit }, 6*unit, steel);
+    DrawLineEx((Vector2){ x + 27*unit, y - 19*unit }, (Vector2){ x + 17*unit, y + 5*unit }, 11*unit, steel);
+}
+
+static void DrawSickle(float x, float y, float height)
+{
+    const float unit = height/60;
+    const Color wood = { 168, 112, 60, 255 };
+    const Color steel = { 128, 140, 150, 255 };
+    // The blade is a crescent: thick in the middle, with a sharp tip.
+    const Vector2 center = { x + 2*unit, y - 6*unit };
+    for (int i = 0; i < 24; i++) {
+        const float from = (100 - i*10)*DEG2RAD;
+        const float to = (100 - (i + 1.3f)*10)*DEG2RAD;
+        const float width = (1.5f + 7*sinf((i + 1)*PI/26))*unit;
+        DrawLineEx((Vector2){ center.x + cosf(from)*21*unit, center.y + sinf(from)*21*unit },
+                   (Vector2){ center.x + cosf(to)*21*unit, center.y + sinf(to)*21*unit }, width, steel);
+    }
+    DrawLineEx((Vector2){ center.x + 1*unit, center.y + 19*unit }, (Vector2){ x - 14*unit, y + 32*unit }, 7*unit, wood);
 }
 
 static void DrawCoin(float x, float y, float radius)
@@ -556,6 +635,20 @@ static void DrawWarehouses(void)
     }
 }
 
+static Rectangle BlockRect(Block block)
+{
+    const Rectangle corner = TileRect(block.x, block.y);
+    return (Rectangle){ corner.x, corner.y, (float)TILE*block.size, (float)TILE*block.size };
+}
+
+static bool BlockHasRipe(Block block)
+{
+    for (int row = block.y; row < block.y + block.size; row++)
+        for (int column = block.x; column < block.x + block.size; column++)
+            if (farm.tiles[row][column].stage == STAGE_RIPE) return true;
+    return false;
+}
+
 static void DrawField(void)
 {
     DrawRectangleRounded((Rectangle){ FIELD_X - 8, FIELD_Y - 8, FIELD_SIZE + 16, FIELD_SIZE + 16 }, 0.02f, 6, BORDER);
@@ -566,13 +659,24 @@ static void DrawField(void)
     int x, y;
     if (!TileAt(GetMousePosition(), &x, &y)) return;
     if (dragged != CARD_NONE) {
-        const bool fits = FarmCheckCard(&farm, x, y, dragged) == NULL;
-        Rectangle target = TileRect((dragged == CARD_WAREHOUSE) ? WarehouseLeft(x) : x, y);
-        if (dragged == CARD_WAREHOUSE) target.width *= WAREHOUSE_TILES;
-        DrawRectangleRec(target, Fade(fits ? WHITE : BAD, 0.35f));
+        const bool fits = FarmCheckBlock(&farm, x, y, dragged) == NULL;
+        const Block block = FarmBlock(&farm, x, y, CardTool(dragged));
+        Rectangle target = BlockRect(block);
+        if (dragged == CARD_WAREHOUSE) {
+            target.x = TileRect(WarehouseLeft(x), y).x;
+            target.width *= WAREHOUSE_TILES;
+        }
+        if (block.size == 1 || !fits) DrawRectangleRec(target, Fade(fits ? WHITE : BAD, 0.35f));
+        else // Only the squares that can take the card light up.
+            for (int row = block.y; row < block.y + block.size; row++)
+                for (int column = block.x; column < block.x + block.size; column++)
+                    if (FarmCheckCard(&farm, column, row, dragged) == NULL)
+                        DrawRectangleRec(TileRect(column, row), Fade(WHITE, 0.35f));
         DrawRectangleLinesEx(target, 3, fits ? WHITE : BAD);
     } else {
-        DrawRectangleLinesEx(TileRect(x, y), 2, Fade(WHITE, 0.8f));
+        const Block block = FarmBlock(&farm, x, y, TOOL_SICKLE);
+        const bool harvest = BlockHasRipe(block);
+        DrawRectangleLinesEx(harvest ? BlockRect(block) : TileRect(x, y), harvest ? 3 : 2, Fade(WHITE, 0.8f));
     }
 }
 
@@ -631,19 +735,19 @@ static void DrawWarehouseCard(Rectangle area)
     const int corn = (int)SettingGet(SET_WAREHOUSE_CORN);
     const int coins = (int)SettingGet(SET_WAREHOUSE_COINS);
     const int x = (int)area.x + 142;
-    DrawCardPicture(CARD_WAREHOUSE, area.x + 72, area.y + 50, 1.15f);
-    DrawText(CARD_NAMES[CARD_WAREHOUSE], x, (int)area.y + 9, 20, INK);
+    DrawCardPicture(CARD_WAREHOUSE, area.x + 72, area.y + 43, 1.1f);
+    DrawText(CARD_NAMES[CARD_WAREHOUSE], x, (int)area.y + TITLE_Y, 20, INK);
 
     // What you are short of is red.
     const char *cornText = TextFormat("%d", corn);
     const int coinX = x + 22 + MeasureText(cornText, 20) + 28;
-    DrawCrop(CROP_CORN, x + 8.0f, area.y + 64, 26, 1);
-    DrawText(cornText, x + 22, (int)area.y + 43, 20, (farm.crops[CROP_CORN] < corn) ? BAD : INK);
-    DrawCoin(coinX, area.y + 52, 9);
-    DrawText(TextFormat("%d", coins), coinX + 15, (int)area.y + 43, 20, (farm.coins < coins) ? BAD : INK);
+    DrawCrop(CROP_CORN, x + 8.0f, area.y + 56, 26, 1);
+    DrawText(cornText, x + 22, (int)area.y + 35, 20, (farm.crops[CROP_CORN] < corn) ? BAD : INK);
+    DrawCoin(coinX, area.y + 44, 9);
+    DrawText(TextFormat("%d", coins), coinX + 15, (int)area.y + 35, 20, (farm.coins < coins) ? BAD : INK);
 
     DrawText(TextFormat("Holds %g, takes %gs", SettingGet(SET_WAREHOUSE_STORAGE), CardApplyTime(CARD_WAREHOUSE)),
-             x, (int)area.y + 77, 20, INK_SOFT);
+             x, (int)area.y + NOTE_Y, 20, INK_SOFT);
 }
 
 static void DrawStorage(void)
@@ -710,9 +814,9 @@ static void DrawCard(Card card)
     if (card == CARD_WAREHOUSE) {
         DrawWarehouseCard(area);
     } else {
-        DrawTextCentered(CARD_NAMES[card], centerX, area.y + 9, 20, INK);
-        DrawCardPicture(card, centerX, area.y + 52, 0.52f);
-        DrawTextCentered(CardNote(card), centerX, area.y + 77, 20, INK_SOFT);
+        DrawTextCentered(CARD_NAMES[card], centerX, area.y + TITLE_Y, 20, INK);
+        DrawCardPicture(card, centerX, area.y + 45, 0.42f);
+        DrawTextCentered(CardNote(card), centerX, area.y + NOTE_Y, 20, INK_SOFT);
     }
 
     if (IsSeedCard(card)) {
@@ -721,6 +825,38 @@ static void DrawCard(Card card)
         const Rectangle badge = { area.x + area.width - width + 8, area.y - 12, width, 28 };
         DrawRectangleRounded(badge, 0.5f, 6, usable ? LEAF_DARK : BAD);
         DrawTextCentered(count, badge.x + width/2 + 1, badge.y + 5, 20, WHITE);
+    }
+    if (!usable) DrawRectangleRounded(area, 0.1f, 8, Fade(PANEL, 0.6f));
+}
+
+static void DrawToolCard(Tool tool)
+{
+    Rectangle area = ToolRect(tool);
+    const ToolState state = farm.tools[tool];
+    const bool usable = state != TOOL_FOR_SALE || FarmCheckBuyTool(&farm, tool) == NULL;
+    const bool lifted = usable && dragged == CARD_NONE && CheckCollisionPointRec(GetMousePosition(), area);
+    if (lifted) area.y -= 6;
+
+    const float centerX = area.x + area.width/2;
+    const Color border = (state == TOOL_ON) ? LEAF : INK;
+    DrawRectangleRounded((Rectangle){ area.x + 3, area.y + 5, area.width, area.height }, 0.1f, 8, Fade(BLACK, 0.18f));
+    DrawRectangleRounded(area, 0.1f, 8, (state == TOOL_ON) ? (Color){ 222, 236, 186, 255 } : PAPER);
+    DrawRectangleRoundedLinesEx(area, 0.1f, 8, 3, lifted ? SUN : border);
+    DrawTextCentered(TOOL_NAMES[tool], centerX, area.y + TITLE_Y, 20, INK);
+
+    if (tool == TOOL_WATERING_CAN) DrawWateringCan(centerX + 4, area.y + 42, 36);
+    else if (tool == TOOL_HOE) DrawHoe(centerX, area.y + 44, 34);
+    else DrawSickle(centerX, area.y + 44, 34);
+
+    if (state == TOOL_FOR_SALE) {
+        const char *price = TextFormat("Buy %d", ToolCoins(tool));
+        const float width = MeasureText(price, 20) + 24.0f;
+        DrawText(price, (int)(centerX - width/2), (int)area.y + NOTE_Y, 20, usable ? INK : BAD);
+        DrawCoin(centerX + width/2 - 8, area.y + NOTE_Y + 9, 8);
+    } else {
+        const int size = (int)SettingGet(SET_TOOL_SIZE);
+        DrawTextCentered((state == TOOL_ON) ? TextFormat("On, %d plots", size*size) : "Off", centerX, area.y + NOTE_Y, 20,
+                         (state == TOOL_ON) ? LEAF_DARK : INK_SOFT);
     }
     if (!usable) DrawRectangleRounded(area, 0.1f, 8, Fade(PANEL, 0.6f));
 }
@@ -743,12 +879,12 @@ static void DrawDiscardHalf(bool all)
     if (CheckCollisionPointRec(GetMousePosition(), area))
         DrawRectangleRounded((Rectangle){ area.x + 5, area.y + 5, area.width - 10, area.height - 10 },
                              0.15f, 6, Fade(SUN, 0.55f));
-    DrawTextCentered(all ? "All" : "One", centerX, area.y + 9, 20, INK);
-    DrawTextCentered(TextFormat("%d", count), centerX, area.y + 35, 30, INK);
+    DrawTextCentered(all ? "All" : "One", centerX, area.y + TITLE_Y, 20, INK);
+    DrawTextCentered(TextFormat("%d", count), centerX, area.y + 29, 30, INK);
     const char *coins = TextFormat("+%d", count*CardCoins(dragged));
     const float width = MeasureText(coins, 20) + 22.0f;
-    DrawCoin(centerX - width/2 + 8, area.y + 84, 8);
-    DrawText(coins, (int)(centerX - width/2) + 22, (int)area.y + 75, 20, INK);
+    DrawCoin(centerX - width/2 + 8, area.y + NOTE_Y + 9, 8);
+    DrawText(coins, (int)(centerX - width/2) + 22, (int)area.y + NOTE_Y, 20, INK);
 }
 
 static void DrawDiscardPile(void)
@@ -766,16 +902,16 @@ static void DrawDiscardPile(void)
         return;
     }
 
-    DrawTextCentered("Discard pile", centerX, area.y + 9, 20, INK);
+    DrawTextCentered("Discard pile", centerX, area.y + TITLE_Y, 20, INK);
     for (int i = 0; i < 3; i++) {
-        const Rectangle card = { centerX - 22 + i*4, area.y + 32 + i*2, 36, 38 };
+        const Rectangle card = { centerX - 22 + i*4, area.y + 27 + i*2, 36, 30 };
         DrawRectangleRounded(card, 0.15f, 6, PAPER);
         DrawRectangleRoundedLinesEx(card, 0.15f, 6, 2, INK_SOFT);
         if (i < 2) continue;
-        if (lastDiscarded == CARD_NONE) DrawCoin(card.x + 18, card.y + 19, 11);
-        else DrawCardPicture(lastDiscarded, card.x + 18, card.y + 19, 0.36f);
+        if (lastDiscarded == CARD_NONE) DrawCoin(card.x + 18, card.y + 15, 9);
+        else DrawCardPicture(lastDiscarded, card.x + 18, card.y + 15, 0.3f);
     }
-    DrawTextCentered("Gives coins", centerX, area.y + 77, 20, INK_SOFT);
+    DrawTextCentered("Gives coins", centerX, area.y + NOTE_Y, 20, INK_SOFT);
 }
 
 static void DrawCoinPopup(void)
@@ -793,12 +929,12 @@ static void DrawCoinPopup(void)
 
 static void DrawPurse(void)
 {
-    DrawCoin(SIDE_X + 13, 159, 13);
-    DrawText(TextFormat("%d coin%s", farm.coins, (farm.coins == 1) ? "" : "s"), SIDE_X + 34, 150, 20, INK);
+    DrawCoin(SIDE_X + 13, 149, 13);
+    DrawText(TextFormat("%d coin%s", farm.coins, (farm.coins == 1) ? "" : "s"), SIDE_X + 34, 140, 20, INK);
 
     const int seconds = (int)farm.time;
     const char *clock = TextFormat("Time %d:%02d", seconds/60, seconds%60);
-    DrawText(clock, SIDE_X + SIDE_WIDTH - MeasureText(clock, 20), 150, 20, INK);
+    DrawText(clock, SIDE_X + SIDE_WIDTH - MeasureText(clock, 20), 140, 20, INK);
 }
 
 static const char *TileNote(int x, int y)
@@ -827,22 +963,39 @@ static const char *TileNote(int x, int y)
     }
 }
 
+static Tool ToolAt(Vector2 point)
+{
+    for (int tool = 0; tool < TOOL_COUNT; tool++)
+        if (CheckCollisionPointRec(point, ToolRect(tool))) return tool;
+    return TOOL_NONE;
+}
+
+static const char *ToolNote(Tool tool)
+{
+    static const char *const ACTIONS[TOOL_COUNT] = { "Waters", "Plants", "Harvests" };
+    static const char *const HINTS[] = { "Click to buy.", "Click to turn on.", "Click to turn off." };
+    const int size = (int)SettingGet(SET_TOOL_SIZE);
+    return TextFormat("%s %d plots at once. %s", ACTIONS[tool], size*size, HINTS[farm.tools[tool]]);
+}
+
 static void DrawStatus(void)
 {
     int x, y;
-    if (messageLeft > 0) DrawText(message, SIDE_X, 648, 20, BAD);
+    Tool tool;
+    if (messageLeft > 0) DrawText(message, SIDE_X, 668, 20, messageColor);
+    else if ((tool = ToolAt(GetMousePosition())) != TOOL_NONE) DrawText(ToolNote(tool), SIDE_X, 668, 20, INK);
     else if (CheckCollisionPointRec(GetMousePosition(), DiscardRect()))
-        DrawText("Drop spare seeds or crops here for coins.", SIDE_X, 648, 20, INK);
+        DrawText("Drop spare seeds or crops here for coins.", SIDE_X, 668, 20, INK);
     else if (HandCardAt(GetMousePosition()) >= 0) {
         const Crop crop = HandCrop(HandCardAt(GetMousePosition()));
         const int coins = CardCoins((crop == CROP_CORN) ? CARD_CORN : CARD_WHEAT);
         DrawText(TextFormat("%s, worth %d coin%s. %d crop%s in your hand.", CROP_NAMES[crop], coins,
-            (coins == 1) ? "" : "s", HandTotal(), (HandTotal() == 1) ? "" : "s"), SIDE_X, 648, 20, INK);
+            (coins == 1) ? "" : "s", HandTotal(), (HandTotal() == 1) ? "" : "s"), SIDE_X, 668, 20, INK);
     }
-    else if (TileAt(GetMousePosition(), &x, &y)) DrawText(TileNote(x, y), SIDE_X, 648, 20, INK);
+    else if (TileAt(GetMousePosition(), &x, &y)) DrawText(TileNote(x, y), SIDE_X, 668, 20, INK);
     else {
-        DrawText("Drag soil, seed, then water. Click ripe crops.", SIDE_X, 648, 20, INK_SOFT);
-        DrawText("Space: pause    1, 2, 3: speed", SIDE_X, 676, 20, INK_SOFT);
+        DrawText("Drag soil, seed, then water. Click ripe crops.", SIDE_X, 668, 20, INK_SOFT);
+        DrawText("Space: pause    1, 2, 3: speed", SIDE_X, 692, 20, INK_SOFT);
     }
 }
 
@@ -879,6 +1032,7 @@ static void DrawGame(void)
     DrawPurse();
     for (int card = 0; card < CARD_COUNT; card++)
         if (!IsCropCard(card)) DrawCard(card);
+    for (int tool = 0; tool < TOOL_COUNT; tool++) DrawToolCard(tool);
     DrawDiscardPile();
     if (FarmCapacity(&farm) > 0) DrawStorage();
     DrawHand();

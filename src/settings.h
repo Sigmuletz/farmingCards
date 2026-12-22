@@ -17,6 +17,11 @@ typedef enum {
     SET_WAREHOUSE_COINS,
     SET_WAREHOUSE_TIME,
     SET_WAREHOUSE_STORAGE,
+    // Tool prices are in the same order as Tool in farm.h.
+    SET_WATERING_CAN_COINS,
+    SET_HOE_COINS,
+    SET_SICKLE_COINS,
+    SET_TOOL_SIZE,
     // Wheat and corn settings are in the same order, see CropSetting().
     SET_WHEAT_GROW_TIME,
     SET_WHEAT_TWO_SEEDS_CHANCE,
