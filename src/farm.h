@@ -65,6 +65,18 @@ typedef struct {
 } Goods;
 
 typedef struct {
+    int count;
+    int coins;
+} Trade;
+
+// Everything sold and bought since the farm started
+typedef struct {
+    Trade sold[CARD_COUNT];
+    Trade boughtCards[CARD_COUNT];
+    Trade boughtTools[TOOL_COUNT];
+} Trades;
+
+typedef struct {
     Tile tiles[FARM_SIZE][FARM_SIZE];   // [y][x]
     int seeds[CROP_COUNT];
     int crops[CROP_COUNT];              // Harvested and not used yet, in hand and in warehouses
@@ -79,6 +91,7 @@ typedef struct {
     Goods gained;                       // Counts what the farm started with
     int cardsUsed[CARD_COUNT];
     int toolPlotsUsed[TOOL_COUNT];
+    Trades trades;
 } Farm;
 
 typedef struct {

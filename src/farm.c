@@ -112,6 +112,12 @@ static void GainCoins(Farm *farm, int count)
     farm->gained.coins += count;
 }
 
+static void CountTrade(Trade *trade, int count, int coins)
+{
+    trade->count += count;
+    trade->coins += coins;
+}
+
 void FarmReset(Farm *farm, unsigned int randomSeed)
 {
     *farm = (Farm){ .random = randomSeed ? randomSeed : 1 };
@@ -315,6 +321,7 @@ bool FarmPlaceCard(Farm *farm, int x, int y, Card card)
     if (card == CARD_WAREHOUSE) {
         SpendCrops(farm, CROP_CORN, (int)SettingGet(SET_WAREHOUSE_CORN));
         farm->coins -= (int)SettingGet(SET_WAREHOUSE_COINS);
+        CountTrade(&farm->trades.boughtCards[card], 1, (int)SettingGet(SET_WAREHOUSE_COINS));
         for (int part = 0; part < WAREHOUSE_TILES; part++) {
             Tile *tile = &farm->tiles[y][WarehouseLeft(x) + part];
             tile->part = part;
@@ -341,6 +348,7 @@ bool FarmBuyTool(Farm *farm, Tool tool)
 {
     if (FarmCheckBuyTool(farm, tool) != NULL) return false;
     farm->coins -= ToolCoins(tool);
+    CountTrade(&farm->trades.boughtTools[tool], 1, ToolCoins(tool));
     if (farm->tools[tool] == TOOL_FOR_SALE) {
         farm->tools[tool] = TOOL_ON;
         farm->toolPlots[tool] = 0;
@@ -364,6 +372,7 @@ bool FarmBuyAppleSeed(Farm *farm)
 {
     if (FarmCheckBuyAppleSeed(farm) != NULL) return false;
     farm->coins -= (int)SettingGet(SET_APPLE_SEED_PRICE);
+    CountTrade(&farm->trades.boughtCards[CARD_APPLE_SEED], 1, (int)SettingGet(SET_APPLE_SEED_PRICE));
     GainSeeds(farm, CROP_APPLE, 1);
     return true;
 }
@@ -500,5 +509,6 @@ int FarmDiscard(Farm *farm, Card card, int count)
 
     const int earned = count*CardCoins(card);
     GainCoins(farm, earned);
+    CountTrade(&farm->trades.sold[card], count, earned);
     return earned;
 }

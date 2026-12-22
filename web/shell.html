@@ -54,8 +54,12 @@
     .legend { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 13px; color: #6b573f; }
     .legend i { display: inline-block; width: 14px; height: 3px; margin-right: 5px; border-radius: 2px; vertical-align: middle; }
     .legend b { color: #3e3022; font-variant-numeric: tabular-nums; }
-    .chart svg { display: block; width: 100%; height: 104px; touch-action: pan-y; cursor: crosshair; }
-    .chart text { font-size: 11px; fill: #6b573f; font-variant-numeric: tabular-nums; }
+    .chart svg { display: block; width: 100%; height: 116px; touch-action: pan-y; cursor: crosshair; }
+    #admin #trade-note { min-height: 2.8em; margin: 4px 0 0; font-size: 13px; }
+    #admin #save-image { width: 100%; margin-top: 12px; }
+    #admin #save-note { margin: 4px 0 0; font-size: 13px; }
+    #picture { display: block; width: 100%; margin-top: 6px; border: 1px solid #c9b78d; }
+    #picture[hidden] { display: none; }
     #history-table { margin-top: 10px; font-size: 13px; }
     #history-table summary { cursor: pointer; }
     #history-table div { max-height: 220px; margin-top: 6px; overflow: auto; }
@@ -82,7 +86,11 @@
       <div id="views" role="group" aria-label="What the graphs show"></div>
       <p id="view-note"></p>
       <p id="history-time"></p>
+      <p id="trade-note"></p>
       <div id="charts"></div>
+      <button id="save-image" type="button">Save as a big image</button>
+      <p id="save-note" role="status"></p>
+      <img id="picture" alt="The farm history as one picture" hidden>
       <details id="history-table"><summary>Show as a table</summary><div tabindex="0"><table></table></div></details>
     </details>
     <form id="fields"></form>
@@ -171,8 +179,10 @@
       Gained: 'Total so far, with what the farm started with.',
       Used: 'Total so far: planted, sold, spent or built with.',
     };
-    const CHART_HEIGHT = 104;
-    const PLOT = { left: 34, right: 8, top: 8, bottom: 18 };
+    const INK = '#3e3022';
+    const INK_SOFT = '#6b573f';
+    // The size of a graph in the panel. The saved image uses larger ones.
+    const PLOT = { height: 116, left: 34, right: 8, top: 16, bottom: 22, steps: 2, font: 11, line: 2, dot: 4, marker: 4 };
 
     let farmHistory = null;
     let viewName = 'Owned';
@@ -198,18 +208,18 @@
       return node;
     }
 
-    // The smallest 1, 2 or 5 times a power of ten that fits the highest value in 2 steps
-    function axisStep(highest) {
+    // The smallest 1, 2 or 5 times a power of ten that fits the highest value in this many steps
+    function axisStep(highest, steps) {
       let power = 1;
       while (true) {
-        for (const step of [1, 2, 5]) if (step*power*2 >= highest) return step*power;
+        for (const step of [1, 2, 5]) if (step*power*steps >= highest) return step*power;
         power *= 10;
       }
     }
 
     const seriesColor = (chart, index) => {
       const colors = CHART_COLORS[chart.name] || OTHER_COLORS;
-      return colors[index] || '#6b573f';
+      return colors[index] || INK_SOFT;
     };
 
     // The sample closest to the pointer, or the last one
@@ -222,43 +232,330 @@
       return closest;
     }
 
-    function drawChart(section, chart, shown) {
-      const [legend, plot] = [section.querySelector('.legend'), section.querySelector('svg')];
-      const times = farmHistory.times;
-      const width = plot.clientWidth;
-      const end = Math.max(times[times.length - 1], 1);
-      const step = axisStep(Math.max(1, ...chart.series.flatMap(s => s.values)));
-      const bottom = CHART_HEIGHT - PLOT.bottom;
-      const right = width - PLOT.right;
-      const x = time => PLOT.left + time/end*(right - PLOT.left);
-      const y = value => bottom - value/(step*2)*(bottom - PLOT.top);
+    // ---- Selling and buying
 
+    // Owned shows every trade. Gained and Used show only the trades that made that number go up.
+    function chartTrades(view, chart) {
+      return farmHistory.trades.filter(trade => {
+        const coins = chart.name === 'Coins';
+        if (!coins && trade.chart !== chart.name) return false;
+        const gains = coins === trade.sold;
+        return view.name === 'Owned' || gains === (view.name === 'Gained');
+      });
+    }
+
+    // What was traded after sample from - 1, up to and including sample to
+    function tradesBetween(trades, from, to) {
+      const change = values => values[to] - (from > 0 ? values[from - 1] : 0);
+      return trades.map(trade => ({ ...trade, count: change(trade.values), total: change(trade.coins) })).filter(t => t.count > 0);
+    }
+
+    function tradeText(trades) {
+      const list = sold => trades.filter(t => t.sold === sold)
+        .map(t => `${t.count} ${t.name.toLowerCase()} (${sold ? '+' : '−'}${t.total})`).join(', ');
+      const [sold, bought] = [list(true), list(false)];
+      return [sold && `▲ Sold ${sold}`, bought && `▼ Bought ${bought}`].filter(Boolean).join('. ');
+    }
+
+    const tradeCoins = sold => farmHistory.trades.filter(t => t.sold === sold).reduce((sum, t) => sum + t.coins.at(-1), 0);
+
+    // One marker per moment. Trades too close to tell apart share a marker.
+    function tradeMarkers(trades, x, distance) {
+      const markers = [];
+      for (let i = 0; i < farmHistory.times.length; i++) {
+        const now = tradesBetween(trades, i, i);
+        if (now.length === 0) continue;
+        const last = markers.at(-1);
+        if (last && x(farmHistory.times[i]) - x(farmHistory.times[last.from]) < distance) last.to = i;
+        else markers.push({ from: i, to: i });
+      }
+      return markers.map(m => ({ ...m, trades: tradesBetween(trades, m.from, m.to) }));
+    }
+
+    // ---- Drawing. The panel and the saved image share plotMarks().
+
+    const endTime = () => Math.max(farmHistory.times.at(-1), 1);
+    const timeX = shape => time => shape.left + time/endTime()*(shape.width - shape.right - shape.left);
+
+    function svgText(x, y, text, size, attributes = {}) {
+      return svg('text', { x, y, 'font-size': size, fill: INK_SOFT, ...attributes }, text);
+    }
+
+    // Everything inside the axes. shape is like PLOT, with a width. shown is the sample to put the dots on.
+    function plotMarks(view, chart, shape, shown) {
+      const times = farmHistory.times;
+      const step = axisStep(Math.max(1, ...chart.series.flatMap(s => s.values)), shape.steps);
+      const top = step*shape.steps;
+      const bottom = shape.height - shape.bottom;
+      const right = shape.width - shape.right;
+      const x = timeX(shape);
+      const y = value => bottom - value/top*(bottom - shape.top);
+
+      const marks = [];
+      for (let value = 0; value <= top; value += step) {
+        marks.push(svg('line', { x1: shape.left, x2: right, y1: y(value), y2: y(value), stroke: value ? '#ece4d0' : '#c9b78d' }));
+        marks.push(svgText(shape.left - 6, y(value) + shape.font*.36, shortNumber(value), shape.font, { 'text-anchor': 'end' }));
+      }
+      marks.push(svgText(shape.left, shape.height - 4, '0:00', shape.font));
+      marks.push(svgText(right, shape.height - 4, clock(endTime()), shape.font, { 'text-anchor': 'end' }));
+      if (shown < times.length - 1)
+        marks.push(svg('line', { x1: x(times[shown]), x2: x(times[shown]), y1: shape.top, y2: bottom, stroke: INK_SOFT }));
+
+      chart.series.forEach((s, i) => marks.push(svg('polyline', {
+        points: s.values.map((value, k) => `${x(times[k]).toFixed(1)},${y(value).toFixed(1)}`).join(' '),
+        fill: 'none', stroke: seriesColor(chart, i), 'stroke-width': shape.line, 'stroke-linejoin': 'round', 'stroke-linecap': 'round',
+      })));
+      chart.series.forEach((s, i) => marks.push(svg('circle', {
+        cx: x(times[shown]), cy: y(s.values[shown]), r: shape.dot, fill: seriesColor(chart, i),
+        stroke: '#fff', 'stroke-width': 2, 'paint-order': 'stroke',
+      })));
+
+      // Sold points up, above the line. Bought points down, below it.
+      const labels = [];
+      const m = shape.marker;
+      const trades = chartTrades(view, chart);
+      chart.series.forEach((s, line) => {
+        for (const sold of [true, false]) {
+          const mine = trades.filter(t => t.sold === sold && (chart.name === 'Coins' || t.line === line));
+          for (const marker of tradeMarkers(mine, x, m*2 + 2)) {
+            const [cx, cy, up] = [x(times[marker.from]), y(s.values[marker.from]), sold ? -1 : 1];
+            const base = cy + up*(m + 1);
+            marks.push(svg('polygon', {
+              points: sold ? `${cx - m},${base} ${cx + m},${base} ${cx},${base - m*1.7}` : `${cx - m},${base} ${cx + m},${base} ${cx},${base + m*1.7}`,
+              fill: chart.name === 'Coins' ? INK : seriesColor(chart, line), stroke: '#fff', 'stroke-width': 2, 'paint-order': 'stroke',
+            }));
+            labels.push({ ...marker, sold, x: cx, y: base + up*m*1.7 });
+          }
+        }
+      });
+      return { marks, labels };
+    }
+
+    function drawChart(section, view, chart, shown) {
+      const [legend, plot] = [section.querySelector('.legend'), section.querySelector('svg')];
       legend.replaceChildren(...chart.series.map((s, i) => {
         const key = document.createElement('i');
         key.style.background = seriesColor(chart, i);
         const name = chart.series.length > 1 ? s.name + ' ' : '';
         return html('span', '', key, name, html('b', s.values[shown].toLocaleString('en')));
       }));
-
-      const marks = [];
-      for (const value of [0, step, step*2]) {
-        marks.push(svg('line', { x1: PLOT.left, x2: right, y1: y(value), y2: y(value), stroke: value ? '#ece4d0' : '#c9b78d' }));
-        marks.push(svg('text', { x: PLOT.left - 6, y: y(value) + 4, 'text-anchor': 'end' }, shortNumber(value)));
-      }
-      marks.push(svg('text', { x: PLOT.left, y: CHART_HEIGHT - 4 }, '0:00'));
-      marks.push(svg('text', { x: right, y: CHART_HEIGHT - 4, 'text-anchor': 'end' }, clock(end)));
-      if (hoverTime !== null)
-        marks.push(svg('line', { x1: x(times[shown]), x2: x(times[shown]), y1: PLOT.top, y2: bottom, stroke: '#6b573f' }));
-      chart.series.forEach((s, i) => marks.push(svg('polyline', {
-        points: s.values.map((value, k) => `${x(times[k]).toFixed(1)},${y(value).toFixed(1)}`).join(' '),
-        fill: 'none', stroke: seriesColor(chart, i), 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round',
-      })));
-      chart.series.forEach((s, i) => marks.push(svg('circle', {
-        cx: x(times[shown]), cy: y(s.values[shown]), r: 4, fill: seriesColor(chart, i), stroke: '#fff', 'stroke-width': 2, 'paint-order': 'stroke',
-      })));
-      plot.replaceChildren(...marks);
+      plot.replaceChildren(...plotMarks(view, chart, { ...PLOT, width: plot.clientWidth }, shown).marks);
       plot.setAttribute('aria-label', `${chart.name}, ${viewName.toLowerCase()}: ` +
         chart.series.map(s => `${s.name} ${s.values[shown]}`).join(', '));
+    }
+
+    // The trades at the pointer, reaching as far as a marker is wide
+    function drawTradeNote(shown) {
+      let text = `▲ sold, ▼ bought. ${tradeCoins(true)} coins earned and ${tradeCoins(false)} spent so far.`;
+      if (hoverTime !== null) {
+        const times = farmHistory.times;
+        const x = timeX({ ...PLOT, width: el('charts').clientWidth });
+        const near = i => Math.abs(x(times[i]) - x(times[shown])) <= PLOT.marker*2;
+        let [from, to] = [shown, shown];
+        while (from > 0 && near(from - 1)) from--;
+        while (to < times.length - 1 && near(to + 1)) to++;
+        text = tradeText(tradesBetween(farmHistory.trades, from, to)) || 'Nothing sold or bought here.';
+      }
+      el('trade-note').textContent = text;
+    }
+
+    // ---- The saved image: everything in the history on one page
+
+    const IMAGE = { width: 1600, scale: 2, margin: 40, gap: 20 };
+    const IMAGE_FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+    const measure = document.createElement('canvas').getContext('2d');
+
+    function textWidth(text, size, weight = 400) {
+      measure.font = `${weight} ${size}px ${IMAGE_FONT}`;
+      return measure.measureText(text).width;
+    }
+
+    function imagePanel(x, y, width, height, title) {
+      const panel = svg('g', { transform: `translate(${x} ${y})` });
+      panel.append(svg('rect', { width, height, rx: 12, fill: '#fff', stroke: '#c9b78d' }));
+      panel.append(svgText(20, 34, title, 20, { fill: INK, 'font-weight': 600 }));
+      return panel;
+    }
+
+    function imageChart(x, y, width, height, title, viewName, chartName, options = {}) {
+      const view = farmHistory.views.find(v => v.name === viewName);
+      const chart = view.charts.find(c => c.name === chartName);
+      const panel = imagePanel(x, y, width, height, title);
+      // The legend gets smaller if large numbers don't fit in the panel.
+      const drawLegend = size => {
+        const parts = [];
+        let left = 20;
+        chart.series.forEach((s, i) => {
+          const value = s.values.at(-1).toLocaleString('en');
+          const name = chart.series.length > 1 ? s.name + ' ' : 'Now ';
+          parts.push(svg('rect', { x: left, y: 60 - size/2, width: size*1.1, height: 4, rx: 2, fill: seriesColor(chart, i) }));
+          left += size*1.5;
+          parts.push(svgText(left, 60, name, size));
+          left += textWidth(name, size);
+          parts.push(svgText(left, 60, value, size, { fill: INK, 'font-weight': 700 }));
+          left += textWidth(value, size, 700) + size*1.4;
+        });
+        return { parts, width: left - size*1.4 - 20 };
+      };
+      let legend = drawLegend(16);
+      if (legend.width > width - 40) legend = drawLegend(16*(width - 40)/legend.width);
+      panel.append(...legend.parts);
+
+      const shape = { width: width - 20, height: height - 84, left: 60, right: 14, top: 22, bottom: 38, steps: 4, font: 14, line: 3, dot: 6, marker: 7, ...options };
+      const { marks, labels } = plotMarks(view, chart, shape, farmHistory.times.length - 1);
+      const plot = svg('g', { transform: 'translate(0 72)' });
+      plot.append(...marks);
+      if (options.labels) plot.append(...tradeLabels(labels, shape));
+      panel.append(plot);
+      return panel;
+    }
+
+    // Names the largest trades, as far as there is room for the text.
+    function tradeLabels(labels, shape) {
+      const size = 14;
+      const taken = labels.map(l => [l.x - 8, l.x + 8, Math.min(l.y, l.y + (l.sold ? 14 : -14)), Math.max(l.y, l.y + (l.sold ? 14 : -14))]);
+      const total = label => label.trades.reduce((sum, t) => sum + t.total, 0);
+      const texts = [];
+      for (const label of [...labels].sort((a, b) => total(b) - total(a))) {
+        const names = label.trades.length > 2 ? `${label.trades.length} things` : label.trades.map(t => t.name).join(', ');
+        const text = `${names} ${label.sold ? '+' : '−'}${total(label)}`;
+        const half = textWidth(text, size)/2 + 4;
+        const x = Math.min(Math.max(label.x, shape.left + half), shape.width - shape.right - half);
+        const y = label.sold ? label.y - 5 : label.y + 16;
+        const box = [x - half, x + half, y - 13, y + 4];
+        const hits = taken.some(t => box[0] < t[1] && box[1] > t[0] && box[2] < t[3] && box[3] > t[2]);
+        if (hits || box[2] < 0 || box[3] > shape.height - 16) continue;
+        taken.push(box);
+        texts.push(svgText(x, y, text, size, { fill: INK, 'text-anchor': 'middle', stroke: '#fff', 'stroke-width': 4, 'paint-order': 'stroke' }));
+      }
+      return texts;
+    }
+
+    function imageTrades(x, y, width, height) {
+      const panel = imagePanel(x, y, width, height, 'Sold and bought');
+      const rows = Math.floor((height - 100)/26);
+      [true, false].forEach((sold, column) => {
+        const left = 20 + column*(width - 20)/2;
+        const right = left + (width - 20)/2 - 20;
+        const trades = farmHistory.trades.filter(t => t.sold === sold).sort((a, b) => b.coins.at(-1) - a.coins.at(-1));
+        panel.append(svgText(left, 64, sold ? '▲ Sold' : '▼ Bought', 16, { fill: INK, 'font-weight': 600 }));
+        panel.append(svgText(right, 64, 'coins', 14, { 'text-anchor': 'end' }));
+        panel.append(svg('line', { x1: left, x2: right, y1: 74, y2: 74, stroke: '#c9b78d' }));
+        const shown = trades.length > rows ? trades.slice(0, rows - 1) : trades;
+        const lines = shown.map(t => [`${t.values.at(-1).toLocaleString('en')} ${t.name.toLowerCase()}`, t.coins.at(-1)]);
+        if (shown.length < trades.length)
+          lines.push([`${trades.length - shown.length} more`, trades.slice(shown.length).reduce((sum, t) => sum + t.coins.at(-1), 0)]);
+        if (lines.length === 0) panel.append(svgText(left, 98, 'Nothing yet', 16));
+        lines.forEach(([name, coins], i) => {
+          panel.append(svgText(left, 98 + i*26, name, 16));
+          panel.append(svgText(right, 98 + i*26, `${sold ? '+' : '−'}${coins.toLocaleString('en')}`, 16, { fill: INK, 'font-weight': 600, 'text-anchor': 'end' }));
+        });
+      });
+      return panel;
+    }
+
+    function historyImage() {
+      const { width, margin, gap } = IMAGE;
+      const inner = width - 2*margin;
+      const column = count => (inner - (count - 1)*gap)/count;
+      const at = (count, index) => margin + index*(column(count) + gap);
+      const body = [];
+
+      body.push(svg('rect', { width, height: 150, fill: '#46622e' }));
+      body.push(svgText(margin, 76, 'Farm history', 46, { fill: '#fff', 'font-weight': 700 }));
+      body.push(svgText(margin, 114, `${clock(farmHistory.times.at(-1))} of game time`, 22, { fill: '#e6ecd6' }));
+      const coins = farmHistory.views[0].charts.find(c => c.name === 'Coins').series[0].values.at(-1);
+      [['Coins now', coins], ['Spent on purchases', tradeCoins(false)], ['Earned from sales', tradeCoins(true)]].forEach(([label, value], i) => {
+        const right = width - margin - i*230;
+        body.push(svgText(right, 80, value.toLocaleString('en'), 46, { fill: '#fff', 'font-weight': 700, 'text-anchor': 'end' }));
+        body.push(svgText(right, 112, label, 18, { fill: '#e6ecd6', 'text-anchor': 'end' }));
+      });
+
+      let y = 180;
+      body.push(imageChart(margin, y, inner, 400, 'Coins', 'Owned', 'Coins', { labels: true, top: 34, bottom: 52 }));
+      y += 400 + gap;
+      body.push(imageChart(at(2, 0), y, column(2), 320, 'Crops owned', 'Owned', 'Crops'));
+      body.push(imageChart(at(2, 1), y, column(2), 320, 'Seeds owned', 'Owned', 'Seeds'));
+      y += 320 + gap;
+      [['Crops', 'Gained'], ['Crops', 'Used'], ['Seeds', 'Gained'], ['Seeds', 'Used']].forEach(([chart, view], i) =>
+        body.push(imageChart(at(4, i), y, column(4), 260, `${chart} ${view.toLowerCase()} in total`, view, chart, { steps: 2, line: 2.5 })));
+      y += 260 + gap;
+      body.push(imageChart(at(3, 0), y, column(3), 320, 'Cards used in total', 'Used', 'Cards'));
+      body.push(imageChart(at(3, 1), y, column(3), 320, 'Plots worked with tools', 'Used', 'Plots worked with tools'));
+      body.push(imageTrades(at(3, 2), y, column(3), 320));
+      y += 320 + margin;
+
+      const root = svg('svg', { width: width*IMAGE.scale, height: y*IMAGE.scale, viewBox: `0 0 ${width} ${y}`, 'font-family': IMAGE_FONT });
+      root.append(svg('rect', { width, height: y, fill: '#faf1d6' }), ...body);
+      return root;
+    }
+
+    async function toPng(root) {
+      const image = new Image();
+      const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(root)], { type: 'image/svg+xml' }));
+      try {
+        image.src = url;
+        await image.decode();
+        const picture = document.createElement('canvas');
+        picture.width = root.getAttribute('width');
+        picture.height = root.getAttribute('height');
+        picture.getContext('2d').drawImage(image, 0, 0, picture.width, picture.height);
+        const png = await new Promise(resolve => picture.toBlob(resolve, 'image/png'));
+        if (!png) throw new Error('The browser could not make the picture');
+        return png;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    // On claude.ai a page can't download files itself, so it asks the page around it.
+    const inClaude = typeof window.claude?.use === 'function';
+    const claudeDownloads = inClaude ? window.claude.use('downloads').catch(() => null) : null;
+
+    async function saveFile(filename, data) {
+      if (inClaude) {
+        const downloads = await claudeDownloads;
+        if (!downloads) throw new Error('Downloads are not available');
+        await downloads.save({ filename, data });
+        return;
+      }
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(data);
+      link.download = filename;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    }
+
+    async function saveImage() {
+      const [button, note, picture] = [el('save-image'), el('save-note'), el('picture')];
+      button.disabled = true;
+      picture.hidden = true;
+      note.textContent = 'Making the image…';
+      try {
+        readHistory();
+        const png = await toPng(historyImage());
+        try {
+          await saveFile(`farm-history-${clock(farmHistory.times.at(-1)).replaceAll(':', '-')}.png`, png);
+          note.textContent = 'Image saved.';
+        } catch (error) {
+          if (error?.code === 'declined') {
+            note.textContent = 'Not saved.';
+          } else if (error?.code === 'rate_limited') {
+            note.textContent = 'Wait a moment, then try again.';
+          } else {
+            // Still give them the picture.
+            URL.revokeObjectURL(picture.src);
+            picture.src = URL.createObjectURL(png);
+            picture.hidden = false;
+            note.textContent = 'Right-click the picture to save it, or press and hold on a phone.';
+          }
+        }
+      } catch (error) {
+        console.error(error);
+        note.textContent = 'The image could not be made.';
+      } finally {
+        button.disabled = false;
+      }
     }
 
     function buildCharts(view) {
@@ -280,9 +577,12 @@
         groups.append(group);
         for (const s of chart.series) names.append(html('th', s.name));
       }
+      groups.append(html('th', ''));
+      names.append(html('th', 'Sold and bought'));
       const all = view.charts.flatMap(chart => chart.series);
       const rows = farmHistory.times.map((time, i) =>
-        html('tr', '', html('td', clock(time)), ...all.map(s => html('td', s.values[i])))).reverse();
+        html('tr', '', html('td', clock(time)), ...all.map(s => html('td', s.values[i])),
+          html('td', tradeText(tradesBetween(farmHistory.trades, i, i))))).reverse();
       el('history-table').querySelector('table').replaceChildren(groups, names, ...rows);
     }
 
@@ -295,19 +595,24 @@
       view.charts.forEach((chart, i) => {
         const section = el('charts').children[i];
         section.querySelector('h2').textContent = chart.name;
-        drawChart(section, chart, shown);
+        drawChart(section, view, chart, shown);
       });
+      drawTradeNote(shown);
       return view;
+    }
+
+    function readHistory() {
+      farmHistory = JSON.parse(Module.ccall('AdminHistoryJson', 'string', [], []));
     }
 
     function updateHistory() {
       if (el('admin').hidden || !el('history').open) return;
-      farmHistory = JSON.parse(Module.ccall('AdminHistoryJson', 'string', [], []));
+      readHistory();
       drawTable(drawHistory());
     }
 
     function startHistory() {
-      farmHistory = JSON.parse(Module.ccall('AdminHistoryJson', 'string', [], []));
+      readHistory();
       for (const { name } of farmHistory.views) {
         const button = html('button', name);
         button.type = 'button';
@@ -325,12 +630,13 @@
         if (!plot) return;
         const box = plot.getBoundingClientRect();
         const share = (e.clientX - box.left - PLOT.left)/(box.width - PLOT.left - PLOT.right);
-        hoverTime = Math.min(Math.max(share, 0), 1)*Math.max(farmHistory.times[farmHistory.times.length - 1], 1);
+        hoverTime = Math.min(Math.max(share, 0), 1)*endTime();
         drawHistory();
       };
       el('charts').addEventListener('pointermove', point);
       el('charts').addEventListener('pointerdown', point);
       el('charts').addEventListener('pointerleave', () => { hoverTime = null; drawHistory(); });
+      el('save-image').addEventListener('click', saveImage);
       el('history').addEventListener('toggle', updateHistory);
       el('history-table').addEventListener('toggle', updateHistory);
       addEventListener('resize', updateHistory);

@@ -63,6 +63,11 @@ total. **Used** also shows soil, water and sun cards and the plots worked with
 each tool. Point at a graph to read the values at that moment. A new farm starts
 a new history. It covers the whole game, with less detail the longer you play.
 
+Triangles mark the moments you sold (up) or bought (down) something. Point at one
+to see what it was. **Save as a big image** puts every graph and a list of sales
+and purchases in one PNG file. On claude.ai that needs the page's `downloads`
+capability. Without it, the image shows in the panel instead.
+
 ## Build for the web
 
 You need Git, [CMake](https://cmake.org/) 3.25 or newer,

@@ -13,6 +13,7 @@ typedef struct {
     Goods used;
     int cardsUsed[CARD_COUNT];
     int toolPlotsUsed[TOOL_COUNT];
+    Trades trades;
 } Sample;
 
 typedef struct {

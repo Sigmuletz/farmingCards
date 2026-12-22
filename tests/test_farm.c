@@ -550,6 +550,18 @@ static void TestTotals(void)
     CHECK(sample.used.crops[CROP_CORN] == 10 && sample.owned.crops[CROP_CORN] == 0);
     CHECK(sample.gained.coins == 57 && sample.used.coins == 20 && sample.owned.coins == 37);
     CHECK(sample.toolPlotsUsed[TOOL_WATERING_CAN] == 2);
+
+    // Gifts, planting and failed trades are not trades.
+    FarmDiscard(&farm, CARD_CORN_SEED, 2);
+    CHECK(FarmDiscard(&farm, CARD_CORN_SEED, 1) == 0);
+    CHECK(FarmBuyAppleSeed(&farm) && FarmBuyAppleSeed(&farm) && !FarmBuyAppleSeed(&farm));
+    const Trades trades = HistorySample(&farm).trades;
+    CHECK(trades.sold[CARD_WHEAT].count == 1 && trades.sold[CARD_WHEAT].coins == 2);
+    CHECK(trades.sold[CARD_CORN_SEED].count == 2 && trades.sold[CARD_CORN_SEED].coins == 2);
+    CHECK(trades.sold[CARD_WHEAT_SEED].count == 0 && trades.boughtTools[TOOL_HOE].count == 0);
+    CHECK(trades.boughtCards[CARD_WAREHOUSE].count == 1 && trades.boughtCards[CARD_WAREHOUSE].coins == 10);
+    CHECK(trades.boughtTools[TOOL_WATERING_CAN].count == 1 && trades.boughtTools[TOOL_WATERING_CAN].coins == 10);
+    CHECK(trades.boughtCards[CARD_APPLE_SEED].count == 2 && trades.boughtCards[CARD_APPLE_SEED].coins == 30);
     ResetSettings();
 }
 
