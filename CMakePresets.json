@@ -1,0 +1,21 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "web",
+      "displayName": "Web (Emscripten)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/web",
+      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
+    },
+    {
+      "name": "desktop",
+      "displayName": "Desktop",
+      "binaryDir": "${sourceDir}/build/desktop"
+    }
+  ],
+  "buildPresets": [
+    { "name": "web", "configurePreset": "web" },
+    { "name": "desktop", "configurePreset": "desktop", "configuration": "Release" }
+  ]
+}
