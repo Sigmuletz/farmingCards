@@ -22,6 +22,7 @@ typedef enum {
     SET_HOE_COINS,
     SET_SICKLE_COINS,
     SET_TOOL_SIZE,
+    SET_TOOL_USES,
     // Wheat and corn settings are in the same order, see CropSetting().
     SET_WHEAT_GROW_TIME,
     SET_WHEAT_TWO_SEEDS_CHANCE,

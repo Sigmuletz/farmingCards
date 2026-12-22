@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Farming Cards</title>
-  <meta name="claude:search" content="A realtime farming card game drawn on a 16 by 16 field. The player drags soil, seed, water and sun cards onto tiles, waits for wheat or corn to ripen, clicks to harvest, and drops spare seeds and crops on a discard pile for coins. Harvested crops crowd the player's hand, and a warehouse bought with corn and coins takes them out of it. A watering can, a hoe and a sickle work on four plots at once. It has pause and three speeds, and an admin panel that changes timings and values while the game runs.">
+  <meta name="claude:search" content="A realtime farming card game drawn on a 16 by 16 field. The player drags soil, seed, water and sun cards onto tiles, waits for wheat or corn to ripen, clicks to harvest, and drops spare seeds and crops on a discard pile for coins. Harvested crops crowd the player's hand, and a warehouse bought with corn and coins takes them out of it. A watering can, a hoe and a sickle work on four plots at once until they wear out. It has pause and three speeds, and an admin panel that changes timings and values while the game runs.">
   <style>
     html, body { margin: 0; height: 100%; background: #26331f; overflow: hidden; }
     body { display: flex; font: 16px/1.4 system-ui, sans-serif; }
@@ -38,7 +38,7 @@
     #admin input { box-sizing: border-box; width: 100%; padding: 4px 6px; text-align: right; color: inherit; background: #fff; border: 1px solid #a8946a; border-radius: 6px; }
     #admin button { padding: 7px 12px; color: #3e3022; background: #ecdcb4; border: 1px solid #a8946a; border-radius: 6px; }
     #admin button:hover { background: #fff; }
-    #admin .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    #admin .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
     #copied { box-sizing: border-box; width: 100%; height: 120px; margin-top: 8px; }
     @media (max-width: 800px) { #admin { width: 270px; } }
   </style>
@@ -54,6 +54,7 @@
   <aside id="admin" aria-label="Admin" hidden>
     <header><h1>Admin</h1><button id="close-admin" type="button">Close</button></header>
     <p>Changes apply right away and are saved in this browser. Values you changed are green.</p>
+    <div class="actions"><button id="give" type="button">Add 50 coins, 10 corn, 10 wheat</button></div>
     <form id="fields"></form>
     <div class="actions">
       <button id="new-farm" type="button">Start new farm</button>
@@ -146,6 +147,7 @@
     el('fields').addEventListener('submit', e => e.preventDefault());
     el('open-admin').addEventListener('click', () => showAdmin(true));
     el('close-admin').addEventListener('click', () => showAdmin(false));
+    el('give').addEventListener('click', () => Module.ccall('AdminGive', null, ['number', 'number'], [50, 10]));
     el('new-farm').addEventListener('click', () => {
       Module.ccall('AdminNewFarm', null, [], []);
       el('note').textContent = 'Started a new farm.';

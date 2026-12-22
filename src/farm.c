@@ -193,6 +193,16 @@ static void SpendCrops(Farm *farm, Crop crop, int count)
     FillWarehouses(farm);
 }
 
+void FarmGive(Farm *farm, int coins, int cropsOfEach)
+{
+    farm->coins += coins;
+    for (int crop = 0; crop < CROP_COUNT; crop++) {
+        farm->crops[crop] += cropsOfEach;
+        farm->hand[crop] += cropsOfEach;
+    }
+    FillWarehouses(farm);
+}
+
 void FarmUpdate(Farm *farm, float seconds)
 {
     farm->time += seconds;
@@ -289,6 +299,7 @@ bool FarmBuyTool(Farm *farm, Tool tool)
     if (FarmCheckBuyTool(farm, tool) != NULL) return false;
     farm->coins -= ToolCoins(tool);
     farm->tools[tool] = TOOL_ON;
+    farm->toolUses[tool] = (int)SettingGet(SET_TOOL_USES);
     return true;
 }
 
@@ -296,6 +307,14 @@ void FarmToggleTool(Farm *farm, Tool tool)
 {
     if (farm->tools[tool] == TOOL_FOR_SALE) return;
     farm->tools[tool] = (farm->tools[tool] == TOOL_ON) ? TOOL_OFF : TOOL_ON;
+}
+
+// An action on a single tile doesn't need the tool, so it doesn't wear it.
+static void WearTool(Farm *farm, Tool tool, int tiles)
+{
+    if (tool == TOOL_NONE || farm->tools[tool] != TOOL_ON || tiles < 2) return;
+    farm->toolUses[tool]--;
+    if (farm->toolUses[tool] <= 0) farm->tools[tool] = TOOL_FOR_SALE;
 }
 
 Block FarmBlock(const Farm *farm, int x, int y, Tool tool)
@@ -330,6 +349,7 @@ int FarmPlaceBlock(Farm *farm, int x, int y, Card card)
     for (int row = block.y; row < block.y + block.size; row++)
         for (int column = block.x; column < block.x + block.size; column++)
             if ((column != x || row != y) && FarmPlaceCard(farm, column, row, card)) placed++;
+    WearTool(farm, CardTool(card), placed);
     return placed;
 }
 
@@ -354,6 +374,25 @@ bool FarmHarvest(Farm *farm, int x, int y, Harvest *result)
     // The soil stays until it is removed with the shovel. The next crop needs its own seed, water and sun.
     *tile = (Tile){ .stage = STAGE_SOIL, .applying = CARD_NONE };
     return true;
+}
+
+int FarmHarvestBlock(Farm *farm, int x, int y, Harvest results[CROP_COUNT])
+{
+    for (int crop = 0; crop < CROP_COUNT; crop++) results[crop] = (Harvest){ .crop = crop };
+
+    int harvested = 0;
+    const Block block = FarmBlock(farm, x, y, TOOL_SICKLE);
+    for (int row = block.y; row < block.y + block.size; row++) {
+        for (int column = block.x; column < block.x + block.size; column++) {
+            Harvest harvest;
+            if (!FarmHarvest(farm, column, row, &harvest)) continue;
+            results[harvest.crop].seeds += harvest.seeds;
+            results[harvest.crop].yield += harvest.yield;
+            harvested++;
+        }
+    }
+    WearTool(farm, TOOL_SICKLE, harvested);
+    return harvested;
 }
 
 int FarmDiscardable(const Farm *farm, Card card)
