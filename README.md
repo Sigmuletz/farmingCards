@@ -7,7 +7,8 @@ The first farming loop is playable. Fighting is not designed yet.
 
 ## How to play
 
-Drag cards onto the 16x16 field. The game runs in real time.
+Your cards are fanned out in a hand below the 16x16 field. Point at a card to
+raise it, then drag it onto the field. The game runs in real time.
 
 1. **Soil** takes 1 second to apply.
 2. **Wheat seed**, **corn seed** or **apple seed** goes on soil. You start with 3
@@ -27,11 +28,13 @@ Drag cards onto the 16x16 field. The game runs in real time.
 7. Drag spare seeds and crops onto the **discard pile** for coins. The left
    half takes one card and the right half takes all of them. Wheat and corn give
    2 coins each and their seeds give 1. Apples give 3 and apple seeds give 5. Your last seed of each crop always stays.
-8. Harvested crops go to your hand. You can hold as many as you like, but the
-   cards get squeezed together until they are hard to pick out.
-9. Drag a **warehouse** onto 2 empty squares, side by side, to take up to 50
-   crops out of your hand. It costs 10 corn and 10 coins and takes 10 seconds to
-   build. It can't be removed. Drag crops from the **Stored** box to discard
+8. Every seed and every harvested crop is a card in your hand. The hand sorts
+   itself by type. You can hold as many cards as you like, but they get squeezed
+   together until they are hard to pick out. Let go of a card over the hand to
+   put it back.
+9. Drag a **warehouse** from the shop onto 2 empty squares, side by side, to take
+   up to 50 crops out of your hand. It costs 10 corn and 10 coins and takes 10
+   seconds to build. It can't be removed. Drag crops from the **Stored** box to discard
    them.
 10. Tools cost 10 coins each. Click one to buy it, and click it again to turn it
     off or on. While it is on, one action covers a 2x2 block of plots:
@@ -43,7 +46,8 @@ Drag cards onto the 16x16 field. The game runs in real time.
     and only the plots it works on count. **Buy** on a tool you own adds 20 more.
 
 Space pauses, and 1, 2 and 3 pick normal, fast and super speed. You can place
-cards and harvest while paused. Soil, water and sun cards never run out.
+cards and harvest while paused. Soil, water, sun and shovel cards never run out,
+so a new one comes back to your hand each time.
 
 ## Tweak the numbers
 
