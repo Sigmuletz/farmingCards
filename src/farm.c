@@ -4,14 +4,31 @@
 
 #include <stddef.h>
 
+bool IsSeedCard(Card card)
+{
+    return card == CARD_WHEAT_SEED || card == CARD_CORN_SEED;
+}
+
+bool IsCropCard(Card card)
+{
+    return card == CARD_WHEAT || card == CARD_CORN;
+}
+
 Crop CardCrop(Card card)
 {
-    return (card == CARD_CORN_SEED) ? CROP_CORN : CROP_WHEAT;
+    return (card == CARD_CORN_SEED || card == CARD_CORN) ? CROP_CORN : CROP_WHEAT;
 }
 
 int CropSetting(Crop crop, int wheatSetting)
 {
     return wheatSetting + (int)crop*(SET_CORN_GROW_TIME - SET_WHEAT_GROW_TIME);
+}
+
+int CardCoins(Card card)
+{
+    if (IsSeedCard(card)) return (int)SettingGet(CropSetting(CardCrop(card), SET_WHEAT_SEED_COINS));
+    if (IsCropCard(card)) return (int)SettingGet(CropSetting(CardCrop(card), SET_WHEAT_COINS));
+    return 0;
 }
 
 float CardApplyTime(Card card)
@@ -49,7 +66,10 @@ static int RollSeeds(Farm *farm, Crop crop)
 
 void FarmReset(Farm *farm, unsigned int randomSeed)
 {
-    *farm = (Farm){ .random = randomSeed ? randomSeed : 1 };
+    *farm = (Farm){
+        .coins = (int)SettingGet(SET_START_COINS),
+        .random = randomSeed ? randomSeed : 1,
+    };
 
     for (int y = 0; y < FARM_SIZE; y++)
         for (int x = 0; x < FARM_SIZE; x++)
@@ -117,6 +137,7 @@ void FarmUpdate(Farm *farm, float seconds)
 const char *FarmCheckCard(const Farm *farm, int x, int y, Card card)
 {
     if (x < 0 || y < 0 || x >= FARM_SIZE || y >= FARM_SIZE) return "Drop cards on the field";
+    if (IsCropCard(card)) return "Crops go on the discard pile";
 
     const Tile *tile = &farm->tiles[y][x];
     if (tile->applying != CARD_NONE) return "Still busy with the last card";
@@ -149,7 +170,7 @@ bool FarmPlaceCard(Farm *farm, int x, int y, Card card)
     if (FarmCheckCard(farm, x, y, card) != NULL) return false;
 
     Tile *tile = &farm->tiles[y][x];
-    if (card == CARD_WHEAT_SEED || card == CARD_CORN_SEED) {
+    if (IsSeedCard(card)) {
         tile->crop = CardCrop(card);
         farm->seeds[tile->crop]--;
     }
@@ -173,9 +194,38 @@ bool FarmHarvest(Farm *farm, int x, int y, Harvest *result)
         .yield = (int)SettingGet(CropSetting(crop, SET_WHEAT_YIELD)),
     };
     farm->seeds[crop] += result->seeds;
-    farm->harvested[crop] += result->yield;
+    farm->crops[crop] += result->yield;
 
     // The soil stays until it is removed with the shovel. The next crop needs its own seed, water and sun.
     *tile = (Tile){ .stage = STAGE_SOIL, .applying = CARD_NONE };
     return true;
+}
+
+int FarmDiscardable(const Farm *farm, Card card)
+{
+    if (IsCropCard(card)) return farm->crops[CardCrop(card)];
+    // The last seed stays, because there is no other way to get that crop back.
+    if (IsSeedCard(card) && farm->seeds[CardCrop(card)] > 1) return farm->seeds[CardCrop(card)] - 1;
+    return 0;
+}
+
+const char *FarmCheckDiscard(const Farm *farm, Card card)
+{
+    if (!IsSeedCard(card) && !IsCropCard(card)) return "Only seeds and crops give coins";
+    if (FarmDiscardable(farm, card) > 0) return NULL;
+    return IsSeedCard(card) ? "Keep your last seed to plant" : "Nothing to discard";
+}
+
+int FarmDiscard(Farm *farm, Card card, int count)
+{
+    const int available = FarmDiscardable(farm, card);
+    if (count > available) count = available;
+    if (count <= 0) return 0;
+
+    int *owned = IsSeedCard(card) ? farm->seeds : farm->crops;
+    owned[CardCrop(card)] -= count;
+
+    const int earned = count*CardCoins(card);
+    farm->coins += earned;
+    return earned;
 }

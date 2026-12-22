@@ -17,17 +17,23 @@ static Setting settings[SET_COUNT] = {
     [SET_SUN_BOOST]  = SETTING("sunBoost",  "Cards", "Growth speed with sun", "x", 1, 100, 0.1, 2),
     [SET_SHOVEL_TIME] = SETTING("shovelTime", "Cards", "Time to remove soil", "s", 0, 600, 0.1, 0),
 
+    [SET_START_COINS] = SETTING("startCoins", "Coins", "Coins on a new farm", "", 0, 9999, 1, 0),
+
     [SET_WHEAT_GROW_TIME]   = SETTING("wheatGrowTime",   "Wheat", "Time to mature",           "s", 0.1, 3600, 0.1, 10),
     [SET_WHEAT_TWO_SEEDS_CHANCE]   = SETTING("wheatTwoSeedsChance",   "Wheat", "Chance of 2 seeds", "%", 0, 100, 1, 33),
     [SET_WHEAT_THREE_SEEDS_CHANCE] = SETTING("wheatThreeSeedsChance", "Wheat", "Chance of 3 seeds", "%", 0, 100, 1, 15),
     [SET_WHEAT_YIELD]       = SETTING("wheatYield",      "Wheat", "Wheat per harvest",        "",  0, 99, 1, 1),
     [SET_WHEAT_START_SEEDS] = SETTING("wheatStartSeeds", "Wheat", "Seeds on a new farm",      "",  0, 256, 1, 3),
+    [SET_WHEAT_COINS]      = SETTING("wheatCoins",     "Wheat", "Coins for 1 wheat",      "", 0, 999, 1, 2),
+    [SET_WHEAT_SEED_COINS] = SETTING("wheatSeedCoins", "Wheat", "Coins for 1 wheat seed", "", 0, 999, 1, 1),
 
     [SET_CORN_GROW_TIME]   = SETTING("cornGrowTime",   "Corn", "Time to mature",           "s", 0.1, 3600, 0.1, 10),
     [SET_CORN_TWO_SEEDS_CHANCE]   = SETTING("cornTwoSeedsChance",   "Corn", "Chance of 2 seeds", "%", 0, 100, 1, 33),
     [SET_CORN_THREE_SEEDS_CHANCE] = SETTING("cornThreeSeedsChance", "Corn", "Chance of 3 seeds", "%", 0, 100, 1, 15),
     [SET_CORN_YIELD]       = SETTING("cornYield",      "Corn", "Corn per harvest",         "",  0, 99, 1, 1),
     [SET_CORN_START_SEEDS] = SETTING("cornStartSeeds", "Corn", "Seeds on a new farm",      "",  0, 256, 1, 3),
+    [SET_CORN_COINS]      = SETTING("cornCoins",     "Corn", "Coins for 1 corn",      "", 0, 999, 1, 2),
+    [SET_CORN_SEED_COINS] = SETTING("cornSeedCoins", "Corn", "Coins for 1 corn seed", "", 0, 999, 1, 1),
 };
 
 const Setting *SettingInfo(int id)

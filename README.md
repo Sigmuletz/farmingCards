@@ -18,6 +18,11 @@ Drag cards onto the 16x16 field. The game runs in real time.
    chance of 3.
 6. The soil stays for the next crop. Drag the **shovel** onto empty soil to
    remove it.
+7. Drag spare seeds, wheat or corn onto the **discard pile** for coins. The left
+   half takes one card and the right half takes all of them. Wheat and corn give
+   2 coins each and seeds give 1. Your last seed of each crop always stays.
+
+Coins have nothing to buy yet. The market comes next.
 
 Space pauses, and 1, 2 and 3 pick normal, fast and super speed. You can place
 cards and harvest while paused. Soil, water and sun cards never run out.
