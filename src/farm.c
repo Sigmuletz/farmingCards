@@ -22,17 +22,29 @@ float CardApplyTime(Card card)
         case CARD_CORN_SEED: return (float)SettingGet(SET_SEED_TIME);
         case CARD_WATER: return (float)SettingGet(SET_WATER_TIME);
         case CARD_SUN: return (float)SettingGet(SET_SUN_TIME);
+        case CARD_SHOVEL: return (float)SettingGet(SET_SHOVEL_TIME);
         default: return 0;
     }
 }
 
-static int RandomBetween(Farm *farm, int min, int max)
+// 0 to 99, each equally likely
+static int RandomPercent(Farm *farm)
 {
     // xorshift32
     farm->random ^= farm->random << 13;
     farm->random ^= farm->random >> 17;
     farm->random ^= farm->random << 5;
-    return (max <= min) ? min : min + (int)(farm->random % (unsigned int)(max - min + 1));
+    return (int)(farm->random % 100);
+}
+
+// A harvest always gives at least 1 seed. If the chances add up to more than 100%, 3 seeds goes first.
+static int RollSeeds(Farm *farm, Crop crop)
+{
+    const int three = (int)SettingGet(CropSetting(crop, SET_WHEAT_THREE_SEEDS_CHANCE));
+    const int two = (int)SettingGet(CropSetting(crop, SET_WHEAT_TWO_SEEDS_CHANCE));
+    const int roll = RandomPercent(farm);
+    if (roll < three) return 3;
+    return (roll < three + two) ? 2 : 1;
 }
 
 void FarmReset(Farm *farm, unsigned int randomSeed)
@@ -55,6 +67,7 @@ static void FinishApplying(Tile *tile)
         case CARD_CORN_SEED: tile->stage = STAGE_SEEDED; break;
         case CARD_WATER: tile->stage = STAGE_GROWING; break;
         case CARD_SUN: tile->sunny = true; break;
+        case CARD_SHOVEL: tile->stage = STAGE_GRASS; break;
         default: break;
     }
     tile->applying = CARD_NONE;
@@ -123,6 +136,9 @@ const char *FarmCheckCard(const Farm *farm, int x, int y, Card card)
         case CARD_SUN:
             if (tile->stage < STAGE_SEEDED) return "Plant a seed first";
             return tile->sunny ? "Already sunny" : NULL;
+        case CARD_SHOVEL:
+            if (tile->stage == STAGE_GRASS) return "There is no soil to remove";
+            return (tile->stage == STAGE_SOIL) ? NULL : "Only empty soil can be removed";
         default:
             return "No card";
     }
@@ -153,15 +169,13 @@ bool FarmHarvest(Farm *farm, int x, int y, Harvest *result)
     const Crop crop = tile->crop;
     *result = (Harvest){
         .crop = crop,
-        .seeds = RandomBetween(farm,
-            (int)SettingGet(CropSetting(crop, SET_WHEAT_SEEDS_MIN)),
-            (int)SettingGet(CropSetting(crop, SET_WHEAT_SEEDS_MAX))),
+        .seeds = RollSeeds(farm, crop),
         .yield = (int)SettingGet(CropSetting(crop, SET_WHEAT_YIELD)),
     };
     farm->seeds[crop] += result->seeds;
     farm->harvested[crop] += result->yield;
 
-    // The soil stays. The next crop needs its own seed, water and sun.
+    // The soil stays until it is removed with the shovel. The next crop needs its own seed, water and sun.
     *tile = (Tile){ .stage = STAGE_SOIL, .applying = CARD_NONE };
     return true;
 }

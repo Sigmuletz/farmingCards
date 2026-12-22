@@ -14,7 +14,10 @@ Drag cards onto the 16x16 field. The game runs in real time.
 3. **Water** takes 1 second to apply. Then the crop matures in 10 seconds.
 4. **Sun** is optional. It makes that crop grow twice as fast.
 5. Click a ripe crop to harvest it, or hold the button and sweep over several.
-   You get 1 to 3 seeds and 1 wheat or corn. The soil stays.
+   You get 1 wheat or corn and 1 seed, with a 33% chance of 2 seeds and a 15%
+   chance of 3.
+6. The soil stays for the next crop. Drag the **shovel** onto empty soil to
+   remove it.
 
 Space pauses, and 1, 2 and 3 pick normal, fast and super speed. You can place
 cards and harvest while paused. Soil, water and sun cards never run out.
