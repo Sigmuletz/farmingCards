@@ -15,6 +15,7 @@ static Setting settings[SET_COUNT] = {
     [SET_WATER_TIME] = SETTING("waterTime", "Cards", "Time to apply water",   "s", 0, 600, 0.1, 1),
     [SET_SUN_TIME]   = SETTING("sunTime",   "Cards", "Time to apply sun",     "s", 0, 600, 0.1, 0),
     [SET_SUN_BOOST]  = SETTING("sunBoost",  "Cards", "Growth speed with sun", "x", 1, 100, 0.1, 2),
+    [SET_SUN_CROPS]  = SETTING("sunCrops",  "Cards", "Crops before sun runs out", "", 1, 99, 1, 3),
     [SET_SHOVEL_TIME] = SETTING("shovelTime", "Cards", "Time to remove soil", "s", 0, 600, 0.1, 0),
 
     [SET_START_COINS] = SETTING("startCoins", "Coins", "Coins on a new farm", "", 0, 9999, 1, 0),
@@ -28,7 +29,7 @@ static Setting settings[SET_COUNT] = {
     [SET_HOE_COINS]          = SETTING("hoeCoins",         "Tools", "Hoe price in coins",          "", 0, 9999, 1, 10),
     [SET_SICKLE_COINS]       = SETTING("sickleCoins",      "Tools", "Sickle price in coins",       "", 0, 9999, 1, 10),
     [SET_TOOL_SIZE]          = SETTING("toolSize",         "Tools", "Plots per side (2 is 2x2)",   "", 1, 16, 1, 2),
-    [SET_TOOL_USES]          = SETTING("toolUses",         "Tools", "Uses before a tool wears out", "", 1, 9999, 1, 5),
+    [SET_TOOL_PLOTS]         = SETTING("toolPlots",        "Tools", "Plots before a tool wears out", "", 1, 9999, 1, 20),
 
     [SET_WHEAT_GROW_TIME]   = SETTING("wheatGrowTime",   "Wheat", "Time to mature",           "s", 0.1, 3600, 0.1, 10),
     [SET_WHEAT_TWO_SEEDS_CHANCE]   = SETTING("wheatTwoSeedsChance",   "Wheat", "Chance of 2 seeds", "%", 0, 100, 1, 33),

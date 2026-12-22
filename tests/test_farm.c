@@ -38,7 +38,6 @@ static void TestGrowing(void)
     Run(&farm, 0.2f);
     CHECK(tile->stage == STAGE_SOIL);
 
-    CHECK(!FarmPlaceCard(&farm, 0, 0, CARD_WATER));
     CHECK(FarmPlaceCard(&farm, 0, 0, CARD_WHEAT_SEED));
     CHECK(farm.seeds[CROP_WHEAT] == 2);
     Run(&farm, 30);
@@ -77,6 +76,65 @@ static void TestSun(void)
     CHECK(tile->stage == STAGE_GROWING);
     Run(&farm, 0.2f);                       // The remaining 6 s took 3 s
     CHECK(tile->stage == STAGE_RIPE);
+}
+
+static void TestWaterBeforeSeed(void)
+{
+    Farm farm;
+    Harvest harvest;
+    FarmReset(&farm, 1);
+    Tile *tile = &farm.tiles[0][0];
+
+    CHECK(!FarmPlaceCard(&farm, 0, 0, CARD_WATER));         // Not on grass
+    tile->stage = STAGE_SOIL;
+    CHECK(FarmPlaceCard(&farm, 0, 0, CARD_WATER));
+    Run(&farm, 30);
+    CHECK(tile->stage == STAGE_SOIL && tile->watered);      // Waits for a seed
+    CHECK(!FarmPlaceCard(&farm, 0, 0, CARD_WATER));
+
+    CHECK(FarmPlaceCard(&farm, 0, 0, CARD_WHEAT_SEED));
+    CHECK(tile->stage == STAGE_GROWING);
+    CHECK(!FarmPlaceCard(&farm, 0, 0, CARD_WATER));
+    Run(&farm, 10.1f);
+    CHECK(FarmHarvest(&farm, 0, 0, &harvest));
+
+    // The water is used up by one crop.
+    CHECK(!tile->watered);
+    FarmPlaceCard(&farm, 0, 0, CARD_WHEAT_SEED);
+    CHECK(tile->stage == STAGE_SEEDED);
+
+    // Removing the soil removes its water and sun.
+    *tile = (Tile){ .stage = STAGE_SOIL, .applying = CARD_NONE, .watered = true, .sunCrops = 2 };
+    CHECK(FarmPlaceCard(&farm, 0, 0, CARD_SHOVEL));
+    CHECK(tile->stage == STAGE_GRASS && !tile->watered && tile->sunCrops == 0);
+}
+
+static void TestSunLasts(void)
+{
+    Farm farm;
+    Harvest harvest;
+    FarmReset(&farm, 1);
+    farm.seeds[CROP_WHEAT] = 9;
+    Tile *tile = &farm.tiles[0][0];
+    tile->stage = STAGE_SOIL;
+
+    // One sun card speeds up 3 crops, and the fourth grows at the normal speed.
+    for (int crop = 0; crop < 4; crop++) {
+        CHECK(tile->sunCrops == ((crop == 0) ? 0 : 3 - crop));
+        FarmPlaceCard(&farm, 0, 0, CARD_WHEAT_SEED);
+        CHECK(FarmPlaceCard(&farm, 0, 0, CARD_SUN) == (crop == 0 || crop == 3));
+        if (crop == 3) tile->sunCrops = 0;
+        FarmPlaceCard(&farm, 0, 0, CARD_WATER);
+        Run(&farm, 6.1f);
+        CHECK(tile->stage == ((crop < 3) ? STAGE_RIPE : STAGE_GROWING));
+        FarmHarvest(&farm, 0, 0, &harvest);
+    }
+
+    SettingSet(SET_SUN_CROPS, 1);
+    *tile = (Tile){ .stage = STAGE_SEEDED, .applying = CARD_NONE };
+    FarmPlaceCard(&farm, 0, 0, CARD_SUN);
+    CHECK(tile->sunCrops == 1);
+    ResetSettings();
 }
 
 static void TestSeedsPerHarvest(void)
@@ -302,11 +360,15 @@ static void TestBuyingTools(void)
     CHECK(FarmBuyTool(&farm, TOOL_HOE));
     CHECK(farm.coins == 15 && farm.tools[TOOL_HOE] == TOOL_ON);
     CHECK(farm.tools[TOOL_WATERING_CAN] == TOOL_FOR_SALE && farm.tools[TOOL_SICKLE] == TOOL_FOR_SALE);
-    CHECK(!FarmBuyTool(&farm, TOOL_HOE) && farm.coins == 15);
-    FarmToggleTool(&farm, TOOL_HOE);
-    CHECK(farm.tools[TOOL_HOE] == TOOL_OFF);
-    CHECK(!FarmBuyTool(&farm, TOOL_HOE) && farm.coins == 15);
+    CHECK(farm.toolPlots[TOOL_HOE] == 20);
 
+    // Another one adds up, and doesn't switch the tool on.
+    FarmToggleTool(&farm, TOOL_HOE);
+    CHECK(FarmBuyTool(&farm, TOOL_HOE) && farm.coins == 5);
+    CHECK(farm.toolPlots[TOOL_HOE] == 40 && farm.tools[TOOL_HOE] == TOOL_OFF);
+    CHECK(!FarmBuyTool(&farm, TOOL_HOE) && farm.toolPlots[TOOL_HOE] == 40);
+
+    farm.coins = 15;
     SettingSet(SET_SICKLE_COINS, 15);
     CHECK(FarmBuyTool(&farm, TOOL_SICKLE) && farm.coins == 0);
     ResetSettings();
@@ -319,7 +381,7 @@ static void TestToolBlocks(void)
     for (int y = 0; y < FARM_SIZE; y++)
         for (int x = 0; x < FARM_SIZE; x++) farm.tiles[y][x].stage = STAGE_SOIL;
     farm.seeds[CROP_WHEAT] = 9;
-    for (int tool = 0; tool < TOOL_COUNT; tool++) farm.toolUses[tool] = 99;
+    for (int tool = 0; tool < TOOL_COUNT; tool++) farm.toolPlots[tool] = 99;
 
     // One square without the tools, four with them.
     CHECK(FarmPlaceBlock(&farm, 0, 0, CARD_WHEAT_SEED) == 1);
@@ -362,35 +424,34 @@ static void TestToolWear(void)
     for (int y = 0; y < FARM_SIZE; y++)
         for (int x = 0; x < FARM_SIZE; x++) farm.tiles[y][x].stage = STAGE_SOIL;
 
+    // Only the plots it works on count.
     FarmBuyTool(&farm, TOOL_HOE);
-    CHECK(farm.toolUses[TOOL_HOE] == 5);
-    for (int i = 0; i < 4; i++) CHECK(FarmPlaceBlock(&farm, i*2, 0, CARD_WHEAT_SEED) == 4);
-    CHECK(farm.toolUses[TOOL_HOE] == 1);
-
-    // Refused, single and switched off actions don't wear it.
-    CHECK(FarmPlaceBlock(&farm, 0, 0, CARD_WHEAT_SEED) == 0);
+    CHECK(FarmPlaceBlock(&farm, 0, 0, CARD_WHEAT_SEED) == 4 && farm.toolPlots[TOOL_HOE] == 16);
+    CHECK(FarmPlaceBlock(&farm, 0, 0, CARD_WHEAT_SEED) == 0 && farm.toolPlots[TOOL_HOE] == 16);
+    CHECK(FarmPlaceBlock(&farm, 1, 0, CARD_WHEAT_SEED) == 2 && farm.toolPlots[TOOL_HOE] == 14);
+    farm.tiles[0][0].stage = STAGE_SOIL;
+    CHECK(FarmPlaceBlock(&farm, 0, 0, CARD_WHEAT_SEED) == 1 && farm.toolPlots[TOOL_HOE] == 13);
     FarmToggleTool(&farm, TOOL_HOE);
-    CHECK(FarmPlaceBlock(&farm, 0, 4, CARD_WHEAT_SEED) == 1);
-    CHECK(FarmPlaceBlock(&farm, 1, 4, CARD_WHEAT_SEED) == 1 && FarmPlaceBlock(&farm, 1, 5, CARD_WHEAT_SEED) == 1);
+    CHECK(FarmPlaceBlock(&farm, 0, 4, CARD_WHEAT_SEED) == 1 && farm.toolPlots[TOOL_HOE] == 13);
     FarmToggleTool(&farm, TOOL_HOE);
-    CHECK(FarmPlaceBlock(&farm, 0, 4, CARD_WHEAT_SEED) == 1);
-    CHECK(farm.tools[TOOL_HOE] == TOOL_ON && farm.toolUses[TOOL_HOE] == 1);
 
-    // The fifth use still covers 4 tiles. After that the tool is for sale again.
-    CHECK(FarmPlaceBlock(&farm, 0, 8, CARD_WHEAT_SEED) == 4);
+    // With fewer plots left than the block has, the one under the pointer goes first.
+    for (int i = 0; i < 3; i++) FarmPlaceBlock(&farm, i*2, 8, CARD_WHEAT_SEED);
+    CHECK(farm.toolPlots[TOOL_HOE] == 1);
+    CHECK(FarmPlaceBlock(&farm, FARM_SIZE - 1, FARM_SIZE - 1, CARD_WHEAT_SEED) == 1);
+    CHECK(farm.tiles[FARM_SIZE - 1][FARM_SIZE - 1].stage == STAGE_SEEDED);
     CHECK(farm.tools[TOOL_HOE] == TOOL_FOR_SALE);
-    CHECK(FarmPlaceBlock(&farm, 4, 8, CARD_WHEAT_SEED) == 1);
+    CHECK(FarmPlaceBlock(&farm, 8, 8, CARD_WHEAT_SEED) == 1);
 
-    SettingSet(SET_TOOL_USES, 1);
-    CHECK(FarmBuyTool(&farm, TOOL_HOE) && farm.toolUses[TOOL_HOE] == 1);
-    CHECK(FarmBuyTool(&farm, TOOL_SICKLE));
+    SettingSet(SET_TOOL_PLOTS, 3);
+    CHECK(FarmBuyTool(&farm, TOOL_SICKLE) && farm.toolPlots[TOOL_SICKLE] == 3);
     farm.tiles[12][0] = (Tile){ .stage = STAGE_RIPE, .crop = CROP_WHEAT, .applying = CARD_NONE };
     farm.tiles[12][1] = farm.tiles[13][0] = farm.tiles[12][0];
     farm.tiles[13][1] = (Tile){ .stage = STAGE_RIPE, .crop = CROP_CORN, .applying = CARD_NONE };
-    CHECK(FarmHarvestBlock(&farm, 0, 12, harvests) == 4);
-    CHECK(harvests[CROP_WHEAT].yield == 3 && harvests[CROP_CORN].yield == 1);
-    CHECK(farm.tools[TOOL_SICKLE] == TOOL_FOR_SALE && farm.tools[TOOL_HOE] == TOOL_ON);
-    CHECK(FarmHarvestBlock(&farm, 0, 12, harvests) == 0);
+    CHECK(FarmHarvestBlock(&farm, FarmBlock(&farm, 0, 12, TOOL_SICKLE), 1, 13, harvests) == 3);
+    CHECK(harvests[CROP_WHEAT].yield == 2 && harvests[CROP_CORN].yield == 1);
+    CHECK(farm.tiles[13][0].stage == STAGE_RIPE && farm.tools[TOOL_SICKLE] == TOOL_FOR_SALE);
+    CHECK(FarmHarvestBlock(&farm, FarmBlock(&farm, 0, 13, TOOL_SICKLE), 0, 13, harvests) == 1);
     ResetSettings();
 }
 
@@ -398,6 +459,8 @@ int main(void)
 {
     TestGrowing();
     TestSun();
+    TestSunLasts();
+    TestWaterBeforeSeed();
     TestSeedsPerHarvest();
     TestSettings();
     TestShovel();

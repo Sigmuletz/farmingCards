@@ -100,6 +100,13 @@ static Rectangle ToolRect(int tool)
     return SlotRect(6 + tool, 1);
 }
 
+// Buys more of a tool you already own. The rest of its card turns it on and off.
+static Rectangle ToolBuyRect(int tool)
+{
+    const Rectangle card = ToolRect(tool);
+    return (Rectangle){ card.x + card.width - 102, card.y + 28, 94, 30 };
+}
+
 static Rectangle DiscardRect(void)
 {
     return SlotRect(11, 1);
@@ -244,15 +251,17 @@ static void SelectSpeed(Speed selected)
     paused = false;
 }
 
-static void PressTool(Tool tool)
+static void PressTool(Tool tool, bool buyMore)
 {
     static const char *const BOUGHT[TOOL_COUNT] = {
         "Bought. Water now covers more plots.",
         "Bought. Seeds now cover more plots.",
         "Bought. Harvests now cover more plots.",
     };
-    if (farm.tools[tool] != TOOL_FOR_SALE) FarmToggleTool(&farm, tool);
-    else if (FarmBuyTool(&farm, tool)) ShowGoodMessage(BOUGHT[tool]);
+    const bool owned = farm.tools[tool] != TOOL_FOR_SALE;
+    if (owned && !buyMore) FarmToggleTool(&farm, tool);
+    else if (FarmBuyTool(&farm, tool))
+        ShowGoodMessage(owned ? TextFormat("Bought. It now has %d plots left.", farm.toolPlots[tool]) : BOUGHT[tool]);
     else ShowMessage(TextFormat("This costs %d coins. Discard crops to earn some.", ToolCoins(tool)));
 }
 
@@ -282,7 +291,7 @@ static void HarvestAt(int x, int y)
     const Block block = HarvestBlock(x, y);
     const ToolState before = farm.tools[TOOL_SICKLE];
     Harvest harvests[CROP_COUNT];
-    if (FarmHarvestBlock(&farm, block.x, block.y, harvests) == 0) return;
+    if (FarmHarvestBlock(&farm, block, x, y, harvests) == 0) return;
     ReportWornTool(TOOL_SICKLE, before);
 
     const Rectangle tile = TileRect(x, y);
@@ -365,7 +374,7 @@ static void HandleInput(void)
             else ShowMessage(CantDragReason(card));
         }
         for (int tool = 0; tool < TOOL_COUNT; tool++)
-            if (CheckCollisionPointRec(mouse, ToolRect(tool))) PressTool(tool);
+            if (CheckCollisionPointRec(mouse, ToolRect(tool))) PressTool(tool, CheckCollisionPointRec(mouse, ToolBuyRect(tool)));
         if (dragged == CARD_NONE) DragCropAt(mouse);
     }
 
@@ -608,14 +617,11 @@ static void DrawTile(int x, int y)
             DrawRectangle(bladeX + 4, bladeY + 2, 2, 4, LEAF);
         }
     } else {
-        const bool wet = tile->stage == STAGE_GROWING || tile->stage == STAGE_RIPE;
+        const bool wet = tile->watered || tile->stage == STAGE_GROWING || tile->stage == STAGE_RIPE;
         DrawSoil((Rectangle){ area.x + 1, area.y + 1, TILE - 2, TILE - 2 }, wet);
     }
 
-    if (tile->sunny) {
-        DrawRectangleRec(area, Fade(SUN, 0.18f));
-        DrawSun(area.x + TILE - 8, area.y + 8, 3.5f);
-    }
+    if (tile->sunCrops > 0) DrawRectangleRec(area, Fade(SUN, 0.18f));
 
     if (tile->stage == STAGE_SEEDED) {
         for (int i = -1; i <= 1; i++) DrawSeed(tile->crop, centerX + i*10, area.y + 20, 4);
@@ -626,6 +632,16 @@ static void DrawTile(int x, int y)
         const float pulse = 0.6f + 0.4f*sinf((float)GetTime()*5);
         DrawCrop(tile->crop, centerX, bottom + 4, 33, 1);
         DrawRectangleLinesEx(area, 3, Fade(WHITE, pulse));
+    }
+
+    // On top of the crop, with the number of crops the sun has left
+    if (tile->sunCrops > 0) {
+        const char *crops = TextFormat("%d", tile->sunCrops);
+        const float width = MeasureText(crops, 10) + 19.0f;
+        const Rectangle badge = { area.x + TILE - width - 1, area.y + 1, width, 14 };
+        DrawRectangleRounded(badge, 0.4f, 4, Fade(INK, 0.85f));
+        DrawText(crops, (int)badge.x + 3, (int)badge.y + 2, 10, PAPER);
+        DrawSun(badge.x + width - 8, badge.y + 7, 3);
     }
 
     // Warehouses cover several squares, so DrawWarehouses draws them.
@@ -696,11 +712,17 @@ static void DrawField(void)
             target.width *= WAREHOUSE_TILES;
         }
         if (block.size == 1 || !fits) DrawRectangleRec(target, Fade(fits ? WHITE : BAD, 0.35f));
-        else // Only the squares that can take the card light up.
-            for (int row = block.y; row < block.y + block.size; row++)
-                for (int column = block.x; column < block.x + block.size; column++)
-                    if (FarmCheckCard(&farm, column, row, dragged) == NULL)
-                        DrawRectangleRec(TileRect(column, row), Fade(WHITE, 0.35f));
+        else {
+            // Only the squares that will take the card light up.
+            int left = FarmToolReach(&farm, CardTool(dragged));
+            for (int i = 0; i < block.size*block.size && left > 0; i++) {
+                int column, row;
+                FarmBlockTile(block, x, y, i, &column, &row);
+                if (FarmCheckCard(&farm, column, row, dragged) != NULL) continue;
+                DrawRectangleRec(TileRect(column, row), Fade(WHITE, 0.35f));
+                left--;
+            }
+        }
         DrawRectangleLinesEx(target, 3, fits ? WHITE : BAD);
     } else {
         const Block block = HarvestBlock(x, y);
@@ -752,7 +774,8 @@ static void DrawCardPicture(Card card, float x, float y, float scale)
 
 static const char *CardNote(Card card)
 {
-    if (card == CARD_SUN) return TextFormat("Grows %gx", SettingGet(SET_SUN_BOOST));
+    if (card == CARD_SUN) return TextFormat("%gx, %g crop%s", SettingGet(SET_SUN_BOOST), SettingGet(SET_SUN_CROPS),
+        (SettingGet(SET_SUN_CROPS) == 1) ? "" : "s");
     if (card == CARD_SHOVEL) return "Removes soil";
     if (IsSeedCard(card))
         return TextFormat("Grows in %gs", SettingGet(CropSetting(CardCrop(card), SET_WHEAT_GROW_TIME)));
@@ -858,33 +881,47 @@ static void DrawCard(Card card)
     if (!usable) DrawRectangleRounded(area, 0.1f, 8, Fade(PANEL, 0.6f));
 }
 
+static void DrawToolPrice(Tool tool, float centerX, float y, bool affordable)
+{
+    const char *price = TextFormat("Buy %d", ToolCoins(tool));
+    const float width = MeasureText(price, 20) + 24.0f;
+    DrawText(price, (int)(centerX - width/2), (int)y, 20, affordable ? INK : BAD);
+    DrawCoin(centerX + width/2 - 8, y + 9, 8);
+}
+
 static void DrawToolCard(Tool tool)
 {
     Rectangle area = ToolRect(tool);
     const ToolState state = farm.tools[tool];
-    const bool usable = state != TOOL_FOR_SALE || FarmCheckBuyTool(&farm, tool) == NULL;
+    const bool owned = state != TOOL_FOR_SALE;
+    const bool affordable = FarmCheckBuyTool(&farm, tool) == NULL;
+    const bool usable = owned || affordable;
     const bool lifted = usable && dragged == CARD_NONE && CheckCollisionPointRec(GetMousePosition(), area);
     if (lifted) area.y -= 6;
 
     const float centerX = area.x + area.width/2;
+    const float pictureX = owned ? area.x + 36 : centerX;
     const Color border = (state == TOOL_ON) ? LEAF : INK;
     DrawRectangleRounded((Rectangle){ area.x + 3, area.y + 5, area.width, area.height }, 0.1f, 8, Fade(BLACK, 0.18f));
     DrawRectangleRounded(area, 0.1f, 8, (state == TOOL_ON) ? (Color){ 222, 236, 186, 255 } : PAPER);
     DrawRectangleRoundedLinesEx(area, 0.1f, 8, 3, lifted ? SUN : border);
     DrawTextCentered(TOOL_NAMES[tool], centerX, area.y + TITLE_Y, 20, INK);
 
-    if (tool == TOOL_WATERING_CAN) DrawWateringCan(centerX + 4, area.y + 42, 36);
-    else if (tool == TOOL_HOE) DrawHoe(centerX, area.y + 44, 34);
-    else DrawSickle(centerX, area.y + 44, 34);
+    if (tool == TOOL_WATERING_CAN) DrawWateringCan(pictureX + 4, area.y + 42, 36);
+    else if (tool == TOOL_HOE) DrawHoe(pictureX, area.y + 44, 34);
+    else DrawSickle(pictureX, area.y + 44, 34);
 
     if (state == TOOL_FOR_SALE) {
-        const char *price = TextFormat("Buy %d", ToolCoins(tool));
-        const float width = MeasureText(price, 20) + 24.0f;
-        DrawText(price, (int)(centerX - width/2), (int)area.y + NOTE_Y, 20, usable ? INK : BAD);
-        DrawCoin(centerX + width/2 - 8, area.y + NOTE_Y + 9, 8);
+        DrawToolPrice(tool, centerX, area.y + NOTE_Y, affordable);
     } else {
-        DrawTextCentered(TextFormat("%s, %d left", (state == TOOL_ON) ? "On" : "Off", farm.toolUses[tool]), centerX, area.y + NOTE_Y, 20,
+        DrawTextCentered(TextFormat("%s, %d left", (state == TOOL_ON) ? "On" : "Off", farm.toolPlots[tool]), centerX, area.y + NOTE_Y, 20,
                          (state == TOOL_ON) ? LEAF_DARK : INK_SOFT);
+        Rectangle buy = ToolBuyRect(tool);
+        const bool hovered = affordable && dragged == CARD_NONE && CheckCollisionPointRec(GetMousePosition(), buy);
+        if (lifted) buy.y -= 6;
+        DrawRectangleRounded(buy, 0.25f, 6, hovered ? WHITE : PANEL);
+        DrawRectangleRoundedLinesEx(buy, 0.25f, 6, 2, hovered ? SUN : INK_SOFT);
+        DrawToolPrice(tool, buy.x + buy.width/2, buy.y + 6, affordable);
     }
     if (!usable) DrawRectangleRounded(area, 0.1f, 8, Fade(PANEL, 0.6f));
 }
@@ -979,16 +1016,25 @@ static const char *TileNote(int x, int y)
 
     switch (tile->stage) {
         case STAGE_GRASS: return "Grass. Drop a soil card here.";
-        case STAGE_SOIL: return "Soil. Ready for a seed.";
+        case STAGE_SOIL: return tile->watered ? "Watered soil. Ready for a seed." : "Soil. Ready for a seed or water.";
         case STAGE_SEEDED: return TextFormat("%s seed. Needs water.", crop);
         case STAGE_GROWING: {
-            const double boost = tile->sunny ? SettingGet(SET_SUN_BOOST) : 1;
+            const double boost = (tile->sunCrops > 0) ? SettingGet(SET_SUN_BOOST) : 1;
             const double left = (1 - tile->growth)*SettingGet(CropSetting(tile->crop, SET_WHEAT_GROW_TIME))/boost;
-            return TextFormat("%s, ripe in %.1fs%s", crop, left, tile->sunny ? " with sun" : "");
+            return TextFormat("%s, ripe in %.1fs%s", crop, left, (tile->sunCrops > 0) ? " with sun" : "");
         }
         case STAGE_WAREHOUSE: return TextFormat("Warehouse. Holds %g crops.", SettingGet(SET_WAREHOUSE_STORAGE));
         default: return TextFormat("Ripe %s. Click to harvest.", TextToLower(crop));
     }
+}
+
+// NULL if there is no sun on the tile
+static const char *SunNote(int x, int y)
+{
+    const Tile *tile = &farm.tiles[y][x];
+    if (tile->sunCrops <= 0) return NULL;
+    return TextFormat("Sun for %d %scrop%s%s.", tile->sunCrops, (tile->stage == STAGE_SOIL) ? "more " : "",
+        (tile->sunCrops == 1) ? "" : "s", (tile->stage == STAGE_SOIL) ? "" : ", counting this one");
 }
 
 static Tool ToolAt(Vector2 point)
@@ -1002,9 +1048,9 @@ static const char *ToolNote(Tool tool)
 {
     static const char *const ACTIONS[TOOL_COUNT] = { "Waters", "Plants", "Harvests" };
     const int size = (int)SettingGet(SET_TOOL_SIZE);
-    const int uses = (farm.tools[tool] == TOOL_FOR_SALE) ? (int)SettingGet(SET_TOOL_USES) : farm.toolUses[tool];
-    return TextFormat("%s %d plots at once. %d use%s%s.", ACTIONS[tool], size*size, uses, (uses == 1) ? "" : "s",
-        (farm.tools[tool] == TOOL_FOR_SALE) ? "" : " left");
+    if (farm.tools[tool] == TOOL_FOR_SALE)
+        return TextFormat("%s %d plots at once, %g in total.", ACTIONS[tool], size*size, SettingGet(SET_TOOL_PLOTS));
+    return TextFormat("%s %d plots at once. %d left.", ACTIONS[tool], size*size, farm.toolPlots[tool]);
 }
 
 static void DrawStatus(void)
@@ -1015,7 +1061,9 @@ static void DrawStatus(void)
     else if ((tool = ToolAt(GetMousePosition())) != TOOL_NONE) {
         static const char *const HINTS[] = { "Click to buy.", "Click to turn on.", "Click to turn off." };
         DrawText(ToolNote(tool), SIDE_X, 668, 20, INK);
-        DrawText(HINTS[farm.tools[tool]], SIDE_X, 692, 20, INK_SOFT);
+        const bool buyMore = farm.tools[tool] != TOOL_FOR_SALE && CheckCollisionPointRec(GetMousePosition(), ToolBuyRect(tool));
+        DrawText(buyMore ? TextFormat("Click to add %g plots.", SettingGet(SET_TOOL_PLOTS)) : HINTS[farm.tools[tool]],
+                 SIDE_X, 692, 20, INK_SOFT);
     }
     else if (CheckCollisionPointRec(GetMousePosition(), DiscardRect()))
         DrawText("Drop spare seeds or crops here for coins.", SIDE_X, 668, 20, INK);
@@ -1025,7 +1073,11 @@ static void DrawStatus(void)
         DrawText(TextFormat("%s, worth %d coin%s. %d crop%s in your hand.", CROP_NAMES[crop], coins,
             (coins == 1) ? "" : "s", HandTotal(), (HandTotal() == 1) ? "" : "s"), SIDE_X, 668, 20, INK);
     }
-    else if (TileAt(GetMousePosition(), &x, &y)) DrawText(TileNote(x, y), SIDE_X, 668, 20, INK);
+    else if (TileAt(GetMousePosition(), &x, &y)) {
+        DrawText(TileNote(x, y), SIDE_X, 668, 20, INK);
+        const char *sun = SunNote(x, y);
+        if (sun != NULL) DrawText(sun, SIDE_X, 692, 20, INK_SOFT);
+    }
     else {
         DrawText("Drag soil, seed, then water. Click ripe crops.", SIDE_X, 668, 20, INK_SOFT);
         DrawText("Space: pause    1, 2, 3: speed", SIDE_X, 692, 20, INK_SOFT);
