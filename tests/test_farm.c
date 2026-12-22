@@ -88,7 +88,6 @@ static void TestSeedsPerHarvest(void)
     for (int i = 0; i < 3000; i++) {
         Harvest harvest;
         farm.tiles[0][0] = (Tile){ .stage = STAGE_RIPE, .crop = CROP_CORN, .applying = CARD_NONE };
-        farm.crops[CROP_CORN] = 0;          // Keep storage from filling up
         FarmHarvest(&farm, 0, 0, &harvest);
         CHECK(harvest.seeds >= 1 && harvest.seeds <= 3);
         if (harvest.seeds >= 1 && harvest.seeds <= 3) counts[harvest.seeds]++;
@@ -205,7 +204,7 @@ static void TestWarehouse(void)
 {
     Farm farm;
     FarmReset(&farm, 1);
-    CHECK(FarmCapacity(&farm) == 20);
+    CHECK(FarmCapacity(&farm) == 0);
 
     // Both prices are needed, and a refusal costs nothing.
     farm.crops[CROP_CORN] = 9;
@@ -225,9 +224,9 @@ static void TestWarehouse(void)
     CHECK(farm.crops[CROP_CORN] == 2 && farm.coins == 15);
     CHECK(!FarmPlaceCard(&farm, 4, 0, CARD_WHEAT_SEED));
     Run(&farm, 9.9f);
-    CHECK(FarmCapacity(&farm) == 20);
+    CHECK(FarmCapacity(&farm) == 0 && FarmHandSize(&farm) == 2);
     Run(&farm, 0.2f);
-    CHECK(FarmCapacity(&farm) == 70);
+    CHECK(FarmCapacity(&farm) == 50 && FarmHandSize(&farm) == 0);
     CHECK(farm.tiles[0][3].stage == STAGE_WAREHOUSE && farm.tiles[0][4].stage == STAGE_WAREHOUSE);
     for (int card = 0; card < CARD_COUNT; card++) CHECK(!FarmPlaceCard(&farm, 4, 0, card));
 
@@ -236,33 +235,51 @@ static void TestWarehouse(void)
     CHECK(FarmPlaceCard(&farm, FARM_SIZE - 1, 5, CARD_WAREHOUSE));
     CHECK(farm.tiles[5][FARM_SIZE - 2].applying == CARD_WAREHOUSE);
     Run(&farm, 10.1f);
-    CHECK(FarmCapacity(&farm) == 120);
+    CHECK(FarmCapacity(&farm) == 100);
 }
 
-static void TestStorage(void)
+static void HarvestCrop(Farm *farm, Crop crop)
+{
+    Harvest harvest;
+    farm->tiles[0][0] = (Tile){ .stage = STAGE_RIPE, .crop = crop, .applying = CARD_NONE };
+    CHECK(FarmHarvest(farm, 0, 0, &harvest));
+}
+
+static void TestHand(void)
 {
     Farm farm;
-    Harvest harvest;
     FarmReset(&farm, 1);
-    farm.tiles[0][0] = (Tile){ .stage = STAGE_RIPE, .crop = CROP_WHEAT, .applying = CARD_NONE };
-    farm.crops[CROP_WHEAT] = 12;
-    farm.crops[CROP_CORN] = 8;
-    farm.seeds[CROP_WHEAT] = 90;                            // Seeds don't count
 
-    CHECK(FarmStored(&farm) == 20);
-    CHECK(!FarmHarvest(&farm, 0, 0, &harvest));
-    Run(&farm, 60);
-    CHECK(farm.tiles[0][0].stage == STAGE_RIPE && farm.seeds[CROP_WHEAT] == 90);
+    // No limit without a warehouse
+    for (int i = 0; i < 300; i++) HarvestCrop(&farm, CROP_WHEAT);
+    CHECK(FarmHandSize(&farm) == 300 && FarmStored(&farm) == 0);
 
-    FarmDiscard(&farm, CARD_CORN, 1);
-    SettingSet(SET_WHEAT_YIELD, 2);
-    CHECK(!FarmHarvest(&farm, 0, 0, &harvest));             // Only part of it fits
-    SettingSet(SET_WHEAT_YIELD, 1);
-    CHECK(FarmHarvest(&farm, 0, 0, &harvest));
-    CHECK(FarmStored(&farm) == 20);
+    FarmDiscard(&farm, CARD_WHEAT, 260);
+    for (int i = 0; i < 20; i++) HarvestCrop(&farm, CROP_CORN);
+    CHECK(farm.hand[CROP_WHEAT] == 40 && farm.hand[CROP_CORN] == 20);
 
-    SettingSet(SET_BASE_STORAGE, 5);                        // Lowering the limit keeps what you have
-    CHECK(FarmCapacity(&farm) == 5 && FarmStored(&farm) == 20);
+    // A finished warehouse takes 50 of the 60 crops
+    farm.tiles[5][5] = (Tile){ .stage = STAGE_WAREHOUSE, .applying = CARD_NONE, .part = 0 };
+    farm.tiles[5][6] = (Tile){ .stage = STAGE_WAREHOUSE, .applying = CARD_NONE, .part = 1 };
+    FarmUpdate(&farm, 0.01f);
+    CHECK(farm.hand[CROP_WHEAT] == 0 && farm.hand[CROP_CORN] == 10 && FarmStored(&farm) == 50);
+    HarvestCrop(&farm, CROP_WHEAT);
+    CHECK(farm.hand[CROP_WHEAT] == 1 && FarmStored(&farm) == 50);
+
+    // The hand is used first, and free space fills from the hand
+    FarmDiscard(&farm, CARD_CORN, 4);
+    CHECK(farm.hand[CROP_CORN] == 6 && FarmStored(&farm) == 50);
+    FarmDiscard(&farm, CARD_WHEAT, 5);
+    CHECK(farm.crops[CROP_WHEAT] == 36 && farm.crops[CROP_CORN] == 16);
+    CHECK(FarmHandSize(&farm) == 2 && FarmStored(&farm) == 50);
+
+    // A smaller warehouse gives crops back and never loses any
+    SettingSet(SET_WAREHOUSE_STORAGE, 5);
+    FarmUpdate(&farm, 0.01f);
+    CHECK(FarmStored(&farm) == 5 && FarmHandSize(&farm) == 47);
+    SettingSet(SET_WAREHOUSE_STORAGE, 0);
+    FarmUpdate(&farm, 0.01f);
+    CHECK(FarmStored(&farm) == 0 && farm.hand[CROP_WHEAT] == 36 && farm.hand[CROP_CORN] == 16);
     ResetSettings();
 }
 
@@ -276,7 +293,7 @@ int main(void)
     TestLastSeed();
     TestDiscard();
     TestWarehouse();
-    TestStorage();
+    TestHand();
     printf(failures ? "%d checks failed\n" : "All farm checks passed\n", failures);
     return failures ? 1 : 0;
 }

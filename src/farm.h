@@ -45,7 +45,8 @@ typedef struct {
 typedef struct {
     Tile tiles[FARM_SIZE][FARM_SIZE];   // [y][x]
     int seeds[CROP_COUNT];
-    int crops[CROP_COUNT];              // Harvested and not discarded yet
+    int crops[CROP_COUNT];              // Harvested and not used yet, in hand and in warehouses
+    int hand[CROP_COUNT];               // The part of crops that no warehouse has room for
     int coins;
     double time;                        // Game seconds since the farm started
     unsigned int random;
@@ -63,12 +64,12 @@ void FarmUpdate(Farm *farm, float seconds);
 // Returns NULL if the card can be placed, otherwise the reason it can't.
 const char *FarmCheckCard(const Farm *farm, int x, int y, Card card);
 bool FarmPlaceCard(Farm *farm, int x, int y, Card card);
-const char *FarmCheckHarvest(const Farm *farm, int x, int y);    // Like FarmCheckCard
 bool FarmHarvest(Farm *farm, int x, int y, Harvest *result);
 
-// Harvested crops need storage. Seeds don't.
-int FarmStored(const Farm *farm);
-int FarmCapacity(const Farm *farm);
+// There is no limit on crops. Warehouses fill up first and the rest crowds the hand.
+int FarmHandSize(const Farm *farm);
+int FarmStored(const Farm *farm);       // Crops in warehouses
+int FarmCapacity(const Farm *farm);     // Crops all warehouses can hold
 
 int WarehouseLeft(int x);               // First column of a warehouse dropped on column x
 

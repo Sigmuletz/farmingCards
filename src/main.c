@@ -23,6 +23,9 @@
 #define SIDE_X 712
 #define SIDE_WIDTH 528
 
+#define HAND_CARD_WIDTH 64
+#define HAND_CARDS_DRAWN 250    // More would overlap completely
+
 #define MAX_FRAME_SECONDS 0.1f  // So a tab that was in the background doesn't jump ahead
 #define POPUP_SECONDS 1.4f
 #define MESSAGE_SECONDS 2.5f
@@ -59,6 +62,7 @@ static Farm farm;
 static Speed speed = SPEED_NORMAL;
 static bool paused = false;
 static Card dragged = CARD_NONE;
+static bool draggedFromHand = false;
 static bool harvesting = false;     // The mouse went down on the field and is still held
 static Popup popups[CROP_COUNT];    // One per crop, so sweeping over a row stays readable
 static CoinPopup coinPopup;
@@ -81,7 +85,7 @@ static Rectangle SlotRect(int slot, int width)
 
 static Rectangle CardRect(int card)
 {
-    return SlotRect((card == CARD_WAREHOUSE) ? 9 : card, (card == CARD_WAREHOUSE) ? 2 : 1);
+    return SlotRect((card == CARD_WAREHOUSE) ? 6 : card, (card == CARD_WAREHOUSE) ? 2 : 1);
 }
 
 static Rectangle DiscardRect(void)
@@ -91,7 +95,19 @@ static Rectangle DiscardRect(void)
 
 static Rectangle StorageRect(void)
 {
-    return SlotRect(11, 1);
+    return SlotRect(9, 1);
+}
+
+static Rectangle StoredCropRect(Crop crop)
+{
+    const Rectangle area = StorageRect();
+    return (Rectangle){ area.x + (int)crop*area.width/CROP_COUNT, area.y, area.width/CROP_COUNT, area.height };
+}
+
+// The hand gives up its first slot once there is a warehouse to show.
+static Rectangle HandRect(void)
+{
+    return (FarmCapacity(&farm) > 0) ? SlotRect(10, 2) : SlotRect(9, 3);
 }
 
 // While a card is dragged, the left half of the pile takes 1 and the right half takes all.
@@ -127,10 +143,70 @@ static void ShowMessage(const char *text)
     messageLeft = MESSAGE_SECONDS;
 }
 
+// Crops in the hand without the one being dragged
+static int HandCount(Crop crop)
+{
+    return farm.hand[crop] - ((draggedFromHand && IsCropCard(dragged) && CardCrop(dragged) == crop) ? 1 : 0);
+}
+
+static int HandTotal(void)
+{
+    int total = 0;
+    for (int crop = 0; crop < CROP_COUNT; crop++) total += HandCount(crop);
+    return total;
+}
+
+// The more cards, the closer together they are.
+static float HandSpacing(int cards)
+{
+    if (cards < 2) return HAND_CARD_WIDTH + 6;
+    return fminf(HAND_CARD_WIDTH + 6, (HandRect().width - HAND_CARD_WIDTH)/(cards - 1));
+}
+
+static Crop HandCrop(int index)
+{
+    return (index < HandCount(CROP_WHEAT)) ? CROP_WHEAT : CROP_CORN;
+}
+
+// Returns the card in the hand under the point, or -1.
+static int HandCardAt(Vector2 point)
+{
+    const Rectangle area = HandRect();
+    const int cards = HandTotal();
+    if (cards == 0 || !CheckCollisionPointRec(point, area)) return -1;
+    const float spacing = HandSpacing(cards);
+    const int index = (int)fminf((point.x - area.x)/spacing, cards - 1.0f);
+    return (point.x < area.x + index*spacing + HAND_CARD_WIDTH) ? index : -1;
+}
+
+// Starts dragging a harvested crop, from the hand or from a warehouse.
+static void DragCropAt(Vector2 point)
+{
+    const int index = HandCardAt(point);
+    if (index >= 0) {
+        dragged = (HandCrop(index) == CROP_CORN) ? CARD_CORN : CARD_WHEAT;
+        draggedFromHand = true;
+        return;
+    }
+    if (FarmCapacity(&farm) == 0) return;
+    for (int crop = 0; crop < CROP_COUNT; crop++) {
+        if (!CheckCollisionPointRec(point, StoredCropRect(crop))) continue;
+        if (farm.crops[crop] > farm.hand[crop]) dragged = (crop == CROP_CORN) ? CARD_CORN : CARD_WHEAT;
+    }
+}
+
+// "All" means all of that crop in the place it was dragged from.
+static int DiscardCount(bool all)
+{
+    if (!all) return 1;
+    if (!IsCropCard(dragged)) return FarmDiscardable(&farm, dragged);
+    const Crop crop = CardCrop(dragged);
+    return draggedFromHand ? farm.hand[crop] : farm.crops[crop] - farm.hand[crop];
+}
+
 static bool CanDrag(Card card)
 {
     if (IsSeedCard(card)) return farm.seeds[CardCrop(card)] > 0;
-    if (IsCropCard(card)) return farm.crops[CardCrop(card)] > 0;
     if (card == CARD_WAREHOUSE)
         return farm.crops[CROP_CORN] >= (int)SettingGet(SET_WAREHOUSE_CORN) && farm.coins >= (int)SettingGet(SET_WAREHOUSE_COINS);
     return true;
@@ -140,7 +216,7 @@ static const char *CantDragReason(Card card)
 {
     if (card == CARD_WAREHOUSE)
         return TextFormat("A warehouse costs %g corn and %g coins", SettingGet(SET_WAREHOUSE_CORN), SettingGet(SET_WAREHOUSE_COINS));
-    return IsCropCard(card) ? "Harvest some first" : "No seeds left. Harvest to get more.";
+    return "No seeds left. Harvest to get more.";
 }
 
 static void SelectSpeed(Speed selected)
@@ -152,11 +228,6 @@ static void SelectSpeed(Speed selected)
 static void HarvestAt(int x, int y)
 {
     if (farm.tiles[y][x].stage != STAGE_RIPE) return;
-    const char *problem = FarmCheckHarvest(&farm, x, y);
-    if (problem != NULL) {
-        ShowMessage(problem);
-        return;
-    }
     Harvest harvest;
     FarmHarvest(&farm, x, y, &harvest);
 
@@ -177,7 +248,7 @@ static void DiscardDragged(bool all)
         ShowMessage(problem);
         return;
     }
-    const int earned = FarmDiscard(&farm, dragged, all ? FarmDiscardable(&farm, dragged) : 1);
+    const int earned = FarmDiscard(&farm, dragged, DiscardCount(all));
     // Quick discards add up in one popup.
     coinPopup.coins = earned + ((coinPopup.age < POPUP_SECONDS/2) ? coinPopup.coins : 0);
     coinPopup.age = 0;
@@ -191,14 +262,17 @@ static void DropDragged(Vector2 mouse)
     TileAt(mouse, &x, &y);
     if (CheckCollisionPointRec(mouse, DiscardRect())) {
         DiscardDragged(CheckCollisionPointRec(mouse, DiscardHalfRect(true)));
+    } else if (IsCropCard(dragged)) {
+        ShowMessage("Crops go on the discard pile");
     } else if (CheckCollisionPointRec(mouse, CardRect(dragged))) {
-        ShowMessage(IsCropCard(dragged) ? "Drag it onto the discard pile" : "Hold the card and drag it onto the field");
+        ShowMessage("Hold the card and drag it onto the field");
     } else {
         const char *problem = FarmCheckCard(&farm, x, y, dragged);
         if (problem == NULL) FarmPlaceCard(&farm, x, y, dragged);
-        else ShowMessage(IsCropCard(dragged) ? "Crops go on the discard pile" : problem);
+        else ShowMessage(problem);
     }
     dragged = CARD_NONE;
+    draggedFromHand = false;
 }
 
 static void HandleInput(void)
@@ -220,10 +294,11 @@ static void HandleInput(void)
             if (CheckCollisionPointRec(mouse, SpeedButtonRect(i + 1))) SelectSpeed(i);
 
         for (int card = 0; card < CARD_COUNT; card++) {
-            if (!CheckCollisionPointRec(mouse, CardRect(card))) continue;
+            if (IsCropCard(card) || !CheckCollisionPointRec(mouse, CardRect(card))) continue;
             if (CanDrag(card)) dragged = card;
             else ShowMessage(CantDragReason(card));
         }
+        if (dragged == CARD_NONE) DragCropAt(mouse);
     }
 
     if (harvesting && onField) HarvestAt(x, y);
@@ -546,7 +621,6 @@ static const char *CardNote(Card card)
 {
     if (card == CARD_SUN) return TextFormat("Grows %gx", SettingGet(SET_SUN_BOOST));
     if (card == CARD_SHOVEL) return "Removes soil";
-    if (IsCropCard(card)) return TextFormat("Worth %d", CardCoins(card));
     if (IsSeedCard(card))
         return TextFormat("Grows in %gs", SettingGet(CropSetting(CardCrop(card), SET_WHEAT_GROW_TIME)));
     return TextFormat("Takes %gs", CardApplyTime(card));
@@ -575,17 +649,51 @@ static void DrawWarehouseCard(Rectangle area)
 static void DrawStorage(void)
 {
     const Rectangle area = StorageRect();
-    const float centerX = area.x + area.width/2;
-    const int stored = FarmStored(&farm);
-    const int capacity = FarmCapacity(&farm);
-    const bool full = stored >= capacity;
-    const Rectangle bar = { area.x + 14, area.y + 73, area.width - 28, 14 };
+    DrawRectangleRounded(area, 0.1f, 8, ColorBrightness(PANEL, -0.12f));
+    DrawRectangleRoundedLinesEx(area, 0.1f, 8, 3, INK_SOFT);
+    DrawTextCentered(TextFormat("Stored %d/%d", FarmStored(&farm), FarmCapacity(&farm)),
+                     area.x + area.width/2, area.y + 8, 20, INK);
+    for (int crop = 0; crop < CROP_COUNT; crop++) {
+        const Rectangle half = StoredCropRect(crop);
+        const int count = farm.crops[crop] - farm.hand[crop];
+        const bool lifted = count > 0 && dragged == CARD_NONE && CheckCollisionPointRec(GetMousePosition(), half);
+        const float centerX = half.x + half.width/2;
+        DrawCrop(crop, centerX, area.y + area.height - (lifted ? 32 : 28), area.height*0.36f, 1);
+        DrawTextCentered(TextFormat("%d", count), centerX, area.y + area.height - 24, 20, (count > 0) ? INK : INK_SOFT);
+    }
+}
 
-    DrawTextCentered(full ? "Storage full" : "Storage", centerX, area.y + 9, 20, full ? BAD : INK);
-    DrawTextCentered(TextFormat("%d / %d", stored, capacity), centerX, area.y + 40, 20, full ? BAD : INK);
-    DrawRectangleRounded(bar, 0.5f, 6, ColorBrightness(PANEL, -0.2f));
-    if (stored > 0)
-        DrawRectangleRec((Rectangle){ bar.x, bar.y, bar.width*(full ? 1 : (float)stored/capacity), bar.height }, full ? BAD : LEAF);
+static void DrawHandCard(Crop crop, float x, float y, float height)
+{
+    const Rectangle area = { x, y, HAND_CARD_WIDTH, height };
+    DrawRectangleRounded(area, 0.15f, 5, PAPER);
+    // The colored edge tells the crops apart when only a sliver shows.
+    DrawRectangleRec((Rectangle){ x + 2, y + 6, 5, area.height - 12 }, (crop == CROP_CORN) ? LEAF : WHEAT);
+    DrawRectangleRoundedLinesEx(area, 0.15f, 5, 2, INK);
+    DrawCrop(crop, x + HAND_CARD_WIDTH/2.0f + 3, y + height*0.82f, height*0.62f, 1);
+}
+
+static void DrawHand(void)
+{
+    const Rectangle area = HandRect();
+    const int cards = HandTotal();
+    if (cards == 0) {
+        DrawRectangleRoundedLinesEx(area, 0.1f, 8, 2, Fade(INK_SOFT, 0.5f));
+        DrawTextCentered((FarmCapacity(&farm) > 0) ? "Your hand is empty" : "Your hand. Harvested crops go here.", area.x + area.width/2, area.y + area.height/2 - 9, 20, INK_SOFT);
+        return;
+    }
+
+    const float spacing = HandSpacing(cards);
+    const int hovered = (dragged == CARD_NONE) ? HandCardAt(GetMousePosition()) : -1;
+    const int step = (cards + HAND_CARDS_DRAWN - 1)/HAND_CARDS_DRAWN;
+    for (int i = 0; i < cards; i += step) DrawHandCard(HandCrop(i), area.x + i*spacing, area.y + 9, area.height - 9);
+    if (hovered >= 0) DrawHandCard(HandCrop(hovered), area.x + hovered*spacing, area.y + 1, area.height - 9);
+
+    const char *count = TextFormat("%d", cards);
+    const float width = fmaxf(MeasureText(count, 20) + 18.0f, 34);
+    const Rectangle badge = { area.x + area.width - width + 8, area.y - 8, width, 28 };
+    DrawRectangleRounded(badge, 0.5f, 6, (spacing < HAND_CARD_WIDTH/4.0f) ? BAD : LEAF_DARK);
+    DrawTextCentered(count, badge.x + width/2 + 1, badge.y + 5, 20, WHITE);
 }
 
 static void DrawCard(Card card)
@@ -607,12 +715,11 @@ static void DrawCard(Card card)
         DrawTextCentered(CardNote(card), centerX, area.y + 77, 20, INK_SOFT);
     }
 
-    if (IsSeedCard(card) || IsCropCard(card)) {
-        const int *owned = IsSeedCard(card) ? farm.seeds : farm.crops;
-        const char *count = TextFormat("%d", owned[CardCrop(card)]);
+    if (IsSeedCard(card)) {
+        const char *count = TextFormat("%d", farm.seeds[CardCrop(card)]);
         const float width = fmaxf(MeasureText(count, 20) + 18.0f, 34);
         const Rectangle badge = { area.x + area.width - width + 8, area.y - 12, width, 28 };
-        DrawRectangleRounded(badge, 0.5f, 6, usable ? LEAF_DARK : (IsSeedCard(card) ? BAD : INK_SOFT));
+        DrawRectangleRounded(badge, 0.5f, 6, usable ? LEAF_DARK : BAD);
         DrawTextCentered(count, badge.x + width/2 + 1, badge.y + 5, 20, WHITE);
     }
     if (!usable) DrawRectangleRounded(area, 0.1f, 8, Fade(PANEL, 0.6f));
@@ -632,7 +739,7 @@ static void DrawDiscardHalf(bool all)
 {
     const Rectangle area = DiscardHalfRect(all);
     const float centerX = area.x + area.width/2;
-    const int count = all ? FarmDiscardable(&farm, dragged) : 1;
+    const int count = DiscardCount(all);
     if (CheckCollisionPointRec(GetMousePosition(), area))
         DrawRectangleRounded((Rectangle){ area.x + 5, area.y + 5, area.width - 10, area.height - 10 },
                              0.15f, 6, Fade(SUN, 0.55f));
@@ -726,6 +833,12 @@ static void DrawStatus(void)
     if (messageLeft > 0) DrawText(message, SIDE_X, 648, 20, BAD);
     else if (CheckCollisionPointRec(GetMousePosition(), DiscardRect()))
         DrawText("Drop spare seeds or crops here for coins.", SIDE_X, 648, 20, INK);
+    else if (HandCardAt(GetMousePosition()) >= 0) {
+        const Crop crop = HandCrop(HandCardAt(GetMousePosition()));
+        const int coins = CardCoins((crop == CROP_CORN) ? CARD_CORN : CARD_WHEAT);
+        DrawText(TextFormat("%s, worth %d coin%s. %d crop%s in your hand.", CROP_NAMES[crop], coins,
+            (coins == 1) ? "" : "s", HandTotal(), (HandTotal() == 1) ? "" : "s"), SIDE_X, 648, 20, INK);
+    }
     else if (TileAt(GetMousePosition(), &x, &y)) DrawText(TileNote(x, y), SIDE_X, 648, 20, INK);
     else {
         DrawText("Drag soil, seed, then water. Click ripe crops.", SIDE_X, 648, 20, INK_SOFT);
@@ -764,9 +877,11 @@ static void DrawGame(void)
         DrawSpeedButton(i + 1, TextFormat("%s %gx", SPEED_NAMES[i], SettingGet(SET_SPEED_NORMAL + i)),
             !paused && speed == (Speed)i);
     DrawPurse();
-    for (int card = 0; card < CARD_COUNT; card++) DrawCard(card);
+    for (int card = 0; card < CARD_COUNT; card++)
+        if (!IsCropCard(card)) DrawCard(card);
     DrawDiscardPile();
-    DrawStorage();
+    if (FarmCapacity(&farm) > 0) DrawStorage();
+    DrawHand();
     DrawStatus();
     DrawPopups();
     DrawCoinPopup();
@@ -782,6 +897,7 @@ static void NewFarm(void)
     coinPopup.age = POPUP_SECONDS;
     lastDiscarded = CARD_NONE;
     dragged = CARD_NONE;
+    draggedFromHand = false;
     messageLeft = 0;
 }
 
