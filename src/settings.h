@@ -24,11 +24,13 @@ typedef enum {
     SET_SICKLE_COINS,
     SET_TOOL_SIZE,
     SET_TOOL_PLOTS,
-    // Wheat and corn settings are in the same order, see CropSetting().
+    SET_APPLE_SEED_PRICE,
+    // The settings of each crop are in the same order, see CropSetting().
     SET_WHEAT_GROW_TIME,
     SET_WHEAT_TWO_SEEDS_CHANCE,
     SET_WHEAT_THREE_SEEDS_CHANCE,
     SET_WHEAT_YIELD,
+    SET_WHEAT_MOST_YIELD,
     SET_WHEAT_START_SEEDS,
     SET_WHEAT_COINS,
     SET_WHEAT_SEED_COINS,
@@ -36,9 +38,18 @@ typedef enum {
     SET_CORN_TWO_SEEDS_CHANCE,
     SET_CORN_THREE_SEEDS_CHANCE,
     SET_CORN_YIELD,
+    SET_CORN_MOST_YIELD,
     SET_CORN_START_SEEDS,
     SET_CORN_COINS,
     SET_CORN_SEED_COINS,
+    SET_APPLE_GROW_TIME,
+    SET_APPLE_TWO_SEEDS_CHANCE,
+    SET_APPLE_THREE_SEEDS_CHANCE,
+    SET_APPLE_YIELD,
+    SET_APPLE_MOST_YIELD,
+    SET_APPLE_START_SEEDS,
+    SET_APPLE_COINS,
+    SET_APPLE_SEED_COINS,
     SET_COUNT
 } SettingId;
 

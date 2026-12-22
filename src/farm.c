@@ -6,17 +6,23 @@
 
 bool IsSeedCard(Card card)
 {
-    return card == CARD_WHEAT_SEED || card == CARD_CORN_SEED;
+    return card >= CARD_WHEAT_SEED && card <= CARD_APPLE_SEED;
 }
 
 bool IsCropCard(Card card)
 {
-    return card == CARD_WHEAT || card == CARD_CORN;
+    return card >= CARD_WHEAT && card <= CARD_APPLE;
 }
 
 Crop CardCrop(Card card)
 {
-    return (card == CARD_CORN_SEED || card == CARD_CORN) ? CROP_CORN : CROP_WHEAT;
+    // Both groups of cards are in the same order as Crop.
+    return (Crop)(card - (IsSeedCard(card) ? CARD_WHEAT_SEED : CARD_WHEAT));
+}
+
+Card CropCard(Crop crop)
+{
+    return (Card)(CARD_WHEAT + (int)crop);
 }
 
 Tool CardTool(Card card)
@@ -47,7 +53,8 @@ float CardApplyTime(Card card)
     switch (card) {
         case CARD_SOIL: return (float)SettingGet(SET_SOIL_TIME);
         case CARD_WHEAT_SEED:
-        case CARD_CORN_SEED: return (float)SettingGet(SET_SEED_TIME);
+        case CARD_CORN_SEED:
+        case CARD_APPLE_SEED: return (float)SettingGet(SET_SEED_TIME);
         case CARD_WATER: return (float)SettingGet(SET_WATER_TIME);
         case CARD_SUN: return (float)SettingGet(SET_SUN_TIME);
         case CARD_SHOVEL: return (float)SettingGet(SET_SHOVEL_TIME);
@@ -76,6 +83,15 @@ static int RollSeeds(Farm *farm, Crop crop)
     return (roll < three + two) ? 2 : 1;
 }
 
+// Every amount from the least to the most is equally likely.
+static int RollYield(Farm *farm, Crop crop)
+{
+    const int least = (int)SettingGet(CropSetting(crop, SET_WHEAT_YIELD));
+    const int most = (int)SettingGet(CropSetting(crop, SET_WHEAT_MOST_YIELD));
+    if (most <= least) return least;
+    return least + RandomPercent(farm)*(most - least + 1)/100;
+}
+
 void FarmReset(Farm *farm, unsigned int randomSeed)
 {
     *farm = (Farm){
@@ -96,7 +112,8 @@ static void FinishApplying(Tile *tile)
     switch (tile->applying) {
         case CARD_SOIL: tile->stage = STAGE_SOIL; break;
         case CARD_WHEAT_SEED:
-        case CARD_CORN_SEED: 
+        case CARD_CORN_SEED:
+        case CARD_APPLE_SEED:
             tile->stage = tile->watered ? STAGE_GROWING : STAGE_SEEDED;
             tile->watered = false;
             break;
@@ -257,6 +274,7 @@ const char *FarmCheckCard(const Farm *farm, int x, int y, Card card)
             return (tile->stage == STAGE_GRASS) ? NULL : "There is soil here already";
         case CARD_WHEAT_SEED:
         case CARD_CORN_SEED:
+        case CARD_APPLE_SEED:
             if (tile->stage == STAGE_GRASS) return "Seeds need soil first";
             if (tile->stage != STAGE_SOIL) return "There is a seed here already";
             return (farm->seeds[CardCrop(card)] > 0) ? NULL : "No seeds left";
@@ -319,6 +337,19 @@ void FarmToggleTool(Farm *farm, Tool tool)
 {
     if (farm->tools[tool] == TOOL_FOR_SALE) return;
     farm->tools[tool] = (farm->tools[tool] == TOOL_ON) ? TOOL_OFF : TOOL_ON;
+}
+
+const char *FarmCheckBuyAppleSeed(const Farm *farm)
+{
+    return (farm->coins >= (int)SettingGet(SET_APPLE_SEED_PRICE)) ? NULL : "Not enough coins for an apple seed";
+}
+
+bool FarmBuyAppleSeed(Farm *farm)
+{
+    if (FarmCheckBuyAppleSeed(farm) != NULL) return false;
+    farm->coins -= (int)SettingGet(SET_APPLE_SEED_PRICE);
+    farm->seeds[CROP_APPLE]++;
+    return true;
 }
 
 // Every tile the tool worked on counts, so a small action costs less than a full block.
@@ -394,7 +425,7 @@ bool FarmHarvest(Farm *farm, int x, int y, Harvest *result)
     *result = (Harvest){
         .crop = crop,
         .seeds = RollSeeds(farm, crop),
-        .yield = (int)SettingGet(CropSetting(crop, SET_WHEAT_YIELD)),
+        .yield = RollYield(farm, crop),
     };
     farm->seeds[crop] += result->seeds;
     farm->crops[crop] += result->yield;
@@ -430,7 +461,7 @@ int FarmHarvestBlock(Farm *farm, Block block, int x, int y, Harvest results[CROP
 int FarmDiscardable(const Farm *farm, Card card)
 {
     if (IsCropCard(card)) return farm->crops[CardCrop(card)];
-    // The last seed stays, because there is no other way to get that crop back.
+    // The last seed stays, because wheat and corn can't be bought back.
     if (IsSeedCard(card) && farm->seeds[CardCrop(card)] > 1) return farm->seeds[CardCrop(card)] - 1;
     return 0;
 }

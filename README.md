@@ -10,20 +10,23 @@ The first farming loop is playable. Fighting is not designed yet.
 Drag cards onto the 16x16 field. The game runs in real time.
 
 1. **Soil** takes 1 second to apply.
-2. **Wheat seed** or **corn seed** goes on soil. You start with 3 of each.
-3. **Water** takes 1 second to apply. Then the crop matures in 10 seconds. You can
-   also water soil before the seed goes in, and the water waits for it.
+2. **Wheat seed**, **corn seed** or **apple seed** goes on soil. You start with 3
+   wheat and 3 corn seeds. Click the **market** to buy an apple seed for 15 coins.
+3. **Water** takes 1 second to apply. Then wheat and corn mature in 10
+   seconds, and an apple tree in 30. You can also water soil before the seed goes
+   in, and the water waits for it.
 4. **Sun** is optional and goes on a planted crop. It makes crops on that plot
    grow twice as fast, and stays for 3 crops. The number next to the small sun
    shows how many are left.
 5. Click a ripe crop to harvest it, or hold the button and sweep over several.
    You get 1 wheat or corn and 1 seed, with a 33% chance of 2 seeds and a 15%
-   chance of 3.
+   chance of 3. An apple tree gives 2 to 5 apples and 1 or 2 seeds, and is gone
+   after the harvest.
 6. The soil stays for the next crop. Drag the **shovel** onto empty soil to
    remove it, together with any water and sun on it.
-7. Drag spare seeds, wheat or corn onto the **discard pile** for coins. The left
+7. Drag spare seeds and crops onto the **discard pile** for coins. The left
    half takes one card and the right half takes all of them. Wheat and corn give
-   2 coins each and seeds give 1. Your last seed of each crop always stays.
+   2 coins each and their seeds give 1. Apples give 3 and apple seeds give 5. Your last seed of each crop always stays.
 8. Harvested crops go to your hand. You can hold as many as you like, but the
    cards get squeezed together until they are hard to pick out.
 9. Drag a **warehouse** onto 2 empty squares, side by side, to take up to 50
@@ -47,8 +50,8 @@ cards and harvest while paused. Soil, water and sun cards never run out.
 In the web version, **Admin** opens a panel with every timing and value. Changes
 apply right away and are saved in your browser. To change the defaults for
 everyone, edit the table in `src/settings.c`. A new row there shows up in the
-panel by itself. For testing, a button at the top of the panel adds 50 coins,
-10 corn and 10 wheat.
+panel by itself. For testing, a button at the top of the panel adds 50 coins
+and 10 of each crop.
 
 ## Build for the web
 
