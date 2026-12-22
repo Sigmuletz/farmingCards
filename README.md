@@ -6,6 +6,21 @@ A card battler with a farming theme and growing crops. It is written in C with
 The project is at the starter stage: it shows one sample card that lifts when
 you point at it. The card and crop rules are not designed yet.
 
+## Play from Windows with WSL
+
+Inside WSL, install the tools listed under "Build for the web", with the
+Emscripten SDK in `~/emsdk`. Then run this once in the repository:
+
+```
+./play.sh --shortcut
+```
+
+It puts `Farming Cards.bat` on your Windows desktop. Double-click it to build
+the latest code and open the game in your browser. Close its window to stop.
+If you move the repository, run the command again.
+
+On Linux, or in a WSL terminal, `./play.sh` does the same without the shortcut.
+
 ## Build for the web
 
 You need Git, [CMake](https://cmake.org/) 3.25 or newer,
@@ -46,6 +61,7 @@ cmake --build --preset desktop
 
 - `src/main.c`: the game
 - `web/shell.html`: the web page around the game
+- `play.sh`, `tools/serve.py`: build, serve and open the game
 - `CMakeLists.txt`, `CMakePresets.json`: the build setup
 
 raylib function reference: [cheatsheet](https://www.raylib.com/cheatsheet/cheatsheet.html)
