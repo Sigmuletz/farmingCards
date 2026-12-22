@@ -3,8 +3,28 @@
 A card battler with a farming theme and growing crops. It is written in C with
 [raylib](https://www.raylib.com/) 6.0 and runs in a web page.
 
-The project is at the starter stage: it shows one sample card that lifts when
-you point at it. The card and crop rules are not designed yet.
+The first farming loop is playable. Fighting is not designed yet.
+
+## How to play
+
+Drag cards onto the 16x16 field. The game runs in real time.
+
+1. **Soil** takes 1 second to apply.
+2. **Wheat seed** or **corn seed** goes on soil. You start with 3 of each.
+3. **Water** takes 1 second to apply. Then the crop matures in 10 seconds.
+4. **Sun** is optional. It makes that crop grow twice as fast.
+5. Click a ripe crop to harvest it, or hold the button and sweep over several.
+   You get 1 to 3 seeds and 1 wheat or corn. The soil stays.
+
+Space pauses, and 1, 2 and 3 pick normal, fast and super speed. You can place
+cards and harvest while paused. Soil, water and sun cards never run out.
+
+## Tweak the numbers
+
+In the web version, **Admin** opens a panel with every timing and value. Changes
+apply right away and are saved in your browser. To change the defaults for
+everyone, edit the table in `src/settings.c`. A new row there shows up in the
+panel by itself.
 
 ## Build for the web
 
@@ -42,10 +62,16 @@ cmake --preset desktop
 cmake --build --preset desktop
 ```
 
+The desktop build has no admin panel. It also builds the tests for the farm
+rules, which you run with `ctest --test-dir build/desktop -C Release`.
+
 ## Layout
 
-- `src/main.c`: the game
-- `web/shell.html`: the web page around the game
+- `src/farm.c`: the farm rules
+- `src/settings.c`: every timing and value
+- `src/main.c`: drawing and input
+- `web/shell.html`: the web page around the game, with the admin panel
+- `tests/test_farm.c`: tests for the farm rules
 - `CMakeLists.txt`, `CMakePresets.json`: the build setup
 
 raylib function reference: [cheatsheet](https://www.raylib.com/cheatsheet/cheatsheet.html)

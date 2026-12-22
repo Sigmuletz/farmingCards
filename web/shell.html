@@ -4,29 +4,181 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Farming Cards</title>
+  <meta name="claude:search" content="A realtime farming card game drawn on a 16 by 16 field. The player drags soil, seed, water and sun cards onto tiles, waits for wheat or corn to ripen, and clicks to harvest. It has pause and three speeds, and an admin panel that changes timings and values while the game runs.">
   <style>
     html, body { margin: 0; height: 100%; background: #26331f; overflow: hidden; }
-    body { display: grid; place-items: center; }
-    /* The game draws at 1280x720; the page scales it to fit the window. */
-    #canvas {
-      display: block;
-      width: min(100vw, 177.78vh) !important;
-      height: min(56.25vw, 100vh) !important;
-      outline: none;
-      touch-action: none;
+    body { display: flex; font: 16px/1.4 system-ui, sans-serif; }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, input:focus-visible { outline: 3px solid #2f7fc0; outline-offset: 1px; }
+
+    /* The game draws at 1280x720; the page scales it to fit the space beside the panel. */
+    #stage { flex: 1; min-width: 0; container-type: size; display: grid; place-items: center; }
+    #game { position: relative; width: min(100cqw, 177.78cqh); aspect-ratio: 16 / 9; }
+    #canvas { display: block; width: 100% !important; height: 100% !important; outline: none; touch-action: none; }
+    #status { position: absolute; inset: 0; display: grid; place-items: center; color: #f4ecd2; font-size: 18px; pointer-events: none; }
+    #open-admin {
+      position: absolute; right: 3.1%; top: 4.6%; padding: .3em 1em;
+      font-size: max(12px, 1.5cqw); color: #3e3022; background: #faf1d6;
+      border: 2px solid #3e3022; border-radius: 8px;
     }
-    #status { position: fixed; color: #f4ecd2; font: 18px system-ui, sans-serif; }
+
+    #admin {
+      width: 340px; box-sizing: border-box; padding: 16px; overflow-y: auto;
+      color: #3e3022; background: #faf1d6; border-left: 4px solid #46622e;
+    }
+    #admin[hidden] { display: none; }
+    #admin header { display: flex; justify-content: space-between; align-items: center; }
+    #admin h1 { margin: 0; font-size: 22px; }
+    #admin p { margin: 8px 0; color: #6b573f; font-size: 14px; }
+    #admin fieldset { margin: 0 0 12px; padding: 6px 12px 10px; border: 1px solid #c9b78d; border-radius: 8px; }
+    #admin legend { padding: 0 6px; font-weight: 600; }
+    #admin label { display: grid; grid-template-columns: 1fr 84px 14px; gap: 8px; align-items: center; padding: 3px 0; }
+    #admin label.changed { font-weight: 600; color: #2c6428; }
+    #admin input { box-sizing: border-box; width: 100%; padding: 4px 6px; text-align: right; color: inherit; background: #fff; border: 1px solid #a8946a; border-radius: 6px; }
+    #admin button { padding: 7px 12px; color: #3e3022; background: #ecdcb4; border: 1px solid #a8946a; border-radius: 6px; }
+    #admin button:hover { background: #fff; }
+    #admin .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    #copied { box-sizing: border-box; width: 100%; height: 120px; margin-top: 8px; }
+    @media (max-width: 800px) { #admin { width: 270px; } }
   </style>
 </head>
 <body>
-  <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
-  <div id="status" role="status">Loading…</div>
+  <main id="stage">
+    <div id="game">
+      <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+      <div id="status" role="status">Loading…</div>
+      <button id="open-admin" type="button" aria-expanded="false" aria-controls="admin" hidden>Admin</button>
+    </div>
+  </main>
+  <aside id="admin" aria-label="Admin" hidden>
+    <header><h1>Admin</h1><button id="close-admin" type="button">Close</button></header>
+    <p>Changes apply right away and are saved in this browser. Values you changed are green.</p>
+    <form id="fields"></form>
+    <div class="actions">
+      <button id="new-farm" type="button">Start new farm</button>
+      <button id="reset" type="button">Reset values</button>
+      <button id="copy" type="button">Copy values</button>
+    </div>
+    <p id="note" role="status"></p>
+    <textarea id="copied" aria-label="Current values" readonly hidden></textarea>
+  </aside>
+
   <script>
-    const statusEl = document.getElementById('status');
+    const el = id => document.getElementById(id);
+    const canvas = el('canvas');
+    const STORAGE_KEY = 'farming-cards-settings';
+
+    // The game listens for keys on the whole window. This runs first, so typing
+    // in the admin panel doesn't pause the game or lose the backspace key.
+    for (const type of ['keydown', 'keyup', 'keypress'])
+      addEventListener(type, e => { if (el('admin').contains(e.target)) e.stopImmediatePropagation(); }, true);
+    // Capturing the pointer means a card let go outside the game is still let go.
+    canvas.addEventListener('pointerdown', e => { canvas.focus(); canvas.setPointerCapture(e.pointerId); });
+
+    let settings = [];  // Same order as SettingId in src/settings.h
+
+    function loadSaved() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch { return {}; }
+    }
+
+    // Saves only what was changed, so new defaults in the game still reach everyone.
+    function save() {
+      const changed = settings.filter(s => s.value !== s.initial).map(s => [s.key, s.value]);
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(changed))); } catch {}
+    }
+
+    function setValue(setting, value) {
+      setting.value = Module.ccall('AdminSet', 'number', ['number', 'number'], [settings.indexOf(setting), value]);
+      setting.label_.classList.toggle('changed', setting.value !== setting.initial);
+    }
+
+    function buildFields() {
+      const groups = new Map();
+      for (const s of settings) {
+        if (!groups.has(s.group)) {
+          const fieldset = document.createElement('fieldset');
+          const legend = document.createElement('legend');
+          legend.textContent = s.group;
+          fieldset.append(legend);
+          el('fields').append(fieldset);
+          groups.set(s.group, fieldset);
+        }
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        const unit = document.createElement('span');
+        Object.assign(input, { type: 'number', id: s.key, min: s.min, max: s.max, step: s.step, value: s.value });
+        unit.textContent = s.unit;
+        label.append(s.label, input, unit);
+        groups.get(s.group).append(label);
+        s.label_ = label;
+        s.input = input;
+
+        input.addEventListener('input', () => {
+          if (input.value === '') return;
+          setValue(s, input.valueAsNumber);
+          save();
+        });
+        // Show the value in use if the typed one was empty or out of range.
+        input.addEventListener('change', () => { input.value = s.value; });
+      }
+    }
+
+    function showAdmin(open) {
+      el('admin').hidden = !open;
+      el('open-admin').hidden = open;
+      el('open-admin').setAttribute('aria-expanded', open);
+      canvas.focus();
+    }
+
+    function startAdmin() {
+      settings = JSON.parse(Module.ccall('AdminSettingsJson', 'string', [], []));
+      buildFields();
+      const saved = loadSaved();
+      for (const s of settings) {
+        if (typeof saved[s.key] !== 'number') continue;
+        setValue(s, saved[s.key]);
+        s.input.value = s.value;
+      }
+      showAdmin(false);
+    }
+
+    el('fields').addEventListener('submit', e => e.preventDefault());
+    el('open-admin').addEventListener('click', () => showAdmin(true));
+    el('close-admin').addEventListener('click', () => showAdmin(false));
+    el('new-farm').addEventListener('click', () => {
+      Module.ccall('AdminNewFarm', null, [], []);
+      el('note').textContent = 'Started a new farm.';
+    });
+    el('reset').addEventListener('click', () => {
+      for (const s of settings) {
+        setValue(s, s.initial);
+        s.input.value = s.value;
+      }
+      save();
+      el('note').textContent = 'All values are back to their defaults.';
+    });
+    el('copy').addEventListener('click', async () => {
+      const text = JSON.stringify(Object.fromEntries(settings.map(s => [s.key, s.value])), null, 2);
+      try {
+        await navigator.clipboard.writeText(text);
+        el('note').textContent = 'Values copied.';
+      } catch {
+        // Browsers block copying on pages that aren't localhost or https.
+        el('copied').hidden = false;
+        el('copied').value = text;
+        el('copied').select();
+        el('note').textContent = 'Press Ctrl+C to copy the values below.';
+      }
+    });
+
     var Module = {
-      canvas: document.getElementById('canvas'),
-      onRuntimeInitialized() { statusEl.textContent = ''; },
-      onAbort() { statusEl.textContent = 'The game could not start. See the browser console for details.'; }
+      canvas,
+      onRuntimeInitialized() {
+        el('status').textContent = '';
+        startAdmin();
+      },
+      onAbort() { el('status').textContent = 'The game could not start. See the browser console for details.'; }
     };
   </script>
   {{{ SCRIPT }}}
