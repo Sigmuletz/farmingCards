@@ -23,7 +23,8 @@ typedef enum {
     CARD_COUNT
 } Card;
 
-// A tool that is on makes its action cover a block of tiles. It wears out after a number of uses.
+// A tool that is on makes its action cover a block of tiles. It wears out after a number of tiles.
+// Buying one that you already own adds to the tiles it has left.
 typedef enum {
     TOOL_NONE = -1,
     TOOL_WATERING_CAN,  // Water cards
@@ -47,7 +48,8 @@ typedef struct {
     Stage stage;
     Crop crop;          // Valid from STAGE_SEEDED on
     float growth;       // 0 to 1
-    bool sunny;
+    bool watered;       // Water waiting in STAGE_SOIL for the next seed
+    int sunCrops;       // Crops the sun still speeds up, counting the one that is growing
     Card applying;      // Card being applied, or CARD_NONE
     float applyElapsed;
     int part;           // Which square of a warehouse this is, from the left. Also set while building.
@@ -60,7 +62,7 @@ typedef struct {
     int hand[CROP_COUNT];               // The part of crops that no warehouse has room for
     int coins;
     ToolState tools[TOOL_COUNT];
-    int toolUses[TOOL_COUNT];           // Uses left, for the tools you own
+    int toolPlots[TOOL_COUNT];          // Tiles left, for the tools you own
     double time;                        // Game seconds since the farm started
     unsigned int random;
 } Farm;
@@ -86,18 +88,23 @@ bool FarmPlaceCard(Farm *farm, int x, int y, Card card);
 bool FarmHarvest(Farm *farm, int x, int y, Harvest *result);
 
 const char *FarmCheckBuyTool(const Farm *farm, Tool tool);      // Like FarmCheckCard
-bool FarmBuyTool(Farm *farm, Tool tool);    // The new tool is on
+bool FarmBuyTool(Farm *farm, Tool tool);    // A tool you didn't own yet is on
 void FarmToggleTool(Farm *farm, Tool tool); // Does nothing for a tool you don't own
 
 // The tiles that an action on tile x, y covers. It is 1 tile unless the tool is on.
 Block FarmBlock(const Farm *farm, int x, int y, Tool tool);
 
+// The tiles of a block in the order an action reaches them, for index 0 to size*size - 1. Tile x, y goes first.
+void FarmBlockTile(Block block, int x, int y, int index, int *tileX, int *tileY);
+int FarmToolReach(const Farm *farm, Tool tool);     // The most tiles one action can change now
+
 // Like FarmCheckCard and FarmPlaceCard, for every tile the card covers. Tiles that can't take the card are skipped.
 const char *FarmCheckBlock(const Farm *farm, int x, int y, Card card);  // NULL if at least 1 tile can take it
 int FarmPlaceBlock(Farm *farm, int x, int y, Card card);                // Returns how many tiles took it
 
-// Harvests every ripe tile the sickle covers and returns how many there were. results has the total for each crop.
-int FarmHarvestBlock(Farm *farm, int x, int y, Harvest results[CROP_COUNT]);
+// Harvests the ripe tiles in a block, as many as the sickle can still cut, and returns how many there were.
+// Tile x, y goes first. results has the total for each crop.
+int FarmHarvestBlock(Farm *farm, Block block, int x, int y, Harvest results[CROP_COUNT]);
 
 // There is no limit on crops. Warehouses fill up first and the rest crowds the hand.
 int FarmHandSize(const Farm *farm);

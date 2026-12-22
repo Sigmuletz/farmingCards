@@ -11,6 +11,7 @@ typedef enum {
     SET_WATER_TIME,
     SET_SUN_TIME,
     SET_SUN_BOOST,
+    SET_SUN_CROPS,
     SET_SHOVEL_TIME,
     SET_START_COINS,
     SET_WAREHOUSE_CORN,
@@ -22,7 +23,7 @@ typedef enum {
     SET_HOE_COINS,
     SET_SICKLE_COINS,
     SET_TOOL_SIZE,
-    SET_TOOL_USES,
+    SET_TOOL_PLOTS,
     // Wheat and corn settings are in the same order, see CropSetting().
     SET_WHEAT_GROW_TIME,
     SET_WHEAT_TWO_SEEDS_CHANCE,

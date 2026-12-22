@@ -96,11 +96,21 @@ static void FinishApplying(Tile *tile)
     switch (tile->applying) {
         case CARD_SOIL: tile->stage = STAGE_SOIL; break;
         case CARD_WHEAT_SEED:
-        case CARD_CORN_SEED: tile->stage = STAGE_SEEDED; break;
-        case CARD_WATER: tile->stage = STAGE_GROWING; break;
-        case CARD_SUN: tile->sunny = true; break;
-        case CARD_SHOVEL: tile->stage = STAGE_GRASS; break;
-        case CARD_WAREHOUSE: tile->stage = STAGE_WAREHOUSE; break;
+        case CARD_CORN_SEED: 
+            tile->stage = tile->watered ? STAGE_GROWING : STAGE_SEEDED;
+            tile->watered = false;
+            break;
+        case CARD_WATER:
+            if (tile->stage == STAGE_SOIL) tile->watered = true;
+            else tile->stage = STAGE_GROWING;
+            break;
+        case CARD_SUN: tile->sunCrops = (int)SettingGet(SET_SUN_CROPS); break;
+        case CARD_SHOVEL:
+        case CARD_WAREHOUSE:
+            tile->stage = (tile->applying == CARD_SHOVEL) ? STAGE_GRASS : STAGE_WAREHOUSE;
+            tile->watered = false;
+            tile->sunCrops = 0;
+            break;
         default: break;
     }
     tile->applying = CARD_NONE;
@@ -118,7 +128,7 @@ static void Grow(Tile *tile, float seconds)
 {
     if (tile->stage != STAGE_GROWING) return;
 
-    const float boost = tile->sunny ? (float)SettingGet(SET_SUN_BOOST) : 1;
+    const float boost = (tile->sunCrops > 0) ? (float)SettingGet(SET_SUN_BOOST) : 1;
     tile->growth += seconds*boost/(float)SettingGet(CropSetting(tile->crop, SET_WHEAT_GROW_TIME));
 
     if (tile->growth >= 1) {
@@ -251,11 +261,11 @@ const char *FarmCheckCard(const Farm *farm, int x, int y, Card card)
             if (tile->stage != STAGE_SOIL) return "There is a seed here already";
             return (farm->seeds[CardCrop(card)] > 0) ? NULL : "No seeds left";
         case CARD_WATER:
-            if (tile->stage < STAGE_SEEDED) return "Plant a seed first";
-            return (tile->stage == STAGE_SEEDED) ? NULL : "Already watered";
+            if (tile->stage == STAGE_GRASS) return "Water needs soil first";
+            return (tile->stage == STAGE_GROWING || tile->watered) ? "Already watered" : NULL;
         case CARD_SUN:
             if (tile->stage < STAGE_SEEDED) return "Plant a seed first";
-            return tile->sunny ? "Already sunny" : NULL;
+            return (tile->sunCrops > 0) ? "Already sunny" : NULL;
         case CARD_SHOVEL:
             if (tile->stage == STAGE_GRASS) return "There is no soil to remove";
             return (tile->stage == STAGE_SOIL) ? NULL : "Only empty soil can be removed";
@@ -290,7 +300,6 @@ bool FarmPlaceCard(Farm *farm, int x, int y, Card card)
 
 const char *FarmCheckBuyTool(const Farm *farm, Tool tool)
 {
-    if (farm->tools[tool] != TOOL_FOR_SALE) return "You have this tool already";
     return (farm->coins >= ToolCoins(tool)) ? NULL : "Not enough coins for this tool";
 }
 
@@ -298,8 +307,11 @@ bool FarmBuyTool(Farm *farm, Tool tool)
 {
     if (FarmCheckBuyTool(farm, tool) != NULL) return false;
     farm->coins -= ToolCoins(tool);
-    farm->tools[tool] = TOOL_ON;
-    farm->toolUses[tool] = (int)SettingGet(SET_TOOL_USES);
+    if (farm->tools[tool] == TOOL_FOR_SALE) {
+        farm->tools[tool] = TOOL_ON;
+        farm->toolPlots[tool] = 0;
+    }
+    farm->toolPlots[tool] += (int)SettingGet(SET_TOOL_PLOTS);
     return true;
 }
 
@@ -309,12 +321,12 @@ void FarmToggleTool(Farm *farm, Tool tool)
     farm->tools[tool] = (farm->tools[tool] == TOOL_ON) ? TOOL_OFF : TOOL_ON;
 }
 
-// An action on a single tile doesn't need the tool, so it doesn't wear it.
+// Every tile the tool worked on counts, so a small action costs less than a full block.
 static void WearTool(Farm *farm, Tool tool, int tiles)
 {
-    if (tool == TOOL_NONE || farm->tools[tool] != TOOL_ON || tiles < 2) return;
-    farm->toolUses[tool]--;
-    if (farm->toolUses[tool] <= 0) farm->tools[tool] = TOOL_FOR_SALE;
+    if (tool == TOOL_NONE || farm->tools[tool] != TOOL_ON) return;
+    farm->toolPlots[tool] -= tiles;
+    if (farm->toolPlots[tool] <= 0) farm->tools[tool] = TOOL_FOR_SALE;
 }
 
 Block FarmBlock(const Farm *farm, int x, int y, Tool tool)
@@ -324,6 +336,20 @@ Block FarmBlock(const Farm *farm, int x, int y, Tool tool)
     // At the right and bottom edges the block shifts to stay on the field.
     const int last = FARM_SIZE - size;
     return (Block){ (x > last) ? last : x, (y > last) ? last : y, size };
+}
+
+void FarmBlockTile(Block block, int x, int y, int index, int *tileX, int *tileY)
+{
+    const int first = (y - block.y)*block.size + x - block.x;
+    if (index == 0) index = first;
+    else if (index <= first) index--;
+    *tileX = block.x + index%block.size;
+    *tileY = block.y + index/block.size;
+}
+
+int FarmToolReach(const Farm *farm, Tool tool)
+{
+    return (tool != TOOL_NONE && farm->tools[tool] == TOOL_ON) ? farm->toolPlots[tool] : 1;
 }
 
 const char *FarmCheckBlock(const Farm *farm, int x, int y, Card card)
@@ -343,13 +369,17 @@ int FarmPlaceBlock(Farm *farm, int x, int y, Card card)
 {
     if (FarmCheckBlock(farm, x, y, card) != NULL) return 0;
 
-    // The tile under the pointer goes first, in case there are too few seeds for all of them.
-    int placed = FarmPlaceCard(farm, x, y, card) ? 1 : 0;
-    const Block block = FarmBlock(farm, x, y, CardTool(card));
-    for (int row = block.y; row < block.y + block.size; row++)
-        for (int column = block.x; column < block.x + block.size; column++)
-            if ((column != x || row != y) && FarmPlaceCard(farm, column, row, card)) placed++;
-    WearTool(farm, CardTool(card), placed);
+    // The tile under the pointer goes first, in case the seeds or the tool run out before the last one.
+    const Tool tool = CardTool(card);
+    const Block block = FarmBlock(farm, x, y, tool);
+    const int reach = FarmToolReach(farm, tool);
+    int placed = 0;
+    for (int i = 0; i < block.size*block.size && placed < reach; i++) {
+        int column, row;
+        FarmBlockTile(block, x, y, i, &column, &row);
+        if (FarmPlaceCard(farm, column, row, card)) placed++;
+    }
+    WearTool(farm, tool, placed);
     return placed;
 }
 
@@ -371,25 +401,27 @@ bool FarmHarvest(Farm *farm, int x, int y, Harvest *result)
     farm->hand[crop] += result->yield;
     FillWarehouses(farm);
 
-    // The soil stays until it is removed with the shovel. The next crop needs its own seed, water and sun.
-    *tile = (Tile){ .stage = STAGE_SOIL, .applying = CARD_NONE };
+    // The soil stays until it is removed with the shovel, and the sun until it runs out.
+    // The next crop needs its own seed and water.
+    const int sunCrops = (tile->sunCrops > 0) ? tile->sunCrops - 1 : 0;
+    *tile = (Tile){ .stage = STAGE_SOIL, .applying = CARD_NONE, .sunCrops = sunCrops };
     return true;
 }
 
-int FarmHarvestBlock(Farm *farm, int x, int y, Harvest results[CROP_COUNT])
+int FarmHarvestBlock(Farm *farm, Block block, int x, int y, Harvest results[CROP_COUNT])
 {
     for (int crop = 0; crop < CROP_COUNT; crop++) results[crop] = (Harvest){ .crop = crop };
 
+    const int reach = FarmToolReach(farm, TOOL_SICKLE);
     int harvested = 0;
-    const Block block = FarmBlock(farm, x, y, TOOL_SICKLE);
-    for (int row = block.y; row < block.y + block.size; row++) {
-        for (int column = block.x; column < block.x + block.size; column++) {
-            Harvest harvest;
-            if (!FarmHarvest(farm, column, row, &harvest)) continue;
-            results[harvest.crop].seeds += harvest.seeds;
-            results[harvest.crop].yield += harvest.yield;
-            harvested++;
-        }
+    for (int i = 0; i < block.size*block.size && harvested < reach; i++) {
+        int column, row;
+        Harvest harvest;
+        FarmBlockTile(block, x, y, i, &column, &row);
+        if (!FarmHarvest(farm, column, row, &harvest)) continue;
+        results[harvest.crop].seeds += harvest.seeds;
+        results[harvest.crop].yield += harvest.yield;
+        harvested++;
     }
     WearTool(farm, TOOL_SICKLE, harvested);
     return harvested;
