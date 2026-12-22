@@ -45,7 +45,8 @@ cards and harvest while paused. Soil, water and sun cards never run out.
 In the web version, **Admin** opens a panel with every timing and value. Changes
 apply right away and are saved in your browser. To change the defaults for
 everyone, edit the table in `src/settings.c`. A new row there shows up in the
-panel by itself.
+panel by itself. For testing, a button at the top of the panel adds 50 coins,
+10 corn and 10 wheat.
 
 ## Build for the web
 

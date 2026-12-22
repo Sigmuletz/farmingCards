@@ -193,6 +193,16 @@ static void SpendCrops(Farm *farm, Crop crop, int count)
     FillWarehouses(farm);
 }
 
+void FarmGive(Farm *farm, int coins, int cropsOfEach)
+{
+    farm->coins += coins;
+    for (int crop = 0; crop < CROP_COUNT; crop++) {
+        farm->crops[crop] += cropsOfEach;
+        farm->hand[crop] += cropsOfEach;
+    }
+    FillWarehouses(farm);
+}
+
 void FarmUpdate(Farm *farm, float seconds)
 {
     farm->time += seconds;

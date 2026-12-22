@@ -273,6 +273,12 @@ static void TestHand(void)
     CHECK(farm.crops[CROP_WHEAT] == 36 && farm.crops[CROP_CORN] == 16);
     CHECK(FarmHandSize(&farm) == 2 && FarmStored(&farm) == 50);
 
+    FarmGive(&farm, 50, 10);
+    CHECK(farm.coins >= 50 && farm.crops[CROP_WHEAT] == 46 && farm.crops[CROP_CORN] == 26);
+    CHECK(FarmHandSize(&farm) == 22 && FarmStored(&farm) == 50);
+    FarmDiscard(&farm, CARD_WHEAT, 10);
+    FarmDiscard(&farm, CARD_CORN, 10);
+
     // A smaller warehouse gives crops back and never loses any
     SettingSet(SET_WAREHOUSE_STORAGE, 5);
     FarmUpdate(&farm, 0.01f);

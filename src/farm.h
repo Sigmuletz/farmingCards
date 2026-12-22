@@ -104,6 +104,8 @@ int FarmHandSize(const Farm *farm);
 int FarmStored(const Farm *farm);       // Crops in warehouses
 int FarmCapacity(const Farm *farm);     // Crops all warehouses can hold
 
+void FarmGive(Farm *farm, int coins, int cropsOfEach);  // For testing
+
 int WarehouseLeft(int x);               // First column of a warehouse dropped on column x
 
 // The discard pile turns seeds and harvested crops into coins.

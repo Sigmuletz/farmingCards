@@ -1134,6 +1134,11 @@ EMSCRIPTEN_KEEPALIVE void AdminNewFarm(void)
 {
     NewFarm();
 }
+
+EMSCRIPTEN_KEEPALIVE void AdminGive(int coins, int cropsOfEach)
+{
+    FarmGive(&farm, coins, cropsOfEach);
+}
 #endif
 
 int main(void)
