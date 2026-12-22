@@ -1,0 +1,146 @@
+// Checks the farm rules without a window. Prints each failure and returns 1 if any.
+#include "farm.h"
+#include "settings.h"
+
+#include <math.h>
+#include <stdio.h>
+
+static int failures = 0;
+
+#define CHECK(condition) \
+    do { if (!(condition)) { printf("FAILED line %d: %s\n", __LINE__, #condition); failures++; } } while (0)
+
+static void Run(Farm *farm, float seconds)
+{
+    const int frames = (int)lroundf(seconds*60);
+    for (int i = 0; i < frames; i++) FarmUpdate(farm, 1.0f/60);
+}
+
+static void ResetSettings(void)
+{
+    for (int i = 0; i < SET_COUNT; i++) SettingSet(i, SettingInfo(i)->initial);
+}
+
+static void TestGrowing(void)
+{
+    Farm farm;
+    Harvest harvest;
+    FarmReset(&farm, 1);
+    const Tile *tile = &farm.tiles[0][0];
+
+    CHECK(!FarmPlaceCard(&farm, 0, 0, CARD_WHEAT_SEED));
+    CHECK(!FarmPlaceCard(&farm, 0, 0, CARD_WATER));
+    CHECK(FarmPlaceCard(&farm, 0, 0, CARD_SOIL));
+    Run(&farm, 0.9f);
+    CHECK(tile->stage == STAGE_GRASS);
+    CHECK(!FarmPlaceCard(&farm, 0, 0, CARD_WHEAT_SEED));
+    Run(&farm, 0.2f);
+    CHECK(tile->stage == STAGE_SOIL);
+
+    CHECK(!FarmPlaceCard(&farm, 0, 0, CARD_WATER));
+    CHECK(FarmPlaceCard(&farm, 0, 0, CARD_WHEAT_SEED));
+    CHECK(farm.seeds[CROP_WHEAT] == 2);
+    Run(&farm, 30);
+    CHECK(tile->stage == STAGE_SEEDED);     // No growth without water
+
+    CHECK(FarmPlaceCard(&farm, 0, 0, CARD_WATER));
+    Run(&farm, 10.9f);
+    CHECK(tile->stage == STAGE_GROWING);
+    CHECK(!FarmHarvest(&farm, 0, 0, &harvest));
+    Run(&farm, 0.2f);
+    CHECK(tile->stage == STAGE_RIPE);
+
+    CHECK(FarmHarvest(&farm, 0, 0, &harvest));
+    CHECK(harvest.crop == CROP_WHEAT && harvest.yield == 1);
+    CHECK(farm.harvested[CROP_WHEAT] == 1 && farm.harvested[CROP_CORN] == 0);
+    CHECK(farm.seeds[CROP_WHEAT] == 2 + harvest.seeds);
+    CHECK(tile->stage == STAGE_SOIL);
+}
+
+static void TestSun(void)
+{
+    Farm farm;
+    FarmReset(&farm, 1);
+    const Tile *tile = &farm.tiles[3][2];
+
+    FarmPlaceCard(&farm, 2, 3, CARD_SOIL);
+    Run(&farm, 1.1f);
+    CHECK(!FarmPlaceCard(&farm, 2, 3, CARD_SUN));
+    FarmPlaceCard(&farm, 2, 3, CARD_CORN_SEED);
+    FarmPlaceCard(&farm, 2, 3, CARD_WATER);
+    FarmUpdate(&farm, 5);                   // 1 s of water, then 4 s of growth
+    CHECK(fabsf(tile->growth - 0.4f) < 0.001f);
+    CHECK(FarmPlaceCard(&farm, 2, 3, CARD_SUN));
+    CHECK(!FarmPlaceCard(&farm, 2, 3, CARD_SUN));
+    Run(&farm, 2.9f);
+    CHECK(tile->stage == STAGE_GROWING);
+    Run(&farm, 0.2f);                       // The remaining 6 s took 3 s
+    CHECK(tile->stage == STAGE_RIPE);
+}
+
+static void TestSeedsPerHarvest(void)
+{
+    Farm farm;
+    FarmReset(&farm, 12345);
+    int counts[5] = { 0 };
+
+    for (int i = 0; i < 3000; i++) {
+        Harvest harvest;
+        farm.tiles[0][0] = (Tile){ .stage = STAGE_RIPE, .crop = CROP_CORN, .applying = CARD_NONE };
+        FarmHarvest(&farm, 0, 0, &harvest);
+        CHECK(harvest.seeds >= 1 && harvest.seeds <= 3);
+        if (harvest.seeds >= 1 && harvest.seeds <= 3) counts[harvest.seeds]++;
+    }
+    for (int seeds = 1; seeds <= 3; seeds++) CHECK(counts[seeds] > 800);
+}
+
+static void TestSettings(void)
+{
+    Farm farm;
+    SettingSet(SET_CORN_GROW_TIME, 2);
+    SettingSet(SET_SOIL_TIME, 0);
+    SettingSet(SET_CORN_START_SEEDS, 7.4);
+    FarmReset(&farm, 1);
+    CHECK(farm.seeds[CROP_CORN] == 7 && farm.seeds[CROP_WHEAT] == 3);
+
+    FarmPlaceCard(&farm, 0, 0, CARD_SOIL);
+    CHECK(farm.tiles[0][0].stage == STAGE_SOIL);
+    FarmPlaceCard(&farm, 0, 0, CARD_CORN_SEED);
+    FarmPlaceCard(&farm, 0, 0, CARD_WATER);
+    Run(&farm, 3.1f);
+    CHECK(farm.tiles[0][0].stage == STAGE_RIPE);
+
+    SettingSet(SET_CORN_GROW_TIME, -5);
+    CHECK(SettingGet(SET_CORN_GROW_TIME) > 0);
+    SettingSet(SET_CORN_GROW_TIME, NAN);
+    CHECK(SettingGet(SET_CORN_GROW_TIME) > 0);
+
+    // A maximum below the minimum gives the minimum.
+    Harvest harvest;
+    SettingSet(SET_CORN_SEEDS_MIN, 5);
+    FarmHarvest(&farm, 0, 0, &harvest);
+    CHECK(harvest.seeds == 5);
+    ResetSettings();
+}
+
+static void TestLastSeed(void)
+{
+    Farm farm;
+    FarmReset(&farm, 1);
+    farm.seeds[CROP_WHEAT] = 0;
+    farm.tiles[0][0].stage = STAGE_SOIL;
+    CHECK(!FarmPlaceCard(&farm, 0, 0, CARD_WHEAT_SEED));
+    CHECK(FarmPlaceCard(&farm, 0, 0, CARD_CORN_SEED));
+    CHECK(!FarmPlaceCard(&farm, FARM_SIZE, 0, CARD_SOIL));
+}
+
+int main(void)
+{
+    TestGrowing();
+    TestSun();
+    TestSeedsPerHarvest();
+    TestSettings();
+    TestLastSeed();
+    printf(failures ? "%d checks failed\n" : "All farm checks passed\n", failures);
+    return failures ? 1 : 0;
+}

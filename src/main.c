@@ -1,7 +1,12 @@
-// Farming Cards: starter screen.
-// It only proves that drawing and mouse input work. There are no game rules yet.
+// Farming Cards: drawing and input. The rules are in farm.c, the numbers in settings.c.
 
+#include "farm.h"
 #include "raylib.h"
+#include "settings.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <time.h>
 
 #if defined(PLATFORM_WEB)
 #include <emscripten/emscripten.h>
@@ -10,59 +15,565 @@
 #define SCREEN_WIDTH 1280
 #define SCREEN_HEIGHT 720
 
-static const Rectangle CARD = { 540, 250, 200, 280 };
+#define TILE 40
+#define FIELD_X 40
+#define FIELD_Y 40
+#define FIELD_SIZE (TILE*FARM_SIZE)
 
-static void DrawTextCentered(const char *text, int centerX, int y, int size, Color color)
+#define SIDE_X 712
+#define SIDE_WIDTH 528
+
+#define MAX_FRAME_SECONDS 0.1f  // So a tab that was in the background doesn't jump ahead
+#define POPUP_SECONDS 1.4f
+#define MESSAGE_SECONDS 2.5f
+
+static const Color INK = { 62, 48, 34, 255 };
+static const Color INK_SOFT = { 122, 101, 76, 255 };
+static const Color PAPER = { 250, 241, 214, 255 };
+static const Color PANEL = { 236, 220, 180, 255 };
+static const Color BORDER = { 70, 98, 50, 255 };
+static const Color LEAF = { 74, 140, 62, 255 };
+static const Color LEAF_DARK = { 48, 104, 46, 255 };
+static const Color SOIL = { 138, 98, 62, 255 };
+static const Color SOIL_WET = { 92, 62, 42, 255 };
+static const Color WHEAT = { 232, 184, 64, 255 };
+static const Color CORN = { 250, 212, 52, 255 };
+static const Color WATER = { 70, 150, 214, 255 };
+static const Color SUN = { 255, 196, 40, 255 };
+static const Color BAD = { 206, 66, 48, 255 };
+
+typedef enum { SPEED_NORMAL, SPEED_FAST, SPEED_SUPER, SPEED_COUNT } Speed;
+
+typedef struct {
+    Vector2 position;
+    float age;
+    Harvest harvest;
+} Popup;
+
+static Farm farm;
+static Speed speed = SPEED_NORMAL;
+static bool paused = false;
+static Card dragged = CARD_NONE;
+static bool harvesting = false;     // The mouse went down on the field and is still held
+static Popup popups[CROP_COUNT];    // One per crop, so sweeping over a row stays readable
+static char message[96] = "";
+static float messageLeft = 0;
+
+static const char *const CARD_NAMES[CARD_COUNT] = { "Soil", "Wheat seed", "Corn seed", "Water", "Sun" };
+static const char *const CROP_NAMES[CROP_COUNT] = { "Wheat", "Corn" };
+static const char *const SPEED_NAMES[SPEED_COUNT] = { "Normal", "Fast", "Super" };
+
+// ---------------------------------------------------------------- Layout
+
+static Rectangle CardRect(int card)
 {
-    DrawText(text, centerX - MeasureText(text, size)/2, y, size, color);
+    return (Rectangle){ SIDE_X + (card%3)*180.0f, 200 + (card/3)*222.0f, 168, 210 };
+}
+
+// Button 0 is pause, then one for each speed.
+static Rectangle SpeedButtonRect(int button)
+{
+    return (Rectangle){ SIDE_X + button*135.0f, 84, 123, 44 };
+}
+
+static Rectangle TileRect(int x, int y)
+{
+    return (Rectangle){ FIELD_X + x*TILE, FIELD_Y + y*TILE, TILE, TILE };
+}
+
+static bool TileAt(Vector2 point, int *x, int *y)
+{
+    *x = (int)floorf((point.x - FIELD_X)/TILE);
+    *y = (int)floorf((point.y - FIELD_Y)/TILE);
+    return *x >= 0 && *y >= 0 && *x < FARM_SIZE && *y < FARM_SIZE;
+}
+
+// ---------------------------------------------------------------- Input
+
+static void ShowMessage(const char *text)
+{
+    snprintf(message, sizeof message, "%s", text);
+    messageLeft = MESSAGE_SECONDS;
+}
+
+static bool IsSeedCard(Card card)
+{
+    return card == CARD_WHEAT_SEED || card == CARD_CORN_SEED;
+}
+
+static bool CanDrag(Card card)
+{
+    return !IsSeedCard(card) || farm.seeds[CardCrop(card)] > 0;
+}
+
+static void SelectSpeed(Speed selected)
+{
+    speed = selected;
+    paused = false;
+}
+
+static void HarvestAt(int x, int y)
+{
+    Harvest harvest;
+    if (!FarmHarvest(&farm, x, y, &harvest)) return;
+
+    const Rectangle tile = TileRect(x, y);
+    Popup *popup = &popups[harvest.crop];
+    if (popup->age < POPUP_SECONDS/2) {
+        // Quick harvests add up in one popup.
+        harvest.seeds += popup->harvest.seeds;
+        harvest.yield += popup->harvest.yield;
+    }
+    *popup = (Popup){ { tile.x + TILE/2.0f, tile.y - harvest.crop*32.0f }, 0, harvest };
+}
+
+static void HandleInput(void)
+{
+    const Vector2 mouse = GetMousePosition();
+    int x, y;
+    const bool onField = TileAt(mouse, &x, &y);
+
+    if (IsKeyPressed(KEY_SPACE)) paused = !paused;
+    if (IsKeyPressed(KEY_ONE)) SelectSpeed(SPEED_NORMAL);
+    if (IsKeyPressed(KEY_TWO)) SelectSpeed(SPEED_FAST);
+    if (IsKeyPressed(KEY_THREE)) SelectSpeed(SPEED_SUPER);
+
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        harvesting = onField;
+
+        if (CheckCollisionPointRec(mouse, SpeedButtonRect(0))) paused = !paused;
+        for (int i = 0; i < SPEED_COUNT; i++)
+            if (CheckCollisionPointRec(mouse, SpeedButtonRect(i + 1))) SelectSpeed(i);
+
+        for (int card = 0; card < CARD_COUNT; card++) {
+            if (!CheckCollisionPointRec(mouse, CardRect(card))) continue;
+            if (CanDrag(card)) dragged = card;
+            else ShowMessage("No seeds left. Harvest to get more.");
+        }
+    }
+
+    if (harvesting && onField) HarvestAt(x, y);
+
+    if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+        harvesting = false;
+        if (dragged != CARD_NONE) {
+            const bool backInHand = CheckCollisionPointRec(mouse, CardRect(dragged));
+            const char *problem = FarmCheckCard(&farm, x, y, dragged);
+            if (problem == NULL) FarmPlaceCard(&farm, x, y, dragged);
+            else if (!backInHand) ShowMessage(problem);
+            else ShowMessage("Hold the card and drag it onto the field");
+            dragged = CARD_NONE;
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Pictures
+
+static void DrawTextCentered(const char *text, float centerX, float y, int size, Color color)
+{
+    DrawText(text, (int)centerX - MeasureText(text, size)/2, (int)y, size, color);
+}
+
+static void DrawLeaf(float x, float y, float width, float height, Color color)
+{
+    DrawEllipse((int)x, (int)y, width, height, color);
+}
+
+// Draws a crop standing on (x, bottom). size is its full-grown height, growth is 0 to 1.
+static void DrawCrop(Crop crop, float x, float bottom, float size, float growth)
+{
+    const float height = size*(0.2f + 0.8f*growth);
+    const float unit = size/36;
+
+    if (growth < 0.25f) {
+        DrawLineEx((Vector2){ x, bottom }, (Vector2){ x, bottom - height }, 2*unit, LEAF);
+        DrawLeaf(x - 4*unit, bottom - height, 4*unit, 2*unit, LEAF);
+        DrawLeaf(x + 4*unit, bottom - height, 4*unit, 2*unit, LEAF);
+        return;
+    }
+
+    if (crop == CROP_WHEAT) {
+        const Color stem = ColorLerp(LEAF, WHEAT, (growth - 0.25f)/0.75f);
+        for (int i = -1; i <= 1; i++) {
+            const Vector2 foot = { x + i*4*unit, bottom };
+            const Vector2 tip = { x + i*10*unit, bottom - height + (i ? 4 : 0)*unit };
+            DrawLineEx(foot, tip, 1.8f*unit, stem);
+            if (growth < 0.6f) continue;
+            for (int grain = 0; grain < 4; grain++) {
+                const float y = tip.y + grain*3.4f*unit;
+                DrawLeaf(tip.x - 1.9f*unit, y, 2.2f*unit, 2.4f*unit, stem);
+                DrawLeaf(tip.x + 1.9f*unit, y, 2.2f*unit, 2.4f*unit, stem);
+            }
+        }
+    } else {
+        DrawLineEx((Vector2){ x, bottom }, (Vector2){ x, bottom - height }, 3*unit, LEAF_DARK);
+        for (int i = 0; i < 3; i++) {
+            const float y = bottom - height*(0.3f + 0.28f*i);
+            const float reach = (13 - 2*i)*unit*growth;
+            DrawLineEx((Vector2){ x, y + 4*unit }, (Vector2){ x - reach, y - 2*unit }, 2.6f*unit, LEAF);
+            DrawLineEx((Vector2){ x, y + 4*unit }, (Vector2){ x + reach, y - 2*unit }, 2.6f*unit, LEAF);
+        }
+        if (growth >= 0.6f) {
+            const float cob = (growth - 0.3f)/0.7f;
+            DrawLeaf(x, bottom - height*0.58f, 5*unit*cob, 10*unit*cob, CORN);
+            DrawLeaf(x - 4*unit*cob, bottom - height*0.48f, 2.6f*unit*cob, 7*unit*cob, LEAF_DARK);
+            DrawLeaf(x + 4*unit*cob, bottom - height*0.48f, 2.6f*unit*cob, 7*unit*cob, LEAF_DARK);
+        }
+    }
+}
+
+static void DrawSun(float x, float y, float radius)
+{
+    for (int i = 0; i < 8; i++) {
+        const float angle = i*PI/4;
+        const Vector2 direction = { cosf(angle), sinf(angle) };
+        DrawLineEx((Vector2){ x + direction.x*radius*1.25f, y + direction.y*radius*1.25f },
+                   (Vector2){ x + direction.x*radius*1.75f, y + direction.y*radius*1.75f }, radius*0.3f, SUN);
+    }
+    DrawCircleV((Vector2){ x, y }, radius, SUN);
+}
+
+static void DrawDrop(float x, float y, float radius)
+{
+    DrawTriangle((Vector2){ x, y - radius*2 }, (Vector2){ x - radius*0.88f, y - radius*0.45f },
+                 (Vector2){ x + radius*0.88f, y - radius*0.45f }, WATER);
+    DrawCircleV((Vector2){ x, y }, radius, WATER);
+    DrawCircleV((Vector2){ x - radius*0.35f, y + radius*0.1f }, radius*0.25f, Fade(WHITE, 0.7f));
+}
+
+static void DrawSeed(Crop crop, float x, float y, float radius)
+{
+    const Color color = (crop == CROP_CORN) ? CORN : WHEAT;
+    if (crop == CROP_CORN) DrawCircleV((Vector2){ x, y }, radius, color);
+    else DrawLeaf(x, y, radius*0.7f, radius*1.3f, color);
+    DrawCircleV((Vector2){ x - radius*0.2f, y - radius*0.3f }, radius*0.25f, Fade(WHITE, 0.6f));
+}
+
+static void DrawSoil(Rectangle area, bool wet)
+{
+    const Color base = wet ? SOIL_WET : SOIL;
+    DrawRectangleRec(area, base);
+    const float row = area.height/4;
+    for (int i = 0; i < 4; i++)
+        DrawRectangleRec((Rectangle){ area.x, area.y + (i + 0.6f)*row, area.width, row*0.3f },
+                         ColorBrightness(base, -0.22f));
+}
+
+// ---------------------------------------------------------------- Field
+
+static void DrawBar(Rectangle tile, float progress, Color color)
+{
+    const Rectangle bar = { tile.x + 4, tile.y + TILE - 7, TILE - 8, 4 };
+    DrawRectangleRec(bar, Fade(BLACK, 0.45f));
+    DrawRectangleRec((Rectangle){ bar.x, bar.y, bar.width*progress, bar.height }, color);
+}
+
+static Color CardColor(Card card)
+{
+    switch (card) {
+        case CARD_SOIL: return (Color){ 206, 152, 100, 255 };
+        case CARD_WATER: return (Color){ 110, 190, 250, 255 };
+        case CARD_SUN: return SUN;
+        default: return WHEAT;
+    }
+}
+
+static void DrawTile(int x, int y)
+{
+    const Tile *tile = &farm.tiles[y][x];
+    const Rectangle area = TileRect(x, y);
+    const float centerX = area.x + TILE/2.0f;
+    const float bottom = area.y + TILE - 8;
+
+    if (tile->stage == STAGE_GRASS) {
+        const bool light = (x + y)%2 == 0;
+        DrawRectangleRec(area, light ? (Color){ 132, 184, 84, 255 } : (Color){ 124, 176, 78, 255 });
+        if ((x*7 + y*13)%5 == 0) {
+            const int bladeX = (int)area.x + 8 + (x*11 + y*5)%20;
+            const int bladeY = (int)area.y + 12 + (x*3 + y*17)%16;
+            DrawRectangle(bladeX, bladeY, 2, 6, LEAF);
+            DrawRectangle(bladeX + 4, bladeY + 2, 2, 4, LEAF);
+        }
+    } else {
+        const bool wet = tile->stage == STAGE_GROWING || tile->stage == STAGE_RIPE;
+        DrawSoil((Rectangle){ area.x + 1, area.y + 1, TILE - 2, TILE - 2 }, wet);
+    }
+
+    if (tile->sunny) {
+        DrawRectangleRec(area, Fade(SUN, 0.18f));
+        DrawSun(area.x + TILE - 8, area.y + 8, 3.5f);
+    }
+
+    if (tile->stage == STAGE_SEEDED) {
+        for (int i = -1; i <= 1; i++) DrawSeed(tile->crop, centerX + i*10, area.y + 20, 4);
+    } else if (tile->stage == STAGE_GROWING) {
+        DrawCrop(tile->crop, centerX, bottom, 30, tile->growth);
+        if (tile->applying == CARD_NONE) DrawBar(area, tile->growth, (Color){ 150, 220, 90, 255 });
+    } else if (tile->stage == STAGE_RIPE) {
+        const float pulse = 0.6f + 0.4f*sinf((float)GetTime()*5);
+        DrawCrop(tile->crop, centerX, bottom + 4, 33, 1);
+        DrawRectangleLinesEx(area, 3, Fade(WHITE, pulse));
+    }
+
+    if (tile->applying != CARD_NONE) {
+        const float duration = CardApplyTime(tile->applying);
+        const float progress = (duration > 0) ? fminf(tile->applyElapsed/duration, 1) : 1;
+        if (tile->applying == CARD_SOIL)
+            DrawSoil((Rectangle){ area.x + 1, area.y + 1, (TILE - 2)*progress, TILE - 2 }, false);
+        else if (tile->applying == CARD_WATER)
+            DrawDrop(centerX, area.y + 12 + 12*progress, 5);
+        else if (tile->applying == CARD_SUN)
+            DrawSun(centerX, area.y + 16, 6);
+        else
+            DrawSeed(CardCrop(tile->applying), centerX, area.y + 8 + 12*progress, 4);
+        DrawBar(area, progress, CardColor(tile->applying));
+    }
 }
 
 static void DrawField(void)
 {
-    ClearBackground((Color){ 158, 211, 232, 255 });
-    DrawRectangle(0, 420, SCREEN_WIDTH, 300, (Color){ 110, 78, 48, 255 });
-    DrawRectangle(0, 400, SCREEN_WIDTH, 24, (Color){ 96, 150, 72, 255 });
+    DrawRectangleRounded((Rectangle){ FIELD_X - 8, FIELD_Y - 8, FIELD_SIZE + 16, FIELD_SIZE + 16 }, 0.02f, 6, BORDER);
+    for (int y = 0; y < FARM_SIZE; y++)
+        for (int x = 0; x < FARM_SIZE; x++) DrawTile(x, y);
 
-    for (int y = 460; y < SCREEN_HEIGHT; y += 50)
-        DrawRectangle(0, y, SCREEN_WIDTH, 12, (Color){ 88, 60, 36, 255 });
+    int x, y;
+    if (!TileAt(GetMousePosition(), &x, &y)) return;
+    if (dragged != CARD_NONE) {
+        const bool fits = FarmCheckCard(&farm, x, y, dragged) == NULL;
+        DrawRectangleRec(TileRect(x, y), Fade(fits ? WHITE : BAD, 0.35f));
+        DrawRectangleLinesEx(TileRect(x, y), 3, fits ? WHITE : BAD);
+    } else {
+        DrawRectangleLinesEx(TileRect(x, y), 2, Fade(WHITE, 0.8f));
+    }
 }
 
-static void DrawSampleCard(bool hovered)
+static void DrawPopups(void)
 {
-    Rectangle card = CARD;
-    if (hovered) card.y -= 24;
+    for (int i = 0; i < CROP_COUNT; i++) {
+        const Popup *popup = &popups[i];
+        if (popup->harvest.seeds + popup->harvest.yield == 0 || popup->age >= POPUP_SECONDS) continue;
 
-    const int centerX = (int)(card.x + card.width/2);
-    const int top = (int)card.y;
-    const Color ink = { 62, 48, 34, 255 };
-    const Color leaf = { 74, 140, 62, 255 };
+        const float alpha = 1 - popup->age/POPUP_SECONDS;
+        const char *text = TextFormat("+%d %s  +%d seed%s", popup->harvest.yield,
+            CROP_NAMES[popup->harvest.crop], popup->harvest.seeds, (popup->harvest.seeds == 1) ? "" : "s");
+        const float width = MeasureText(text, 20) + 16.0f;
+        const float x = fminf(fmaxf(popup->position.x, FIELD_X + width/2), FIELD_X + FIELD_SIZE - width/2);
+        const float y = fmaxf(popup->position.y - 14 - popup->age*24, 6);
+        DrawRectangleRounded((Rectangle){ x - width/2, y - 4, width, 28 }, 0.4f, 6, Fade(INK, 0.85f*alpha));
+        DrawTextCentered(text, x, y, 20, Fade(PAPER, alpha));
+    }
+}
 
-    DrawRectangleRounded(card, 0.1f, 8, (Color){ 250, 241, 214, 255 });
-    DrawRectangleRoundedLinesEx(card, 0.1f, 8, 4, hovered ? GOLD : ink);
+// ---------------------------------------------------------------- Cards and controls
 
-    // Seedling
-    DrawEllipse(centerX, top + 190, 60, 14, (Color){ 110, 78, 48, 255 });
-    DrawRectangle(centerX - 3, top + 120, 6, 70, leaf);
-    DrawEllipse(centerX - 22, top + 122, 22, 11, leaf);
-    DrawEllipse(centerX + 22, top + 108, 22, 11, leaf);
+static void DrawCardPicture(Card card, float x, float y, float scale)
+{
+    switch (card) {
+        case CARD_SOIL:
+            DrawSoil((Rectangle){ x - 34*scale, y - 26*scale, 68*scale, 52*scale }, false);
+            break;
+        case CARD_WHEAT_SEED:
+        case CARD_CORN_SEED:
+            DrawCrop(CardCrop(card), x - 16*scale, y + 34*scale, 68*scale, 1);
+            DrawSeed(CardCrop(card), x + 20*scale, y + 24*scale, 8*scale);
+            DrawSeed(CardCrop(card), x + 36*scale, y + 10*scale, 8*scale);
+            break;
+        case CARD_WATER: DrawDrop(x, y + 12*scale, 22*scale); break;
+        case CARD_SUN: DrawSun(x, y, 20*scale); break;
+        default: break;
+    }
+}
 
-    DrawTextCentered("Sample card", centerX, top + 24, 24, ink);
+static const char *CardNote(Card card)
+{
+    if (card == CARD_SUN) return TextFormat("Grows %gx", SettingGet(SET_SUN_BOOST));
+    if (IsSeedCard(card))
+        return TextFormat("Grows in %gs", SettingGet(CropSetting(CardCrop(card), SET_WHEAT_GROW_TIME)));
+    return TextFormat("Takes %gs", CardApplyTime(card));
+}
+
+static void DrawCard(Card card)
+{
+    Rectangle area = CardRect(card);
+    const bool usable = CanDrag(card);
+    const bool lifted = usable && dragged == CARD_NONE && CheckCollisionPointRec(GetMousePosition(), area);
+    if (lifted) area.y -= 6;
+
+    const float centerX = area.x + area.width/2;
+    DrawRectangleRounded((Rectangle){ area.x + 3, area.y + 5, area.width, area.height }, 0.1f, 8, Fade(BLACK, 0.18f));
+    DrawRectangleRounded(area, 0.1f, 8, PAPER);
+    DrawRectangleRoundedLinesEx(area, 0.1f, 8, 3, (lifted || dragged == card) ? SUN : INK);
+    DrawTextCentered(CARD_NAMES[card], centerX, area.y + 16, 20, INK);
+    DrawCardPicture(card, centerX, area.y + 102, 1);
+    DrawTextCentered(CardNote(card), centerX, area.y + 174, 20, INK_SOFT);
+
+    if (IsSeedCard(card)) {
+        const char *count = TextFormat("%d", farm.seeds[CardCrop(card)]);
+        const float width = fmaxf(MeasureText(count, 20) + 18.0f, 34);
+        const Rectangle badge = { area.x + area.width - width + 8, area.y - 10, width, 32 };
+        DrawRectangleRounded(badge, 0.5f, 6, usable ? LEAF_DARK : BAD);
+        DrawTextCentered(count, badge.x + width/2 + 1, badge.y + 7, 20, WHITE);
+    }
+    if (!usable) DrawRectangleRounded(area, 0.1f, 8, Fade(PANEL, 0.6f));
+}
+
+static void DrawSpeedButton(int button, const char *label, bool active)
+{
+    const Rectangle area = SpeedButtonRect(button);
+    const bool hovered = CheckCollisionPointRec(GetMousePosition(), area);
+    const Color fill = active ? ((button == 0) ? BAD : LEAF_DARK) : (hovered ? WHITE : PAPER);
+    DrawRectangleRounded(area, 0.25f, 6, fill);
+    DrawRectangleRoundedLinesEx(area, 0.25f, 6, 2, INK);
+    DrawTextCentered(label, area.x + area.width/2, area.y + 13, 20, active ? WHITE : INK);
+}
+
+static void DrawBarn(void)
+{
+    DrawCrop(CROP_WHEAT, SIDE_X + 16, 178, 34, 1);
+    DrawText(TextFormat("Wheat %d", farm.harvested[CROP_WHEAT]), SIDE_X + 38, 154, 20, INK);
+    DrawCrop(CROP_CORN, SIDE_X + 196, 178, 34, 1);
+    DrawText(TextFormat("Corn %d", farm.harvested[CROP_CORN]), SIDE_X + 218, 154, 20, INK);
+
+    const int seconds = (int)farm.time;
+    const char *clock = TextFormat("Time %d:%02d", seconds/60, seconds%60);
+    DrawText(clock, SIDE_X + SIDE_WIDTH - MeasureText(clock, 20), 154, 20, INK);
+}
+
+static void DrawSteps(void)
+{
+    static const char *const STEPS[] = { "1. Soil", "2. Seed", "3. Water", "4. Click ripe", "    crops" };
+    const Rectangle area = CardRect(CARD_COUNT);
+    DrawText("How to grow", (int)area.x + 8, (int)area.y + 16, 20, INK);
+    for (int i = 0; i < 5; i++) DrawText(STEPS[i], (int)area.x + 8, (int)area.y + 52 + i*28, 20, INK_SOFT);
+}
+
+static const char *TileNote(int x, int y)
+{
+    const Tile *tile = &farm.tiles[y][x];
+    const char *crop = CROP_NAMES[tile->crop];
+    if (tile->applying != CARD_NONE)
+        return TextFormat("Applying %s, %.1fs left", TextToLower(CARD_NAMES[tile->applying]),
+            fmaxf(CardApplyTime(tile->applying) - tile->applyElapsed, 0));
+
+    switch (tile->stage) {
+        case STAGE_GRASS: return "Grass. Drop a soil card here.";
+        case STAGE_SOIL: return "Soil. Ready for a seed.";
+        case STAGE_SEEDED: return TextFormat("%s seed. Needs water.", crop);
+        case STAGE_GROWING: {
+            const double boost = tile->sunny ? SettingGet(SET_SUN_BOOST) : 1;
+            const double left = (1 - tile->growth)*SettingGet(CropSetting(tile->crop, SET_WHEAT_GROW_TIME))/boost;
+            return TextFormat("%s, ripe in %.1fs%s", crop, left, tile->sunny ? " with sun" : "");
+        }
+        default: return TextFormat("Ripe %s. Click to harvest.", TextToLower(crop));
+    }
+}
+
+static void DrawStatus(void)
+{
+    int x, y;
+    if (messageLeft > 0) DrawText(message, SIDE_X, 660, 20, BAD);
+    else if (TileAt(GetMousePosition(), &x, &y)) DrawText(TileNote(x, y), SIDE_X, 660, 20, INK);
+    else DrawText("Space: pause    1, 2, 3: speed", SIDE_X, 660, 20, INK_SOFT);
+}
+
+static void DrawDraggedCard(void)
+{
+    if (dragged == CARD_NONE) return;
+    // Below and right of the pointer, so the target tile stays visible.
+    const Vector2 mouse = GetMousePosition();
+    const Rectangle area = { mouse.x + 14, mouse.y + 14, 64, 76 };
+    DrawRectangleRounded(area, 0.15f, 6, Fade(PAPER, 0.95f));
+    DrawRectangleRoundedLinesEx(area, 0.15f, 6, 2, INK);
+    DrawCardPicture(dragged, area.x + area.width/2, area.y + area.height/2, 0.6f);
+}
+
+static void DrawGame(void)
+{
+    ClearBackground(PANEL);
+    DrawRectangle(0, 0, FIELD_X + FIELD_SIZE + 16, SCREEN_HEIGHT, (Color){ 104, 142, 70, 255 });
+
+    DrawField();
+    if (paused) {
+        DrawRectangleLinesEx((Rectangle){ FIELD_X - 8, FIELD_Y - 8, FIELD_SIZE + 16, FIELD_SIZE + 16 }, 6, BAD);
+        DrawRectangleRounded((Rectangle){ FIELD_X + FIELD_SIZE/2.0f - 60, 4, 120, 32 }, 0.4f, 6, BAD);
+        DrawTextCentered("Paused", FIELD_X + FIELD_SIZE/2.0f, 11, 20, WHITE);
+    }
+
+    DrawText("Farming Cards", SIDE_X, 36, 30, LEAF_DARK);
+    DrawSpeedButton(0, paused ? "Paused" : "Pause", paused);
+    for (int i = 0; i < SPEED_COUNT; i++)
+        DrawSpeedButton(i + 1, TextFormat("%s %gx", SPEED_NAMES[i], SettingGet(SET_SPEED_NORMAL + i)),
+            !paused && speed == (Speed)i);
+    DrawBarn();
+    for (int card = 0; card < CARD_COUNT; card++) DrawCard(card);
+    DrawSteps();
+    DrawStatus();
+    DrawPopups();
+    DrawDraggedCard();
+}
+
+// ---------------------------------------------------------------- Main loop
+
+static void NewFarm(void)
+{
+    FarmReset(&farm, (unsigned int)time(NULL));
+    for (int i = 0; i < CROP_COUNT; i++) popups[i].age = POPUP_SECONDS;
+    dragged = CARD_NONE;
+    messageLeft = 0;
 }
 
 static void UpdateDrawFrame(void)
 {
-    const bool hovered = CheckCollisionPointRec(GetMousePosition(), CARD);
+    const float seconds = fminf(GetFrameTime(), MAX_FRAME_SECONDS);
+
+    HandleInput();
+    if (!paused) FarmUpdate(&farm, seconds*(float)SettingGet(SET_SPEED_NORMAL + speed));
+
+    // Messages keep running while paused, so they use real time.
+    for (int i = 0; i < CROP_COUNT; i++) popups[i].age += seconds;
+    messageLeft -= seconds;
 
     BeginDrawing();
-    DrawField();
-    DrawTextCentered("Farming Cards", SCREEN_WIDTH/2, 90, 64, (Color){ 48, 66, 38, 255 });
-    DrawSampleCard(hovered);
+    DrawGame();
     EndDrawing();
 }
+
+#if defined(PLATFORM_WEB)
+// Called by the admin panel in web/shell.html.
+
+EMSCRIPTEN_KEEPALIVE const char *AdminSettingsJson(void)
+{
+    static char json[8192];
+    int length = 0;
+    for (int i = 0; i < SET_COUNT; i++) {
+        const Setting *s = SettingInfo(i);
+        length += snprintf(json + length, sizeof json - length,
+            "%s{\"key\":\"%s\",\"group\":\"%s\",\"label\":\"%s\",\"unit\":\"%s\","
+            "\"min\":%g,\"max\":%g,\"step\":%g,\"initial\":%g,\"value\":%g}",
+            i ? "," : "[", s->key, s->group, s->label, s->unit, s->min, s->max, s->step, s->initial, s->value);
+    }
+    snprintf(json + length, sizeof json - length, "]");
+    return json;
+}
+
+// Returns the value in use, which is limited to the allowed range.
+EMSCRIPTEN_KEEPALIVE double AdminSet(int id, double value)
+{
+    SettingSet(id, value);
+    return SettingGet(id);
+}
+
+EMSCRIPTEN_KEEPALIVE void AdminNewFarm(void)
+{
+    NewFarm();
+}
+#endif
 
 int main(void)
 {
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "Farming Cards");
+    SetExitKey(KEY_NULL);
+    NewFarm();
 
 #if defined(PLATFORM_WEB)
     // The browser owns the main loop and calls us once per frame.

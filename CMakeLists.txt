@@ -21,13 +21,23 @@ FetchContent_Declare(raylib
 )
 FetchContent_MakeAvailable(raylib)
 
-add_executable(farming_cards src/main.c)
+add_executable(farming_cards src/main.c src/farm.c src/settings.c)
 target_link_libraries(farming_cards PRIVATE raylib)
 
 if(MSVC)
   target_compile_options(farming_cards PRIVATE /W4)
 else()
   target_compile_options(farming_cards PRIVATE -Wall -Wextra)
+endif()
+
+if(NOT EMSCRIPTEN)
+  enable_testing()
+  add_executable(test_farm tests/test_farm.c src/farm.c src/settings.c)
+  target_include_directories(test_farm PRIVATE src)
+  if(UNIX)
+    target_link_libraries(test_farm PRIVATE m)
+  endif()
+  add_test(NAME farm COMMAND test_farm)
 endif()
 
 if(EMSCRIPTEN)
@@ -41,6 +51,7 @@ if(EMSCRIPTEN)
   target_link_options(farming_cards PRIVATE
     -sUSE_GLFW=3
     -sALLOW_MEMORY_GROWTH=1
+    -sEXPORTED_RUNTIME_METHODS=ccall
     --shell-file ${SHELL_FILE}
   )
 endif()
