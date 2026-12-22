@@ -4,7 +4,7 @@
 
 Sample HistorySample(const Farm *farm)
 {
-    Sample sample = { .time = farm->time, .gained = farm->gained };
+    Sample sample = { .time = farm->time, .gained = farm->gained, .trades = farm->trades };
     for (int crop = 0; crop < CROP_COUNT; crop++) {
         sample.owned.crops[crop] = farm->crops[crop];
         sample.owned.seeds[crop] = farm->seeds[crop];

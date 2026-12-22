@@ -1292,12 +1292,17 @@ EMSCRIPTEN_KEEPALIVE void AdminGive(int coins, int cropsOfEach)
     FarmGive(&farm, coins, cropsOfEach);
 }
 
-// The history as JSON: {"times":[...],"views":[{"name","charts":[{"name","series":[{"name","values":[...]}]}]}]}
+// The history as JSON:
+// {"times":[...],
+//  "views":[{"name","charts":[{"name","series":[{"name","values":[...]}]}]}],
+//  "trades":[{"sold","chart","line","name","values":[...],"coins":[...]}]}
+// The values are totals. A trade belongs to a line of a chart, or to no chart. Things never traded are left out.
 // A new crop or tool shows up in it by itself.
 
-#define HISTORY_SERIES (3*(2*CROP_COUNT + 1) + CARD_COUNT + TOOL_COUNT)
+#define HISTORY_SERIES (3*(2*CROP_COUNT + 1) + CARD_COUNT + TOOL_COUNT + 2*(2*CARD_COUNT + TOOL_COUNT))
+#define JSON_NAMES 100      // Room for the text around the numbers of one series
 
-static char historyJson[(HISTORY_SERIES + 1)*(HISTORY_SAMPLES + 1)*12 + 4096];  // A number and its comma take up to 12
+static char historyJson[(HISTORY_SERIES + 1)*((HISTORY_SAMPLES + 1)*12 + JSON_NAMES)];  // A number and its comma take up to 12
 static int historyLength;
 static Sample historyNow;       // Added to the end, so the graph is always up to date
 
@@ -1312,12 +1317,44 @@ static void Json(const char *format, ...)
 }
 
 // first is this number in the first sample. The other samples have it at the same place.
-static void JsonSeries(const char *name, const int *first)
+static int NowValue(const int *first)
+{
+    return *(const int *)((const char *)&historyNow + ((const char *)first - (const char *)&history.samples[0]));
+}
+
+static void JsonValues(const int *first)
 {
     const size_t offset = (size_t)((const char *)first - (const char *)&history.samples[0]);
-    Json("{\"name\":\"%s\",\"values\":[", name);
+    Json("[");
     for (int i = 0; i < history.count; i++) Json("%d,", *(const int *)((const char *)&history.samples[i] + offset));
-    Json("%d]}", *(const int *)((const char *)&historyNow + offset));
+    Json("%d]", NowValue(first));
+}
+
+static void JsonSeries(const char *name, const int *first)
+{
+    Json("{\"name\":\"%s\",\"values\":", name);
+    JsonValues(first);
+    Json("}");
+}
+
+static void JsonTrade(const char *name, bool sold, const char *chart, int line, const Trade *first)
+{
+    if (NowValue(&first->count) == 0) return;
+    if (historyJson[historyLength - 1] != '[') Json(",");
+    Json("{\"sold\":%s,\"chart\":\"%s\",\"line\":%d,\"name\":\"%s\",\"values\":",
+        sold ? "true" : "false", chart, line, name);
+    JsonValues(&first->count);
+    Json(",\"coins\":");
+    JsonValues(&first->coins);
+    Json("}");
+}
+
+static void JsonCardTrades(bool sold, const Trade first[CARD_COUNT])
+{
+    for (int card = 0; card < CARD_COUNT; card++) {
+        const char *chart = IsCropCard(card) ? "Crops" : IsSeedCard(card) ? "Seeds" : "";
+        JsonTrade(CARD_NAMES[card], sold, chart, chart[0] ? (int)CardCrop(card) : 0, &first[card]);
+    }
 }
 
 static void JsonGoods(const char *view, const Goods *first)
@@ -1362,7 +1399,12 @@ EMSCRIPTEN_KEEPALIVE const char *AdminHistoryJson(void)
         if (tool > 0) Json(",");
         JsonSeries(TOOL_NAMES[tool], &first->toolPlotsUsed[tool]);
     }
-    Json("]}]}]}");
+    Json("]}]}],\"trades\":[");
+    JsonCardTrades(true, first->trades.sold);
+    JsonCardTrades(false, first->trades.boughtCards);
+    for (int tool = 0; tool < TOOL_COUNT; tool++)
+        JsonTrade(TOOL_NAMES[tool], false, "", 0, &first->trades.boughtTools[tool]);
+    Json("]}");
     return historyJson;
 }
 #endif
