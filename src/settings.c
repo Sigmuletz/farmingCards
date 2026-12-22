@@ -19,6 +19,12 @@ static Setting settings[SET_COUNT] = {
 
     [SET_START_COINS] = SETTING("startCoins", "Coins", "Coins on a new farm", "", 0, 9999, 1, 0),
 
+    [SET_BASE_STORAGE]      = SETTING("baseStorage",      "Storage", "Crops you can hold at first",   "",  0, 9999, 1, 20),
+    [SET_WAREHOUSE_CORN]    = SETTING("warehouseCorn",    "Storage", "Warehouse cost in corn",        "",  0, 9999, 1, 10),
+    [SET_WAREHOUSE_COINS]   = SETTING("warehouseCoins",   "Storage", "Warehouse cost in coins",       "",  0, 9999, 1, 10),
+    [SET_WAREHOUSE_TIME]    = SETTING("warehouseTime",    "Storage", "Time to build a warehouse",     "s", 0, 600, 0.1, 10),
+    [SET_WAREHOUSE_STORAGE] = SETTING("warehouseStorage", "Storage", "Crops one warehouse can hold",  "",  0, 9999, 1, 50),
+
     [SET_WHEAT_GROW_TIME]   = SETTING("wheatGrowTime",   "Wheat", "Time to mature",           "s", 0.1, 3600, 0.1, 10),
     [SET_WHEAT_TWO_SEEDS_CHANCE]   = SETTING("wheatTwoSeedsChance",   "Wheat", "Chance of 2 seeds", "%", 0, 100, 1, 33),
     [SET_WHEAT_THREE_SEEDS_CHANCE] = SETTING("wheatThreeSeedsChance", "Wheat", "Chance of 3 seeds", "%", 0, 100, 1, 15),

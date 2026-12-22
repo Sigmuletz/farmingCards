@@ -5,6 +5,7 @@
 #include <stdbool.h>
 
 #define FARM_SIZE 16
+#define WAREHOUSE_TILES 2   // Side by side
 
 typedef enum { CROP_WHEAT, CROP_CORN, CROP_COUNT } Crop;
 
@@ -18,6 +19,7 @@ typedef enum {
     CARD_SHOVEL,    // Turns empty soil back into grass
     CARD_WHEAT,     // Harvested crops can only be discarded for coins
     CARD_CORN,
+    CARD_WAREHOUSE, // A building, paid for with corn and coins
     CARD_COUNT
 } Card;
 
@@ -26,7 +28,8 @@ typedef enum {
     STAGE_SOIL,     // Ready for a seed
     STAGE_SEEDED,   // Waiting for water
     STAGE_GROWING,
-    STAGE_RIPE      // Ready to harvest
+    STAGE_RIPE,     // Ready to harvest
+    STAGE_WAREHOUSE
 } Stage;
 
 typedef struct {
@@ -36,6 +39,7 @@ typedef struct {
     bool sunny;
     Card applying;      // Card being applied, or CARD_NONE
     float applyElapsed;
+    int part;           // Which square of a warehouse this is, from the left. Also set while building.
 } Tile;
 
 typedef struct {
@@ -59,7 +63,14 @@ void FarmUpdate(Farm *farm, float seconds);
 // Returns NULL if the card can be placed, otherwise the reason it can't.
 const char *FarmCheckCard(const Farm *farm, int x, int y, Card card);
 bool FarmPlaceCard(Farm *farm, int x, int y, Card card);
+const char *FarmCheckHarvest(const Farm *farm, int x, int y);    // Like FarmCheckCard
 bool FarmHarvest(Farm *farm, int x, int y, Harvest *result);
+
+// Harvested crops need storage. Seeds don't.
+int FarmStored(const Farm *farm);
+int FarmCapacity(const Farm *farm);
+
+int WarehouseLeft(int x);               // First column of a warehouse dropped on column x
 
 // The discard pile turns seeds and harvested crops into coins.
 const char *FarmCheckDiscard(const Farm *farm, Card card);  // Like FarmCheckCard

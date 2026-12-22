@@ -88,6 +88,7 @@ static void TestSeedsPerHarvest(void)
     for (int i = 0; i < 3000; i++) {
         Harvest harvest;
         farm.tiles[0][0] = (Tile){ .stage = STAGE_RIPE, .crop = CROP_CORN, .applying = CARD_NONE };
+        farm.crops[CROP_CORN] = 0;          // Keep storage from filling up
         FarmHarvest(&farm, 0, 0, &harvest);
         CHECK(harvest.seeds >= 1 && harvest.seeds <= 3);
         if (harvest.seeds >= 1 && harvest.seeds <= 3) counts[harvest.seeds]++;
@@ -200,6 +201,71 @@ static void TestDiscard(void)
     ResetSettings();
 }
 
+static void TestWarehouse(void)
+{
+    Farm farm;
+    FarmReset(&farm, 1);
+    CHECK(FarmCapacity(&farm) == 20);
+
+    // Both prices are needed, and a refusal costs nothing.
+    farm.crops[CROP_CORN] = 9;
+    farm.coins = 25;
+    CHECK(!FarmPlaceCard(&farm, 3, 0, CARD_WAREHOUSE));
+    farm.crops[CROP_CORN] = 12;
+    farm.coins = 9;
+    CHECK(!FarmPlaceCard(&farm, 3, 0, CARD_WAREHOUSE));
+    farm.coins = 25;
+    farm.tiles[0][4].stage = STAGE_SEEDED;
+    CHECK(!FarmPlaceCard(&farm, 3, 0, CARD_WAREHOUSE));     // The second square is taken
+    CHECK(!FarmPlaceCard(&farm, 3, FARM_SIZE, CARD_WAREHOUSE));
+    CHECK(farm.crops[CROP_CORN] == 12 && farm.coins == 25);
+
+    farm.tiles[0][4].stage = STAGE_SOIL;
+    CHECK(FarmPlaceCard(&farm, 3, 0, CARD_WAREHOUSE));
+    CHECK(farm.crops[CROP_CORN] == 2 && farm.coins == 15);
+    CHECK(!FarmPlaceCard(&farm, 4, 0, CARD_WHEAT_SEED));
+    Run(&farm, 9.9f);
+    CHECK(FarmCapacity(&farm) == 20);
+    Run(&farm, 0.2f);
+    CHECK(FarmCapacity(&farm) == 70);
+    CHECK(farm.tiles[0][3].stage == STAGE_WAREHOUSE && farm.tiles[0][4].stage == STAGE_WAREHOUSE);
+    for (int card = 0; card < CARD_COUNT; card++) CHECK(!FarmPlaceCard(&farm, 4, 0, card));
+
+    // The last column shifts the warehouse left, and a second one adds up.
+    farm.crops[CROP_CORN] = 10;
+    CHECK(FarmPlaceCard(&farm, FARM_SIZE - 1, 5, CARD_WAREHOUSE));
+    CHECK(farm.tiles[5][FARM_SIZE - 2].applying == CARD_WAREHOUSE);
+    Run(&farm, 10.1f);
+    CHECK(FarmCapacity(&farm) == 120);
+}
+
+static void TestStorage(void)
+{
+    Farm farm;
+    Harvest harvest;
+    FarmReset(&farm, 1);
+    farm.tiles[0][0] = (Tile){ .stage = STAGE_RIPE, .crop = CROP_WHEAT, .applying = CARD_NONE };
+    farm.crops[CROP_WHEAT] = 12;
+    farm.crops[CROP_CORN] = 8;
+    farm.seeds[CROP_WHEAT] = 90;                            // Seeds don't count
+
+    CHECK(FarmStored(&farm) == 20);
+    CHECK(!FarmHarvest(&farm, 0, 0, &harvest));
+    Run(&farm, 60);
+    CHECK(farm.tiles[0][0].stage == STAGE_RIPE && farm.seeds[CROP_WHEAT] == 90);
+
+    FarmDiscard(&farm, CARD_CORN, 1);
+    SettingSet(SET_WHEAT_YIELD, 2);
+    CHECK(!FarmHarvest(&farm, 0, 0, &harvest));             // Only part of it fits
+    SettingSet(SET_WHEAT_YIELD, 1);
+    CHECK(FarmHarvest(&farm, 0, 0, &harvest));
+    CHECK(FarmStored(&farm) == 20);
+
+    SettingSet(SET_BASE_STORAGE, 5);                        // Lowering the limit keeps what you have
+    CHECK(FarmCapacity(&farm) == 5 && FarmStored(&farm) == 20);
+    ResetSettings();
+}
+
 int main(void)
 {
     TestGrowing();
@@ -209,6 +275,8 @@ int main(void)
     TestShovel();
     TestLastSeed();
     TestDiscard();
+    TestWarehouse();
+    TestStorage();
     printf(failures ? "%d checks failed\n" : "All farm checks passed\n", failures);
     return failures ? 1 : 0;
 }
