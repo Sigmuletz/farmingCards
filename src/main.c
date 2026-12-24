@@ -884,16 +884,17 @@ static void DrawTextCentered(const char *text, float centerX, float y, int size,
 }
 
 // Draws an icon around its middle. size is the length of its sides, with the empty space around the picture.
+// The icons are pixel art, so they are sharpest at 32, 64 or 128. Seeds and coins also are at 16.
 static void DrawIcon(Sprite sprite, float x, float y, float size)
 {
-    DrawSprite(sprite, (Rectangle){ x - size/2, y - size/2, size, size });
+    DrawSprite(sprite, (Rectangle){ roundf(x - size/2), roundf(y - size/2), size, size });
 }
 
-// Draws a plant or crop standing on (x, bottom). size is the height of a ripe one.
-// In its 128 pixel picture it stands 8 above the lower edge and a ripe one is 104 high.
+// Draws a plant or crop standing on (x, bottom). size is that of the icon.
+// In its 128 pixel picture it stands 8 above the lower edge.
 static void DrawStanding(Sprite sprite, float x, float bottom, float size)
 {
-    DrawIcon(sprite, x, bottom - size*56/104, size*128/104);
+    DrawIcon(sprite, x, bottom - size*56/128, size);
 }
 
 // growth is 0 to 1
@@ -910,14 +911,14 @@ static void DrawProduce(Crop crop, float x, float bottom, float size)
     DrawStanding((Sprite)(SPRITE_WHEAT + (int)crop), x, bottom, size);
 }
 
-static void DrawSeed(Crop crop, float x, float y, float radius)
+static void DrawSeed(Crop crop, float x, float y, float size)
 {
-    DrawIcon((Sprite)(SPRITE_WHEAT_SEED + (int)crop), x, y, radius*3);
+    DrawIcon((Sprite)(SPRITE_WHEAT_SEED + (int)crop), x, y, size);
 }
 
-static void DrawCoin(float x, float y, float radius)
+static void DrawCoin(float x, float y, float size)
 {
-    DrawIcon(SPRITE_COIN, x, y, radius*2.2f);
+    DrawIcon(SPRITE_COIN, x, y, size);
 }
 
 // built is 0 to 1
@@ -948,27 +949,26 @@ static void DrawPopups(void)
 
 // ---------------------------------------------------------------- Cards and controls
 
-static void DrawCardPicture(Card card, float x, float y, float scale)
+// Draws what is on a card around (x, y). size is that of its icon.
+static void DrawCardPicture(Card card, float x, float y, float size)
 {
     switch (card) {
-        case CARD_SOIL:
-            DrawIcon(SPRITE_SOIL, x, y, 78*scale);
-            break;
+        case CARD_SOIL: DrawIcon(SPRITE_SOIL, x, y, size); break;
+        case CARD_WATER: DrawIcon(SPRITE_WATER, x, y, size); break;
+        case CARD_SUN: DrawIcon(SPRITE_SUN, x, y, size); break;
+        case CARD_SHOVEL: DrawIcon(SPRITE_SHOVEL, x, y, size); break;
         case CARD_WHEAT_SEED:
         case CARD_CORN_SEED:
         case CARD_APPLE_SEED:
-            DrawCrop(CardCrop(card), x - 16*scale, y + 34*scale, 68*scale, 1);
-            DrawSeed(CardCrop(card), x + 20*scale, y + 24*scale, 8*scale);
-            DrawSeed(CardCrop(card), x + 36*scale, y + 10*scale, 8*scale);
+            DrawCrop(CardCrop(card), x - size/16, y + size*7/16, size, 1);
+            DrawSeed(CardCrop(card), x + size*9/32, y + size*11/32, size/4);
+            DrawSeed(CardCrop(card), x + size*13/32, y + size*5/32, size/4);
             break;
-        case CARD_WATER: DrawIcon(SPRITE_WATER, x, y, 75*scale); break;
-        case CARD_SUN: DrawIcon(SPRITE_SUN, x, y, 76*scale); break;
-        case CARD_SHOVEL: DrawIcon(SPRITE_SHOVEL, x, y, 95*scale); break;
         case CARD_WHEAT:
         case CARD_CORN:
-        case CARD_APPLE: DrawProduce(CardCrop(card), x, y + 38*scale, 78*scale); break;
+        case CARD_APPLE: DrawProduce(CardCrop(card), x, y + size*7/16, size); break;
         case CARD_WAREHOUSE:
-        case CARD_SEED_VAULT: DrawBuilding(card, x, y, 96*scale, 1); break;
+        case CARD_SEED_VAULT: DrawBuilding(card, x, y, size, 1); break;
         default: break;
     }
 }
@@ -999,15 +999,15 @@ static void DrawBuildingCard(Card building)
     const int coins = (int)SettingGet(BuildingSetting(building, SET_WAREHOUSE_COINS));
     const float centerX = area.x + area.width/2;
     DrawTextCentered(CARD_NAMES[building], centerX, area.y + TITLE_Y, 20, INK);
-    DrawCardPicture(building, area.x + 46, area.y + 49, 0.58f);
+    DrawCardPicture(building, area.x + 46, area.y + 48, 48);
 
     // What you are short of is red.
     const int x = (int)area.x + 94;
     const char *cropText = TextFormat("%d", crops);
     const int coinX = x + 18 + MeasureText(cropText, 20) + 18;
-    DrawCrop(crop, x + 6.0f, area.y + 60, 26, 1);
+    DrawCrop(crop, x + 1.0f, area.y + 62, 32, 1);
     DrawText(cropText, x + 18, (int)area.y + 39, 20, (farm.crops[crop] < crops) ? BAD : INK);
-    DrawCoin(coinX, area.y + 48, 8);
+    DrawCoin(coinX, area.y + 48, 16);
     DrawText(TextFormat("%d", coins), coinX + 13, (int)area.y + 39, 20, (farm.coins < coins) ? BAD : INK);
 
     DrawTextCentered(TextFormat("Holds %g %s", SettingGet(BuildingSetting(building, SET_WAREHOUSE_STORAGE)),
@@ -1035,8 +1035,8 @@ static void DrawStorage(Card building)
         const float centerX = part.x + part.width/2;
         const float bottom = area.y + area.height - (lifted ? 32 : 28);
         total += count;
-        if (vault) DrawSeed(crop, centerX, bottom - 14, 9);
-        else DrawProduce(crop, centerX, bottom, area.height*0.36f);
+        if (vault) DrawSeed(crop, centerX, bottom - 14, 32);
+        else DrawProduce(crop, centerX, bottom, 32);
         DrawTextCentered(TextFormat("%d", count), centerX, area.y + area.height - 24, 20, (count > 0) ? INK : INK_SOFT);
     }
     if (dragged != CARD_NONE && StorageBuilding(dragged) == building && CheckCollisionPointRec(GetMousePosition(), area))
@@ -1101,12 +1101,12 @@ static void DrawPlotPicture(const Stack *stack, Rectangle area)
     }
 
     DrawSprite((stack->sunCrops > 0) ? SPRITE_SKY_SUNNY : SPRITE_SKY, area);
-    if (stack->sunCrops > 0) DrawIcon(SPRITE_SUN, area.x + area.width - 11, area.y + 11, 19);
+    if (stack->sunCrops > 0) DrawIcon(SPRITE_SUN, area.x + area.width - 11, area.y + 11, 16);
     if (stack->applied > 0) DrawSprite(wet ? SPRITE_GROUND_WET : SPRITE_GROUND_DRY, (Rectangle){ area.x, bottom - 22, area.width, 22 });
     if (!planted) return;
-    if (stack->growth <= 0) for (int i = -1; i <= 1; i++) DrawSeed(CardCrop(seed), centerX + i*14, bottom - 13, 4);
+    if (stack->growth <= 0) for (int i = -1; i <= 1; i++) DrawSeed(CardCrop(seed), centerX + i*14, bottom - 12, 16);
     else {
-        DrawCrop(CardCrop(seed), centerX, bottom - 10, 50, stack->growth);
+        DrawCrop(CardCrop(seed), centerX, bottom - 10, 64, stack->growth);
         if (stack->growth >= 1) return;
         const Rectangle bar = { area.x + 4, bottom - 7, area.width - 8, 4 };
         DrawRectangleRec(bar, Fade(BLACK, 0.45f));
@@ -1121,17 +1121,17 @@ static void DrawBuildingPicture(const Stack *stack, int index, Rectangle card)
     const float done = StackProgress(stack, index);
     const float centerX = card.x + card.width/2;
     if (done < 1 || BuildingStored(stack, index) == 0) {
-        DrawBuilding(building, centerX, card.y + 50, 62, done);
+        DrawBuilding(building, centerX, card.y + 50, 64, done);
         return;
     }
-    DrawBuilding(building, centerX, card.y + 35, 42, 1);
+    DrawBuilding(building, centerX, card.y + 35, 32, 1);
     for (int crop = 0; crop < CROP_COUNT; crop++) {
         const int count = stack->buildings[index].stored[crop];
         if (count == 0) continue;
         const Rectangle column = StoredColumn(card, crop);
         const float x = column.x + column.width/2;
-        if (building == CARD_SEED_VAULT) DrawSeed(crop, x, card.y + 68, 5);
-        else DrawProduce(crop, x, card.y + 75, 17);
+        if (building == CARD_SEED_VAULT) DrawSeed(crop, x, card.y + 68, 16);
+        else DrawProduce(crop, x, card.y + 77, 24);
         DrawTextCentered(TextFormat("%d", count), x, card.y + 78, 10, INK);
     }
 }
@@ -1159,7 +1159,7 @@ static void DrawStackCards(const Stack *stack, int first, int last, Vector2 corn
             const Rectangle picture = { area.x + 4, area.y + STACK_STEP + 2, area.width - 8, area.height - STACK_STEP - 6 };
             if (StackIsPlot(stack)) DrawPlotPicture(stack, picture);
             else if (IsBuildingCard(card)) DrawBuildingPicture(stack, i, area);
-            else DrawCardPicture(card, area.x + area.width/2, picture.y + picture.height/2, 0.55f);
+            else DrawCardPicture(card, area.x + area.width/2, picture.y + picture.height/2, 64);
         }
     }
 }
@@ -1280,16 +1280,16 @@ static void DrawHandCard(const HandCard *pose, bool details)
         const float cornerX = area.x + 19;
         const float cornerY = area.y + 46;
         DrawTextCentered(CARD_NAMES[card], 4, area.y + 10, 20, INK);
-        DrawCardPicture(card, IsSeedCard(card) ? 4 : 10, 6, 0.8f);
+        DrawCardPicture(card, 4, 10, 64);
         DrawTextCentered(CardNote(card), 4, area.y + area.height - 28, 20, INK_SOFT);
         // The corner stays visible when the next card overlaps this one.
-        if (IsSeedCard(card)) DrawSeed(CardCrop(card), cornerX, cornerY, 8);
-        else if (IsCropCard(card)) DrawProduce(CardCrop(card), cornerX, cornerY + 12, 24);
+        if (IsSeedCard(card)) DrawSeed(CardCrop(card), cornerX, cornerY, 32);
+        else if (IsCropCard(card)) DrawProduce(CardCrop(card), cornerX, cornerY + 14, 32);
         if (IsUnlimitedCard(card)) {
-            DrawCardPicture(card, cornerX, cornerY, 0.25f);
+            DrawCardPicture(card, cornerX, cornerY, 32);
             // An infinity sign
-            DrawRing((Vector2){ -cornerX - 6, cornerY - 4 }, 3.5f, 6, 0, 360, 16, INK_SOFT);
-            DrawRing((Vector2){ -cornerX + 4, cornerY - 4 }, 3.5f, 6, 0, 360, 16, INK_SOFT);
+            DrawRing((Vector2){ -cornerX - 6, cornerY - 4 }, 3.5f, 6, 0, 360, 16, INK);
+            DrawRing((Vector2){ -cornerX + 4, cornerY - 4 }, 3.5f, 6, 0, 360, 16, INK);
         }
     }
     rlPopMatrix();
@@ -1325,7 +1325,7 @@ static void DrawPrice(int coins, float centerX, float y, bool affordable)
     const char *price = TextFormat("Buy %d", coins);
     const float width = MeasureText(price, 20) + 24.0f;
     DrawText(price, (int)(centerX - width/2), (int)y, 20, affordable ? INK : BAD);
-    DrawCoin(centerX + width/2 - 8, y + 9, 8);
+    DrawCoin(centerX + width/2 - 8, y + 9, 16);
 }
 
 static void DrawToolCard(Tool tool)
@@ -1346,7 +1346,7 @@ static void DrawToolCard(Tool tool)
     DrawRectangleRoundedLinesEx(area, 0.1f, 8, 3, lifted ? SUN : border);
     DrawTextCentered(TOOL_NAMES[tool], centerX, area.y + TITLE_Y, 20, INK);
 
-    DrawIcon((Sprite)(SPRITE_WATERING_CAN + (int)tool), pictureX, area.y + 49, (tool == TOOL_WATERING_CAN) ? 64 : 45);
+    DrawIcon((Sprite)(SPRITE_WATERING_CAN + (int)tool), pictureX, area.y + 49, 64);
 
     if (state == TOOL_FOR_SALE) {
         DrawPrice(ToolCoins(tool), centerX, area.y + NOTE_Y, affordable);
@@ -1376,7 +1376,7 @@ static void DrawMarket(void)
     DrawRectangleRoundedLinesEx(area, 0.1f, 8, 3, lifted ? SUN : INK);
     DrawTextCentered("Market", centerX, area.y + TITLE_Y, 20, INK);
 
-    DrawIcon(SPRITE_MARKET, centerX, area.y + 48, 68);
+    DrawIcon(SPRITE_MARKET, centerX, area.y + 48, 64);
 
     DrawPrice((int)SettingGet(SET_APPLE_SEED_PRICE), centerX, area.y + NOTE_Y, affordable);
     if (!affordable) DrawRectangleRounded(area, 0.1f, 8, Fade(PANEL, 0.6f));
@@ -1404,7 +1404,7 @@ static void DrawDiscardHalf(bool all)
     DrawTextCentered(TextFormat("%d", count), centerX, area.y + 33, 30, INK);
     const char *coins = TextFormat("+%d", count*CardCoins(dragged));
     const float width = MeasureText(coins, 20) + 22.0f;
-    DrawCoin(centerX - width/2 + 8, area.y + NOTE_Y + 9, 8);
+    DrawCoin(centerX - width/2 + 8, area.y + NOTE_Y + 9, 16);
     DrawText(coins, (int)(centerX - width/2) + 22, (int)area.y + NOTE_Y, 20, INK);
 }
 
@@ -1432,7 +1432,7 @@ static void DrawDiscardPile(void)
         const char *coins = TextFormat("+%d", stackCoins);
         const float width = MeasureText(coins, 30) + 34.0f;
         DrawTextCentered("This stack", centerX, area.y + TITLE_Y, 20, INK);
-        DrawCoin(centerX - width/2 + 12, area.y + 55, 12);
+        DrawCoin(centerX - width/2 + 12, area.y + 55, 32);
         DrawText(coins, (int)(centerX - width/2) + 34, (int)area.y + 41, 30, INK);
         return;
     }
@@ -1449,8 +1449,8 @@ static void DrawDiscardPile(void)
         DrawRectangleRounded(card, 0.15f, 6, PAPER);
         DrawRectangleRoundedLinesEx(card, 0.15f, 6, 2, INK_SOFT);
         if (i < 2) continue;
-        if (lastDiscarded == CARD_NONE) DrawCoin(card.x + 18, card.y + 15, 9);
-        else DrawCardPicture(lastDiscarded, card.x + 18, card.y + 15, 0.3f);
+        if (lastDiscarded == CARD_NONE) DrawCoin(card.x + 18, card.y + 15, 16);
+        else DrawCardPicture(lastDiscarded, card.x + 18, card.y + 15, 32);
     }
     DrawTextCentered("Gives coins", centerX, area.y + NOTE_Y, 20, INK_SOFT);
 }
@@ -1470,7 +1470,7 @@ static void DrawCoinPopup(void)
 
 static void DrawPurse(void)
 {
-    DrawCoin(SIDE_X + 13, 123, 13);
+    DrawCoin(SIDE_X + 13, 123, 32);
     DrawText(TextFormat("%d coin%s", farm.coins, (farm.coins == 1) ? "" : "s"), SIDE_X + 34, 114, 20, INK);
 
     const int seconds = (int)farm.time;

@@ -31,6 +31,7 @@ ROWS = [
     ("Plot: sky behind the plant", (186, 216), ["plot/sky", "plot/sky-sunny"]),
     ("Plot: ground under the plant", (186, 66), ["plot/ground-dry", "plot/ground-wet"]),
     ("Empty cards", (240, 312), ["cards/basic", "cards/seed", "cards/crop"]),
+    ("Empty cards on the board", (70, 91), ["cards/small-basic", "cards/small-seed", "cards/small-crop"]),
 ]
 STANDING = ("crops/", "items/wheat", "items/corn", "items/apple")  # These stand on a line 8 pixels above the lower edge.
 

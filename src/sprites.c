@@ -40,9 +40,9 @@ static const SpriteFile FILES[SPRITE_COUNT] = {
     [SPRITE_CARD_BASIC] = { "cards/basic", 240, 312 },
     [SPRITE_CARD_SEED] = { "cards/seed", 240, 312 },
     [SPRITE_CARD_CROP] = { "cards/crop", 240, 312 },
-    [SPRITE_SMALL_CARD_BASIC] = { "cards/basic", BOARD_CARD_WIDTH, BOARD_CARD_HEIGHT },
-    [SPRITE_SMALL_CARD_SEED] = { "cards/seed", BOARD_CARD_WIDTH, BOARD_CARD_HEIGHT },
-    [SPRITE_SMALL_CARD_CROP] = { "cards/crop", BOARD_CARD_WIDTH, BOARD_CARD_HEIGHT },
+    [SPRITE_SMALL_CARD_BASIC] = { "cards/small-basic", BOARD_CARD_WIDTH, BOARD_CARD_HEIGHT },
+    [SPRITE_SMALL_CARD_SEED] = { "cards/small-seed", BOARD_CARD_WIDTH, BOARD_CARD_HEIGHT },
+    [SPRITE_SMALL_CARD_CROP] = { "cards/small-crop", BOARD_CARD_WIDTH, BOARD_CARD_HEIGHT },
     [SPRITE_SKY] = { "plot/sky", 62, 72 },
     [SPRITE_SKY_SUNNY] = { "plot/sky-sunny", 62, 72 },
     [SPRITE_GROUND_DRY] = { "plot/ground-dry", 62, 22 },
@@ -100,7 +100,9 @@ void SpritesLoad(void)
         // A missing or broken file shows as a pink block, so it is easy to spot.
         if (!IsImageValid(image)) image = GenImageColor(width, height, MAGENTA);
         BleedColors(&image);
-        if (image.width != width || image.height != height) ImageResize(&image, width, height);
+        // Pixel art that is a whole number of times too big stays sharp without blending.
+        if (image.width%width == 0 && image.height%height == 0) ImageResizeNN(&image, width, height);
+        else ImageResize(&image, width, height);
         textures[i] = LoadTextureFromImage(image);
         UnloadImage(image);
 
