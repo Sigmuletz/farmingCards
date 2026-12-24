@@ -392,7 +392,7 @@ static void TestWarehouse(void)
     CHECK(FarmCapacity(&farm) == 0 && FarmHandSize(&farm) == 2);
     Run(&farm, 0.2f);
     CHECK(FarmCapacity(&farm) == 50 && FarmHandSize(&farm) == 0 && FarmStored(&farm) == 2);
-    for (int card = 0; card < CARD_COUNT; card++) CHECK(FarmStackCard(&farm, warehouse, card) == 0);
+    for (int card = 0; card < CARD_WAREHOUSE; card++) CHECK(FarmStackCard(&farm, warehouse, card) == 0);
 
     // Stored crops can lie on the board too, and a second warehouse adds up.
     CHECK(FarmPlaceCard(&farm, 300, 0, CARD_CORN) >= 0 && FarmStored(&farm) == 1 && farm.crops[CROP_CORN] == 2);
@@ -400,6 +400,60 @@ static void TestWarehouse(void)
     CHECK(FarmPlaceCard(&farm, 0, 0, CARD_WAREHOUSE) >= 0);
     Run(&farm, 10.1f);
     CHECK(FarmCapacity(&farm) == 100 && FarmStored(&farm) == 1);
+}
+
+static void TestBuildingStacks(void)
+{
+    Farm farm;
+    FarmReset(&farm, 1);
+    FarmGive(&farm, 40, 40);
+    const int stack = FarmPlaceCard(&farm, 0, 0, CARD_WAREHOUSE);
+    Run(&farm, 5);
+    CHECK(FarmStackCard(&farm, stack, CARD_WAREHOUSE) == 1 && FarmStackCard(&farm, stack, CARD_SEED_VAULT) == 1);
+    CHECK(farm.coins == 10 && farm.crops[CROP_CORN] == 20 && farm.crops[CROP_WHEAT] == 30);
+    CHECK(FarmStackCard(&farm, AddSoil(&farm, 200, 0), CARD_WAREHOUSE) == 0 && farm.coins == 10);
+
+    // Each one takes its own 10 s, also when the stack is taken apart and put together again.
+    Run(&farm, 5.1f);
+    CHECK(FarmCapacity(&farm) == 50 && FarmSeedCapacity(&farm) == 0);
+    const int other = FarmMoveCards(&farm, stack, 1, 300, 0);
+    CHECK(other != stack && farm.stacks[stack].count == 1 && farm.stacks[other].count == 2);
+    CHECK(fabsf(StackProgress(&farm.stacks[other], 0) - 0.51f) < 0.01f);
+    CHECK(FarmRestackCards(&farm, stack, 0, other) == 1 && farm.stacks[stack].count == 0);
+    CHECK(FarmCapacity(&farm) == 50 && farm.cardsUsed[CARD_WAREHOUSE] == 2);
+    Run(&farm, 5);
+    CHECK(FarmCapacity(&farm) == 100 && FarmSeedCapacity(&farm) == 50);
+    CHECK(farm.trades.boughtCards[CARD_SEED_VAULT].count == 1 && farm.coins == 10);
+}
+
+static void TestSeedVault(void)
+{
+    Farm farm;
+    FarmReset(&farm, 1);
+    farm.coins = 10;
+    farm.crops[CROP_WHEAT] = farm.hand[CROP_WHEAT] = 9;
+    CHECK(FarmPlaceCard(&farm, 0, 0, CARD_SEED_VAULT) < 0);
+    farm.crops[CROP_WHEAT] = farm.hand[CROP_WHEAT] = 10;
+    CHECK(FarmPlaceCard(&farm, 0, 0, CARD_SEED_VAULT) >= 0 && farm.coins == 0 && farm.crops[CROP_WHEAT] == 0);
+    CHECK(FarmStoredSeeds(&farm, CROP_WHEAT) == 0);
+    Run(&farm, 10.1f);
+
+    // One of each stays in the hand. A full vault leaves the rest there too.
+    CHECK(FarmStoredSeeds(&farm, CROP_WHEAT) == 2 && FarmStoredSeeds(&farm, CROP_CORN) == 2 && FarmStoredSeeds(&farm, CROP_APPLE) == 0);
+    farm.seeds[CROP_WHEAT] = 41;
+    farm.seeds[CROP_CORN] = 21;
+    CHECK(FarmStoredSeeds(&farm, CROP_WHEAT) == 40 && FarmStoredSeeds(&farm, CROP_CORN) == 10);
+
+    // Seeds in a pile are not in the vault, and stored seeds can be planted and sold.
+    FarmPlaceCard(&farm, 100, 0, CARD_WHEAT_SEED);
+    CHECK(FarmStoredSeeds(&farm, CROP_WHEAT) == 39);
+    farm.tools[TOOL_HOE] = TOOL_ON;
+    farm.toolPlots[TOOL_HOE] = 20;
+    const int plot = AddSoil(&farm, 200, 0);
+    AddSoil(&farm, 300, 0);
+    AddSoil(&farm, 400, 0);
+    CHECK(FarmStackCard(&farm, plot, CARD_WHEAT_SEED) == 3 && FarmStoredSeeds(&farm, CROP_WHEAT) == 36);
+    CHECK(FarmDiscard(&farm, CARD_WHEAT_SEED, 36) == 36 && farm.seeds[CROP_WHEAT] == 2 && FarmStoredSeeds(&farm, CROP_WHEAT) == 0);
 }
 
 static void HarvestCrop(Farm *farm, Crop crop)
@@ -425,7 +479,7 @@ static void TestHand(void)
     CHECK(farm.hand[CROP_WHEAT] == 40 && farm.hand[CROP_CORN] == 20);
 
     // A finished warehouse takes 50 of the 60 crops
-    farm.stacks[MAX_STACKS - 1] = (Stack){ .x = 300, .cards = { CARD_WAREHOUSE }, .count = 1, .applied = 1 };
+    farm.stacks[MAX_STACKS - 1] = (Stack){ .x = 300, .cards = { CARD_WAREHOUSE }, .count = 1, .built = { INFINITY } };
     FarmUpdate(&farm, 0.01f);
     CHECK(farm.hand[CROP_WHEAT] == 0 && farm.hand[CROP_CORN] == 10 && FarmStored(&farm) == 50);
     HarvestCrop(&farm, CROP_WHEAT);
@@ -702,6 +756,8 @@ int main(void)
     TestLastSeed();
     TestDiscard();
     TestWarehouse();
+    TestBuildingStacks();
+    TestSeedVault();
     TestHand();
     TestBuyingTools();
     TestToolReach();

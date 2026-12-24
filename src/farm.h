@@ -29,7 +29,8 @@ typedef enum {
     CARD_WHEAT,     // Harvested crops, worth coins on the discard pile
     CARD_CORN,
     CARD_APPLE,
-    CARD_WAREHOUSE, // A building, paid for with corn and coins
+    CARD_WAREHOUSE,     // Buildings, paid for with crops and coins. This one stores crops.
+    CARD_SEED_VAULT,    // Stores spare seeds
     CARD_COUNT
 } Card;
 
@@ -47,14 +48,15 @@ typedef enum { TOOL_FOR_SALE, TOOL_OFF, TOOL_ON } ToolState;
 
 // Cards on top of each other, from the bottom up. What the bottom card is decides what the stack does:
 // - Soil makes it a plot. Seed, water and sun go on it in any order, one of each, and are applied in turn.
-// - A warehouse stays alone.
+// - A building makes it a stack of buildings, which are all built at the same time.
 // - Anything else makes it a loose pile, which only keeps the cards.
 typedef struct {
     float x, y;         // Top left corner of the bottom card
     Card cards[MAX_STACK_CARDS];
     int count;          // 0 if this place in Farm.stacks is free
-    int applied;        // Cards that are finished, from the bottom. The next one is being applied. Not used in a pile.
+    int applied;        // Cards that are finished, from the bottom. The next one is being applied. Only used on a plot.
     float applyElapsed;
+    float built[MAX_STACK_CARDS];   // Seconds of work on each building, or INFINITY if it is finished
     float growth;       // 0 to 1, when the crop is ripe
     int sunCrops;       // Crops the sun still speeds up, counting the one that is growing
 } Stack;
@@ -80,7 +82,7 @@ typedef struct {
 
 typedef struct {
     Stack stacks[MAX_STACKS];           // A stack keeps its index for as long as it exists
-    int seeds[CROP_COUNT];              // Not planted yet, in hand and in loose piles
+    int seeds[CROP_COUNT];              // Not planted yet, in hand, in loose piles and in seed vaults
     int crops[CROP_COUNT];              // Harvested and not used yet, in hand, in loose piles and in warehouses
     int hand[CROP_COUNT];               // The part of crops that is in hand
     int coins;
@@ -107,10 +109,12 @@ void FarmUpdate(Farm *farm, float seconds);
 
 bool StackIsPlot(const Stack *stack);
 bool StackIsPile(const Stack *stack);
+bool StackIsBuildings(const Stack *stack);
 bool StackIsRipe(const Stack *stack);
 bool StackHas(const Stack *stack, Card card);
 Card StackSeed(const Stack *stack);         // The seed card on a plot, or CARD_NONE
-Card StackApplying(const Stack *stack);     // CARD_NONE if every card is finished
+Card StackApplying(const Stack *stack);     // The card being applied on a plot, or CARD_NONE
+float StackProgress(const Stack *stack, int index);     // 0 to 1, when that card is finished
 bool StackIsGrowing(const Stack *stack);    // Has a seed and water, and isn't ripe
 float StackHeight(const Stack *stack);      // The room it takes on the board
 
@@ -132,8 +136,8 @@ int FarmStackCard(Farm *farm, int stack, Card card);            // Returns how m
 bool FarmHarvest(Farm *farm, int stack, Harvest *result);       // Only this plot
 int FarmHarvestAround(Farm *farm, int stack, Harvest results[CROP_COUNT]);  // With the sickle. Totals for each crop.
 
-// Moving what lies on the board. In a pile, first is the lowest card that moves, and the ones above it come along.
-// Plots and warehouses always move as a whole.
+// Moving what lies on the board. In piles and buildings, first is the lowest card that moves, and the ones above it
+// come along. Plots always move as a whole.
 int FarmMoveCards(Farm *farm, int stack, int first, float x, float y);      // Returns the stack they are in now, or -1
 const char *FarmCheckRestack(const Farm *farm, int stack, int first, int target);
 int FarmRestackCards(Farm *farm, int stack, int first, int target);         // Cards that don't fit stay. Returns how many moved.
@@ -155,6 +159,10 @@ int FarmHandSize(const Farm *farm);
 int FarmStored(const Farm *farm);       // Crops in warehouses
 int FarmCapacity(const Farm *farm);     // Crops all warehouses can hold
 
+// Seed vaults take the spare seeds, but one of each kind stays in the hand. You can plant and sell stored seeds.
+int FarmStoredSeeds(const Farm *farm, Crop crop);
+int FarmSeedCapacity(const Farm *farm);
+
 void FarmGive(Farm *farm, int coins, int cropsOfEach);  // For testing
 
 // The discard pile turns seeds and harvested crops into coins. These leave the loose piles alone.
@@ -164,6 +172,9 @@ int FarmDiscard(Farm *farm, Card card, int count);          // Returns the coins
 
 bool IsSeedCard(Card card);
 bool IsCropCard(Card card);
+bool IsBuildingCard(Card card);
+Crop BuildingCrop(Card card);           // The crop it is paid with
+int BuildingSetting(Card card, int warehouseSetting);
 Tool CardTool(Card card);               // The tool that spreads this card, or TOOL_NONE
 int ToolCoins(Tool tool);               // Price
 Crop CardCrop(Card card);               // Only for the seed and crop cards

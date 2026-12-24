@@ -25,6 +25,11 @@ static Setting settings[SET_COUNT] = {
     [SET_WAREHOUSE_TIME]    = SETTING("warehouseTime",    "Warehouse", "Time to build",     "s", 0, 600, 0.1, 10),
     [SET_WAREHOUSE_STORAGE] = SETTING("warehouseStorage", "Warehouse", "Crops it can hold", "",  0, 9999, 1, 50),
 
+    [SET_VAULT_WHEAT]   = SETTING("vaultWheat",   "Seed vault", "Cost in wheat",     "",  0, 9999, 1, 10),
+    [SET_VAULT_COINS]   = SETTING("vaultCoins",   "Seed vault", "Cost in coins",     "",  0, 9999, 1, 10),
+    [SET_VAULT_TIME]    = SETTING("vaultTime",    "Seed vault", "Time to build",     "s", 0, 600, 0.1, 10),
+    [SET_VAULT_STORAGE] = SETTING("vaultStorage", "Seed vault", "Seeds it can hold", "",  0, 9999, 1, 50),
+
     [SET_WATERING_CAN_COINS] = SETTING("wateringCanCoins", "Tools", "Watering can price in coins", "", 0, 9999, 1, 10),
     [SET_HOE_COINS]          = SETTING("hoeCoins",         "Tools", "Hoe price in coins",          "", 0, 9999, 1, 10),
     [SET_SICKLE_COINS]       = SETTING("sickleCoins",      "Tools", "Sickle price in coins",       "", 0, 9999, 1, 10),

@@ -15,7 +15,8 @@ to stack it. It snaps into place, and every card below keeps peeking out at the
 top. Stacks never overlap, so a card dropped too close to one lands beside it.
 
 - Stacks on **soil** are plots, where crops grow. Drag a plot to move all of it.
-- A **warehouse** stays on its own, and can be moved too.
+- **Buildings** stack on each other. They are all built at the same time, and you
+  can take a stack of them apart again.
 - All other cards make **loose piles** of up to 20 cards, in any mix. Use them to
   tidy up your hand or to prepare a set of cards. Dragging a card takes the ones
   on top of it along. Drop a pile on soil to use what fits, on the discard pile to
@@ -47,9 +48,11 @@ top. Stacks never overlap, so a card dropped too close to one lands beside it.
    together until they are hard to pick out. Let go of a card over the hand to
    put it back.
 10. Drag a **warehouse** from the shop onto the board to take up to 50 crops out of
-    your hand. It costs 10 corn and 10 coins and takes 10 seconds to build. It
-    can't be removed. Drag crops from the **Stored** box to discard them or to put
-    them on the board.
+    your hand. It costs 10 corn and 10 coins. A **seed vault** costs 10 wheat and
+    10 coins and stores up to 50 spare seeds. One seed of each kind stays in your
+    hand, and the next one follows when you plant it. Both take 10 seconds to build
+    and can't be removed. Drag crops or seeds from the boxes below them to discard
+    them or to put them on the board.
 11. Tools cost 10 coins each. Click one to buy it, and click it again to turn it
     off or on. While it is on, one action covers 4 plots: the one you use it on
     and the 3 nearest others that can take it.
