@@ -17,6 +17,7 @@ static Setting settings[SET_COUNT] = {
     [SET_SUN_BOOST]  = SETTING("sunBoost",  "Cards", "Growth speed with sun", "x", 1, 100, 0.1, 2),
     [SET_SUN_CROPS]  = SETTING("sunCrops",  "Cards", "Crops before sun runs out", "", 1, 99, 1, 3),
     [SET_SHOVEL_TIME] = SETTING("shovelTime", "Cards", "Time to remove soil", "s", 0, 600, 0.1, 0),
+    [SET_SHIFT_CARDS] = SETTING("shiftCards", "Cards", "Cards a Shift-drag takes", "", 1, 20, 1, 5),
 
     [SET_START_COINS] = SETTING("startCoins", "Coins", "Coins on a new farm", "", 0, 9999, 1, 0),
 
