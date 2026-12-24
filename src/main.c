@@ -6,6 +6,7 @@
 #include "raymath.h"
 #include "rlgl.h"
 #include "settings.h"
+#include "sprites.h"
 
 #include <math.h>
 #include <stdarg.h>
@@ -55,11 +56,8 @@ static const Color BORDER = { 70, 98, 50, 255 };
 static const Color LEAF = { 74, 140, 62, 255 };
 static const Color LEAF_DARK = { 48, 104, 46, 255 };
 static const Color SOIL = { 138, 98, 62, 255 };
-static const Color SOIL_WET = { 92, 62, 42, 255 };
 static const Color WHEAT = { 232, 184, 64, 255 };
-static const Color CORN = { 250, 212, 52, 255 };
 static const Color APPLE = { 204, 52, 44, 255 };
-static const Color WOOD = { 122, 82, 50, 255 };
 static const Color WATER = { 70, 150, 214, 255 };
 static const Color SUN = { 255, 196, 40, 255 };
 static const Color BAD = { 206, 66, 48, 255 };
@@ -774,248 +772,48 @@ static void DrawTextCentered(const char *text, float centerX, float y, int size,
     DrawText(text, (int)centerX - MeasureText(text, size)/2, (int)y, size, color);
 }
 
-static void DrawLeaf(float x, float y, float width, float height, Color color)
+// Draws an icon around its middle. size is the length of its sides, with the empty space around the picture.
+static void DrawIcon(Sprite sprite, float x, float y, float size)
 {
-    DrawEllipse((int)x, (int)y, width, height, color);
+    DrawSprite(sprite, (Rectangle){ x - size/2, y - size/2, size, size });
 }
 
-static void DrawApple(float x, float y, float radius)
+// Draws a plant or crop standing on (x, bottom). size is the height of a ripe one.
+// In its 128 pixel picture it stands 8 above the lower edge and a ripe one is 104 high.
+static void DrawStanding(Sprite sprite, float x, float bottom, float size)
 {
-    DrawLineEx((Vector2){ x, y - radius*0.6f }, (Vector2){ x + radius*0.2f, y - radius*1.5f }, radius*0.25f, WOOD);
-    DrawLeaf(x + radius*0.65f, y - radius*1.25f, radius*0.5f, radius*0.25f, LEAF);
-    DrawCircleV((Vector2){ x - radius*0.35f, y }, radius*0.8f, APPLE);
-    DrawCircleV((Vector2){ x + radius*0.35f, y }, radius*0.8f, APPLE);
-    DrawCircleV((Vector2){ x - radius*0.5f, y - radius*0.25f }, radius*0.2f, Fade(WHITE, 0.7f));
+    DrawIcon(sprite, x, bottom - size*56/104, size*128/104);
 }
 
-// Draws a tree standing on (x, bottom). growth is 0.25 to 1, and the apples show up near the end.
-static void DrawAppleTree(float x, float bottom, float height, float unit, float growth)
-{
-    static const Vector2 APPLES[] = { { -7, -3 }, { 5, -7 }, { 8, 3 }, { -1, 4 } };
-    const float crown = 11*unit*growth;
-    const float y = bottom - height + crown;
-    DrawLineEx((Vector2){ x, bottom }, (Vector2){ x, y }, 5*unit*growth, WOOD);
-    DrawCircleV((Vector2){ x - crown*0.6f, y + crown*0.35f }, crown*0.75f, LEAF_DARK);
-    DrawCircleV((Vector2){ x + crown*0.6f, y + crown*0.35f }, crown*0.75f, LEAF_DARK);
-    DrawCircleV((Vector2){ x, y }, crown, LEAF_DARK);
-    DrawCircleV((Vector2){ x - crown*0.15f, y - crown*0.15f }, crown*0.75f, LEAF);
-    if (growth < 0.6f) return;
-    for (int i = 0; i < 4; i++)
-        DrawCircleV((Vector2){ x + APPLES[i].x*unit*growth, y + APPLES[i].y*unit*growth }, 2.8f*unit*(growth - 0.3f)/0.7f, APPLE);
-}
-
-// Draws a crop standing on (x, bottom). size is its full-grown height, growth is 0 to 1.
+// growth is 0 to 1
 static void DrawCrop(Crop crop, float x, float bottom, float size, float growth)
 {
-    const float height = size*(0.2f + 0.8f*growth);
-    const float unit = size/36;
-
-    if (growth < 0.25f) {
-        DrawLineEx((Vector2){ x, bottom }, (Vector2){ x, bottom - height }, 2*unit, LEAF);
-        DrawLeaf(x - 4*unit, bottom - height, 4*unit, 2*unit, LEAF);
-        DrawLeaf(x + 4*unit, bottom - height, 4*unit, 2*unit, LEAF);
-        return;
-    }
-
-    if (crop == CROP_APPLE) {
-        DrawAppleTree(x, bottom, height, unit, growth);
-    } else if (crop == CROP_WHEAT) {
-        const Color stem = ColorLerp(LEAF, WHEAT, (growth - 0.25f)/0.75f);
-        for (int i = -1; i <= 1; i++) {
-            const Vector2 foot = { x + i*4*unit, bottom };
-            const Vector2 tip = { x + i*10*unit, bottom - height + (i ? 4 : 0)*unit };
-            DrawLineEx(foot, tip, 1.8f*unit, stem);
-            if (growth < 0.6f) continue;
-            for (int grain = 0; grain < 4; grain++) {
-                const float y = tip.y + grain*3.4f*unit;
-                DrawLeaf(tip.x - 1.9f*unit, y, 2.2f*unit, 2.4f*unit, stem);
-                DrawLeaf(tip.x + 1.9f*unit, y, 2.2f*unit, 2.4f*unit, stem);
-            }
-        }
-    } else {
-        DrawLineEx((Vector2){ x, bottom }, (Vector2){ x, bottom - height }, 3*unit, LEAF_DARK);
-        for (int i = 0; i < 3; i++) {
-            const float y = bottom - height*(0.3f + 0.28f*i);
-            const float reach = (13 - 2*i)*unit*growth;
-            DrawLineEx((Vector2){ x, y + 4*unit }, (Vector2){ x - reach, y - 2*unit }, 2.6f*unit, LEAF);
-            DrawLineEx((Vector2){ x, y + 4*unit }, (Vector2){ x + reach, y - 2*unit }, 2.6f*unit, LEAF);
-        }
-        if (growth >= 0.6f) {
-            const float cob = (growth - 0.3f)/0.7f;
-            DrawLeaf(x, bottom - height*0.58f, 5*unit*cob, 10*unit*cob, CORN);
-            DrawLeaf(x - 4*unit*cob, bottom - height*0.48f, 2.6f*unit*cob, 7*unit*cob, LEAF_DARK);
-            DrawLeaf(x + 4*unit*cob, bottom - height*0.48f, 2.6f*unit*cob, 7*unit*cob, LEAF_DARK);
-        }
-    }
+    int stage = (growth >= 1) ? CROP_STAGES - 1 : (int)(growth*(CROP_STAGES - 1));
+    if (stage < 0) stage = 0;
+    DrawStanding((Sprite)(SPRITE_WHEAT_STAGES + (int)crop*CROP_STAGES + stage), x, bottom, size);
 }
 
 // Draws a harvested crop in the same place as DrawCrop.
 static void DrawProduce(Crop crop, float x, float bottom, float size)
 {
-    if (crop == CROP_APPLE) DrawApple(x, bottom - size*0.4f, size*0.3f);
-    else DrawCrop(crop, x, bottom, size, 1);
-}
-
-static void DrawSun(float x, float y, float radius)
-{
-    for (int i = 0; i < 8; i++) {
-        const float angle = i*PI/4;
-        const Vector2 direction = { cosf(angle), sinf(angle) };
-        DrawLineEx((Vector2){ x + direction.x*radius*1.25f, y + direction.y*radius*1.25f },
-                   (Vector2){ x + direction.x*radius*1.75f, y + direction.y*radius*1.75f }, radius*0.3f, SUN);
-    }
-    DrawCircleV((Vector2){ x, y }, radius, SUN);
-}
-
-static void DrawDrop(float x, float y, float radius)
-{
-    DrawTriangle((Vector2){ x, y - radius*2 }, (Vector2){ x - radius*0.88f, y - radius*0.45f },
-                 (Vector2){ x + radius*0.88f, y - radius*0.45f }, WATER);
-    DrawCircleV((Vector2){ x, y }, radius, WATER);
-    DrawCircleV((Vector2){ x - radius*0.35f, y + radius*0.1f }, radius*0.25f, Fade(WHITE, 0.7f));
+    DrawStanding((Sprite)(SPRITE_WHEAT + (int)crop), x, bottom, size);
 }
 
 static void DrawSeed(Crop crop, float x, float y, float radius)
 {
-    const Color COLORS[CROP_COUNT] = { WHEAT, CORN, { 112, 62, 34, 255 } };
-    const Color color = COLORS[crop];
-    if (crop == CROP_CORN) DrawCircleV((Vector2){ x, y }, radius, color);
-    else DrawLeaf(x, y, radius*0.7f, radius*1.3f, color);
-    DrawCircleV((Vector2){ x - radius*0.2f, y - radius*0.3f }, radius*0.25f, Fade(WHITE, 0.6f));
-}
-
-static void DrawShovel(float x, float y, float height)
-{
-    const float unit = height/60;
-    const Color wood = { 168, 112, 60, 255 };
-    const Color steel = { 128, 140, 150, 255 };
-    DrawRectangleRounded((Rectangle){ x - 9*unit, y - 30*unit, 18*unit, 5*unit }, 0.8f, 4, wood);
-    DrawRectangleRec((Rectangle){ x - 2*unit, y - 28*unit, 4*unit, 36*unit }, wood);
-    DrawRectangleRounded((Rectangle){ x - 10*unit, y + 6*unit, 20*unit, 16*unit }, 0.3f, 4, steel);
-    DrawTriangle((Vector2){ x - 10*unit, y + 19*unit }, (Vector2){ x, y + 32*unit },
-                 (Vector2){ x + 10*unit, y + 19*unit }, steel);
-}
-
-static void DrawWateringCan(float x, float y, float height)
-{
-    const float unit = height/60;
-    const Color metal = { 70, 132, 168, 255 };
-    const Color dark = ColorBrightness(metal, -0.3f);
-    DrawRing((Vector2){ x + 20*unit, y + 4*unit }, 12*unit, 17*unit, -100, 100, 24, dark);
-    DrawLineEx((Vector2){ x - 14*unit, y + 20*unit }, (Vector2){ x - 38*unit, y - 14*unit }, 7*unit, metal);
-    DrawLineEx((Vector2){ x - 46*unit, y - 9*unit }, (Vector2){ x - 31*unit, y - 20*unit }, 6*unit, dark);
-    DrawRectangleRounded((Rectangle){ x - 20*unit, y - 14*unit, 42*unit, 42*unit }, 0.2f, 6, metal);
-    DrawRectangleRec((Rectangle){ x - 20*unit, y - 6*unit, 42*unit, 5*unit }, dark);
-    for (int i = 0; i < 3; i++) DrawCircleV((Vector2){ x - (50 - i*7)*unit, y + (4 + (i%2)*9)*unit }, 3*unit, WATER);
-}
-
-static void DrawHoe(float x, float y, float height)
-{
-    const float unit = height/60;
-    const Color wood = { 168, 112, 60, 255 };
-    const Color steel = { 128, 140, 150, 255 };
-    DrawLineEx((Vector2){ x - 22*unit, y + 28*unit }, (Vector2){ x + 14*unit, y - 24*unit }, 5*unit, wood);
-    DrawLineEx((Vector2){ x + 10*unit, y - 27*unit }, (Vector2){ x + 27*unit, y - 15*unit }, 6*unit, steel);
-    DrawLineEx((Vector2){ x + 27*unit, y - 19*unit }, (Vector2){ x + 17*unit, y + 5*unit }, 11*unit, steel);
-}
-
-static void DrawSickle(float x, float y, float height)
-{
-    const float unit = height/60;
-    const Color wood = { 168, 112, 60, 255 };
-    const Color steel = { 128, 140, 150, 255 };
-    // The blade is a crescent: thick in the middle, with a sharp tip.
-    const Vector2 center = { x + 2*unit, y - 6*unit };
-    for (int i = 0; i < 24; i++) {
-        const float from = (100 - i*10)*DEG2RAD;
-        const float to = (100 - (i + 1.3f)*10)*DEG2RAD;
-        const float width = (1.5f + 7*sinf((i + 1)*PI/26))*unit;
-        DrawLineEx((Vector2){ center.x + cosf(from)*21*unit, center.y + sinf(from)*21*unit },
-                   (Vector2){ center.x + cosf(to)*21*unit, center.y + sinf(to)*21*unit }, width, steel);
-    }
-    DrawLineEx((Vector2){ center.x + 1*unit, center.y + 19*unit }, (Vector2){ x - 14*unit, y + 32*unit }, 7*unit, wood);
+    DrawIcon((Sprite)(SPRITE_WHEAT_SEED + (int)crop), x, y, radius*3);
 }
 
 static void DrawCoin(float x, float y, float radius)
 {
-    DrawCircleV((Vector2){ x, y }, radius, (Color){ 176, 122, 24, 255 });
-    DrawCircleV((Vector2){ x, y }, radius*0.82f, SUN);
-    DrawRing((Vector2){ x, y }, radius*0.5f, radius*0.62f, 0, 360, 24, (Color){ 214, 152, 32, 255 });
+    DrawIcon(SPRITE_COIN, x, y, radius*2.2f);
 }
 
-static void DrawSoil(Rectangle area, bool wet)
+// built is 0 to 1
+static void DrawBuilding(Card building, float x, float y, float size, float built)
 {
-    const Color base = wet ? SOIL_WET : SOIL;
-    DrawRectangleRec(area, base);
-    const float row = area.height/4;
-    for (int i = 0; i < 4; i++)
-        DrawRectangleRec((Rectangle){ area.x, area.y + (i + 0.6f)*row, area.width, row*0.3f },
-                         ColorBrightness(base, -0.22f));
-}
-
-// built is 0 to 1. The walls rise first, then the roof goes on.
-static void DrawWarehouse(Rectangle area, float built)
-{
-    const Color wall = { 178, 74, 52, 255 };
-    const Color roof = { 92, 78, 70, 255 };
-    const Color trim = { 246, 232, 204, 255 };
-    const float unit = area.height/40;
-    const float bottom = area.y + area.height - 3*unit;
-    const float left = area.x + 6*unit;
-    const float width = area.width - 12*unit;
-    const float height = 20*unit*fminf(built/0.7f, 1);
-
-    DrawRectangleRec((Rectangle){ left - 2*unit, bottom - unit, width + 4*unit, 3*unit }, (Color){ 150, 142, 130, 255 });
-    DrawRectangleRec((Rectangle){ left, bottom - height, width, height }, wall);
-    for (float x = left + 6*unit; x < left + width; x += 6*unit)
-        DrawLineEx((Vector2){ x, bottom - height }, (Vector2){ x, bottom }, unit, ColorBrightness(wall, -0.2f));
-
-    if (built < 1) {
-        // Scaffolding
-        const Color wood = { 214, 168, 104, 255 };
-        for (int i = 0; i <= 3; i++) {
-            const float x = left + i*width/3;
-            DrawLineEx((Vector2){ x, bottom }, (Vector2){ x, bottom - 25*unit }, 1.6f*unit, wood);
-        }
-        for (int i = 1; i <= 2; i++)
-            DrawLineEx((Vector2){ left - 2*unit, bottom - i*11*unit }, (Vector2){ left + width + 2*unit, bottom - i*11*unit }, 1.6f*unit, wood);
-    }
-    if (built < 0.7f) return;
-
-    const float centerX = left + width/2;
-    const float eaves = bottom - 19*unit;
-    DrawTriangle((Vector2){ centerX, eaves - 15*unit }, (Vector2){ left - 4*unit, eaves },
-                 (Vector2){ left + width + 4*unit, eaves }, roof);
-    if (built < 1) return;
-
-    const Rectangle door = { centerX - 9*unit, bottom - 15*unit, 18*unit, 15*unit };
-    DrawRectangleRec(door, ColorBrightness(wall, -0.35f));
-    DrawLineEx((Vector2){ door.x, door.y }, (Vector2){ door.x + door.width, bottom }, 1.5f*unit, trim);
-    DrawLineEx((Vector2){ door.x + door.width, door.y }, (Vector2){ door.x, bottom }, 1.5f*unit, trim);
-    DrawRectangleLinesEx(door, 1.5f*unit, trim);
-}
-
-// Like DrawWarehouse: a stone vault with a round steel door, built from the ground up
-static void DrawSeedVault(Rectangle area, float built)
-{
-    const Color stone = { 150, 158, 168, 255 };
-    const Color steel = { 96, 108, 122, 255 };
-    const float unit = area.height/40;
-    const float bottom = area.y + area.height - 2*unit;
-    const float centerX = area.x + area.width/2;
-    const float height = 34*unit*fminf(built/0.8f, 1);
-    const Rectangle wall = { centerX - 24*unit, bottom - height, 48*unit, height };
-
-    DrawRectangleRec(wall, stone);
-    for (float y = 0; y < height; y += 8.5f*unit) DrawRectangleRec((Rectangle){ wall.x, bottom - y - unit, wall.width, unit }, ColorBrightness(stone, -0.2f));
-    if (built < 0.8f) return;
-    DrawRectangleRec((Rectangle){ wall.x - 3*unit, wall.y - 3*unit, wall.width + 6*unit, 5*unit }, steel);
-    if (built < 1) return;
-
-    const Vector2 door = { centerX, bottom - 15*unit };
-    DrawCircleV(door, 14*unit, steel);
-    DrawCircleV(door, 11.5f*unit, (Color){ 196, 204, 212, 255 });
-    DrawSeed(CROP_WHEAT, door.x, door.y, 6*unit);
+    const Sprite finished = (building == CARD_SEED_VAULT) ? SPRITE_SEED_VAULT : SPRITE_WAREHOUSE;
+    DrawIcon((built < 1) ? (Sprite)(finished + 1) : finished, x, y, size);
 }
 
 // ---------------------------------------------------------------- Board
@@ -1043,7 +841,7 @@ static void DrawCardPicture(Card card, float x, float y, float scale)
 {
     switch (card) {
         case CARD_SOIL:
-            DrawSoil((Rectangle){ x - 34*scale, y - 26*scale, 68*scale, 52*scale }, false);
+            DrawIcon(SPRITE_SOIL, x, y, 78*scale);
             break;
         case CARD_WHEAT_SEED:
         case CARD_CORN_SEED:
@@ -1052,14 +850,14 @@ static void DrawCardPicture(Card card, float x, float y, float scale)
             DrawSeed(CardCrop(card), x + 20*scale, y + 24*scale, 8*scale);
             DrawSeed(CardCrop(card), x + 36*scale, y + 10*scale, 8*scale);
             break;
-        case CARD_WATER: DrawDrop(x, y + 12*scale, 22*scale); break;
-        case CARD_SUN: DrawSun(x, y, 20*scale); break;
-        case CARD_SHOVEL: DrawShovel(x, y, 84*scale); break;
+        case CARD_WATER: DrawIcon(SPRITE_WATER, x, y, 75*scale); break;
+        case CARD_SUN: DrawIcon(SPRITE_SUN, x, y, 76*scale); break;
+        case CARD_SHOVEL: DrawIcon(SPRITE_SHOVEL, x, y, 95*scale); break;
         case CARD_WHEAT:
         case CARD_CORN:
         case CARD_APPLE: DrawProduce(CardCrop(card), x, y + 38*scale, 78*scale); break;
-        case CARD_WAREHOUSE: DrawWarehouse((Rectangle){ x - 48*scale, y - 24*scale, 96*scale, 48*scale }, 1); break;
-        case CARD_SEED_VAULT: DrawSeedVault((Rectangle){ x - 48*scale, y - 24*scale, 96*scale, 48*scale }, 1); break;
+        case CARD_WAREHOUSE:
+        case CARD_SEED_VAULT: DrawBuilding(card, x, y, 96*scale, 1); break;
         default: break;
     }
 }
@@ -1090,7 +888,7 @@ static void DrawBuildingCard(Card building)
     const int coins = (int)SettingGet(BuildingSetting(building, SET_WAREHOUSE_COINS));
     const float centerX = area.x + area.width/2;
     DrawTextCentered(CARD_NAMES[building], centerX, area.y + TITLE_Y, 20, INK);
-    DrawCardPicture(building, area.x + 46, area.y + 48, 0.75f);
+    DrawCardPicture(building, area.x + 46, area.y + 49, 0.58f);
 
     // What you are short of is red.
     const int x = (int)area.x + 94;
@@ -1152,6 +950,12 @@ static Color CardPaper(Card card)
     return PAPER;
 }
 
+static Sprite CardSprite(Card card, bool small)
+{
+    const int kind = IsSeedCard(card) ? 1 : IsCropCard(card) ? 2 : 0;
+    return (Sprite)((small ? SPRITE_SMALL_CARD_BASIC : SPRITE_CARD_BASIC) + kind);
+}
+
 static Color RibbonColor(Card card)
 {
     if (card == CARD_WAREHOUSE) return (Color){ 178, 74, 52, 255 };
@@ -1183,9 +987,9 @@ static void DrawPlotPicture(const Stack *stack, Rectangle area)
         planted |= IsSeedCard(stack->cards[i]);
     }
 
-    DrawRectangleRec(area, (stack->sunCrops > 0) ? (Color){ 255, 236, 160, 255 } : (Color){ 206, 228, 232, 255 });
-    if (stack->sunCrops > 0) DrawSun(area.x + area.width - 11, area.y + 11, 5);
-    if (stack->applied > 0) DrawSoil((Rectangle){ area.x, bottom - 22, area.width, 22 }, wet);
+    DrawSprite((stack->sunCrops > 0) ? SPRITE_SKY_SUNNY : SPRITE_SKY, area);
+    if (stack->sunCrops > 0) DrawIcon(SPRITE_SUN, area.x + area.width - 11, area.y + 11, 19);
+    if (stack->applied > 0) DrawSprite(wet ? SPRITE_GROUND_WET : SPRITE_GROUND_DRY, (Rectangle){ area.x, bottom - 22, area.width, 22 });
     if (!planted) return;
     if (stack->growth <= 0) for (int i = -1; i <= 1; i++) DrawSeed(CardCrop(seed), centerX + i*14, bottom - 13, 4);
     else {
@@ -1209,18 +1013,16 @@ static void DrawStackCards(const Stack *stack, int first, int last, Vector2 corn
         const Rectangle area = StackedCardRect(corner, i - first);
         const float done = StackProgress(stack, i);
 
-        DrawRectangleRounded(area, 0.14f, 5, CardPaper(card));
+        DrawSprite(CardSprite(card, true), area);
         const char *label = CARD_NAMES[card];
         if (card == CARD_SUN && StackIsPlot(stack) && done >= 1) label = TextFormat("Sun x%d", stack->sunCrops);
         DrawRibbon(area, card, done, label);
         if (i == last) {
             const Rectangle picture = { area.x + 4, area.y + STACK_STEP + 2, area.width - 8, area.height - STACK_STEP - 6 };
             if (StackIsPlot(stack)) DrawPlotPicture(stack, picture);
-            else if (card == CARD_WAREHOUSE) DrawWarehouse((Rectangle){ picture.x, picture.y + 14, picture.width, 42 }, done);
-            else if (card == CARD_SEED_VAULT) DrawSeedVault((Rectangle){ picture.x, picture.y + 14, picture.width, 42 }, done);
+            else if (IsBuildingCard(card)) DrawBuilding(card, area.x + area.width/2, picture.y + picture.height/2, 62, done);
             else DrawCardPicture(card, area.x + area.width/2, picture.y + picture.height/2, 0.55f);
         }
-        DrawRectangleRoundedLinesEx(area, 0.14f, 5, 1.5f, INK);
     }
 }
 
@@ -1293,14 +1095,7 @@ static void DrawDropPreview(void)
 static void DrawBoard(void)
 {
     DrawRectangleRounded((Rectangle){ BOARD_X - 6, BOARD_Y - 6, BOARD_WIDTH + 12, BOARD_HEIGHT + 12 }, 0.02f, 6, BORDER);
-    DrawRectangleRec(BOARD, (Color){ 128, 180, 81, 255 });
-    for (int i = 0; i < 70; i++) {
-        // Blades of grass, scattered the same way each time
-        const int x = BOARD_X + 8 + (i*197)%(BOARD_WIDTH - 20);
-        const int y = BOARD_Y + 8 + (i*331)%(BOARD_HEIGHT - 20);
-        DrawRectangle(x, y, 2, 6, LEAF);
-        DrawRectangle(x + 4, y + 2, 2, 4, LEAF);
-    }
+    DrawSprite(SPRITE_GRASS, BOARD);
 
     bool empty = true;
     for (int i = 0; i < MAX_STACKS; i++) {
@@ -1335,11 +1130,12 @@ static void DrawHandCard(const HandCard *pose, bool details)
     rlScalef(pose->scale, pose->scale, 1);
 
     if (details) DrawRectangleRounded((Rectangle){ area.x - 2, area.y + 4, area.width + 4, area.height }, roundness, 5, Fade(BLACK, 0.15f));
-    DrawRectangleRounded(area, roundness, 5, CardPaper(card));
+    if (details) DrawSprite(CardSprite(card, false), area);
+    else DrawRectangleRounded(area, roundness, 5, CardPaper(card));
     // The colored edge tells the cards apart when only a sliver shows.
     DrawRectangleRec((Rectangle){ area.x + 2, area.y + 9, 6, area.height - 18 }, CardEdge(card));
     // So does the outline, because in a huge hand there is nothing else to see.
-    DrawRectangleRoundedLinesEx(area, roundness, 5, 2, details ? INK : ColorBrightness(CardEdge(card), -0.35f));
+    if (!details) DrawRectangleRoundedLinesEx(area, roundness, 5, 2, ColorBrightness(CardEdge(card), -0.35f));
 
     if (details) {
         const float cornerX = area.x + 19;
@@ -1411,9 +1207,7 @@ static void DrawToolCard(Tool tool)
     DrawRectangleRoundedLinesEx(area, 0.1f, 8, 3, lifted ? SUN : border);
     DrawTextCentered(TOOL_NAMES[tool], centerX, area.y + TITLE_Y, 20, INK);
 
-    if (tool == TOOL_WATERING_CAN) DrawWateringCan(pictureX + 4, area.y + 47, 40);
-    else if (tool == TOOL_HOE) DrawHoe(pictureX, area.y + 49, 38);
-    else DrawSickle(pictureX, area.y + 49, 38);
+    DrawIcon((Sprite)(SPRITE_WATERING_CAN + (int)tool), pictureX, area.y + 49, (tool == TOOL_WATERING_CAN) ? 64 : 45);
 
     if (state == TOOL_FOR_SALE) {
         DrawPrice(ToolCoins(tool), centerX, area.y + NOTE_Y, affordable);
@@ -1443,13 +1237,7 @@ static void DrawMarket(void)
     DrawRectangleRoundedLinesEx(area, 0.1f, 8, 3, lifted ? SUN : INK);
     DrawTextCentered("Market", centerX, area.y + TITLE_Y, 20, INK);
 
-    // A stall with a striped awning
-    for (int i = 0; i < 6; i++)
-        DrawRectangleRec((Rectangle){ centerX - 30 + i*10, area.y + 33, 10, 9 }, (i%2 == 0) ? APPLE : WHITE);
-    DrawRectangleRec((Rectangle){ centerX - 28, area.y + 42, 3, 21 }, WOOD);
-    DrawRectangleRec((Rectangle){ centerX + 25, area.y + 42, 3, 21 }, WOOD);
-    DrawRectangleRec((Rectangle){ centerX - 28, area.y + 57, 56, 6 }, WOOD);
-    for (int i = -1; i <= 1; i++) DrawSeed(CROP_APPLE, centerX + i*13, area.y + 51, 5);
+    DrawIcon(SPRITE_MARKET, centerX, area.y + 48, 68);
 
     DrawPrice((int)SettingGet(SET_APPLE_SEED_PRICE), centerX, area.y + NOTE_Y, affordable);
     if (!affordable) DrawRectangleRounded(area, 0.1f, 8, Fade(PANEL, 0.6f));
@@ -1918,6 +1706,7 @@ int main(void)
     SetConfigFlags(FLAG_MSAA_4X_HINT);  // Smooth edges for the tilted cards
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "Farming Cards");
     SetExitKey(KEY_NULL);
+    SpritesLoad();
     NewFarm();
 
 #if defined(PLATFORM_WEB)
@@ -1928,6 +1717,7 @@ int main(void)
     while (!WindowShouldClose()) UpdateDrawFrame();
 #endif
 
+    SpritesUnload();
     CloseWindow();
     return 0;
 }

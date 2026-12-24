@@ -1,0 +1,40 @@
+# Graphics
+
+Every picture in the game is a PNG file in `sprites`. To change one, replace the
+file, keep its name, and build the game again.
+
+| Folder | What is in it | Size |
+| --- | --- | --- |
+| `crops` | Growing wheat, corn and apple trees. 1 is a sprout and 5 is ripe. | 128x128 |
+| `items` | Harvested crops, seeds, soil, water, sun, shovel, coin | 128x128 |
+| `tools` | Watering can, hoe, sickle | 128x128 |
+| `buildings` | Market, warehouse and seed vault. `-building` is half built. | 128x128 |
+| `plot` | The sky and the ground behind a plant on a soil card | 186x216 and 186x66 |
+| `cards` | Empty cards: `seed`, `crop`, and `basic` for all others | 240x312 |
+| `board` | The grass, which covers the whole board | 588x580 |
+
+- Pictures of another size are resized, so keep the same shape.
+- The background of icons is transparent.
+- Plants and harvested crops stand 8 pixels above the lower edge, and a ripe plant
+  is about 104 pixels high.
+- A pink block in the game means that a file is missing or broken.
+- Text, buttons, the colored strip on top of a card and the panels are drawn by
+  the code in `src/main.c`.
+
+## Use one sprite sheet instead
+
+- `sprite-sheet-template.png` is an empty sheet with a labeled box for each sprite.
+  The marks beside a box show the line that plants stand on.
+- `sprite-sheet.png` is the same sheet with the current graphics.
+
+Draw inside the boxes, and keep the size of the sheet or make it a whole number of
+times as big. Then cut it into sprites. You need Python 3 and Pillow
+(`pip install pillow`):
+
+```
+python3 tools/sprite_sheet.py split my-sheet.png
+```
+
+Empty boxes keep the sprite you have, so you can replace a few at a time. The grass
+isn't on the sheet, because it is too big. After changing single files, update
+`sprite-sheet.png` with `python3 tools/sprite_sheet.py pack`.

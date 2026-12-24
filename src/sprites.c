@@ -1,0 +1,125 @@
+#include "sprites.h"
+
+#include "farm.h"
+
+#include <string.h>
+
+#define ICON 128            // Pixels per side of every picture without a size below
+
+typedef struct {
+    const char *file;       // In SPRITE_FOLDER, without .png
+    int width, height;      // As big as it is drawn, so it stays sharp. 0 for an icon.
+} SpriteFile;
+
+static const SpriteFile FILES[SPRITE_COUNT] = {
+    [SPRITE_WHEAT_STAGES] = { "crops/wheat-1", 0, 0 }, { "crops/wheat-2", 0, 0 }, { "crops/wheat-3", 0, 0 },
+    { "crops/wheat-4", 0, 0 }, { "crops/wheat-5", 0, 0 },
+    [SPRITE_CORN_STAGES] = { "crops/corn-1", 0, 0 }, { "crops/corn-2", 0, 0 }, { "crops/corn-3", 0, 0 },
+    { "crops/corn-4", 0, 0 }, { "crops/corn-5", 0, 0 },
+    [SPRITE_APPLE_STAGES] = { "crops/apple-1", 0, 0 }, { "crops/apple-2", 0, 0 }, { "crops/apple-3", 0, 0 },
+    { "crops/apple-4", 0, 0 }, { "crops/apple-5", 0, 0 },
+    [SPRITE_WHEAT] = { "items/wheat", 0, 0 },
+    [SPRITE_CORN] = { "items/corn", 0, 0 },
+    [SPRITE_APPLE] = { "items/apple", 0, 0 },
+    [SPRITE_WHEAT_SEED] = { "items/wheat-seed", 0, 0 },
+    [SPRITE_CORN_SEED] = { "items/corn-seed", 0, 0 },
+    [SPRITE_APPLE_SEED] = { "items/apple-seed", 0, 0 },
+    [SPRITE_SOIL] = { "items/soil", 0, 0 },
+    [SPRITE_WATER] = { "items/water", 0, 0 },
+    [SPRITE_SUN] = { "items/sun", 0, 0 },
+    [SPRITE_SHOVEL] = { "items/shovel", 0, 0 },
+    [SPRITE_COIN] = { "items/coin", 0, 0 },
+    [SPRITE_WATERING_CAN] = { "tools/watering-can", 0, 0 },
+    [SPRITE_HOE] = { "tools/hoe", 0, 0 },
+    [SPRITE_SICKLE] = { "tools/sickle", 0, 0 },
+    [SPRITE_MARKET] = { "buildings/market", 0, 0 },
+    [SPRITE_WAREHOUSE] = { "buildings/warehouse", 0, 0 },
+    [SPRITE_WAREHOUSE_BUILDING] = { "buildings/warehouse-building", 0, 0 },
+    [SPRITE_SEED_VAULT] = { "buildings/seed-vault", 0, 0 },
+    [SPRITE_SEED_VAULT_BUILDING] = { "buildings/seed-vault-building", 0, 0 },
+    [SPRITE_CARD_BASIC] = { "cards/basic", 240, 312 },
+    [SPRITE_CARD_SEED] = { "cards/seed", 240, 312 },
+    [SPRITE_CARD_CROP] = { "cards/crop", 240, 312 },
+    [SPRITE_SMALL_CARD_BASIC] = { "cards/basic", BOARD_CARD_WIDTH, BOARD_CARD_HEIGHT },
+    [SPRITE_SMALL_CARD_SEED] = { "cards/seed", BOARD_CARD_WIDTH, BOARD_CARD_HEIGHT },
+    [SPRITE_SMALL_CARD_CROP] = { "cards/crop", BOARD_CARD_WIDTH, BOARD_CARD_HEIGHT },
+    [SPRITE_SKY] = { "plot/sky", 62, 72 },
+    [SPRITE_SKY_SUNNY] = { "plot/sky-sunny", 62, 72 },
+    [SPRITE_GROUND_DRY] = { "plot/ground-dry", 62, 22 },
+    [SPRITE_GROUND_WET] = { "plot/ground-wet", 62, 22 },
+    [SPRITE_GRASS] = { "board/grass", BOARD_WIDTH, BOARD_HEIGHT },
+};
+
+static Texture2D textures[SPRITE_COUNT];
+
+// Gives transparent pixels the color of their neighbors. Otherwise shrinking a picture
+// mixes in their hidden color, which is often black or white, and leaves a rim.
+static void BleedColors(Image *image)
+{
+    ImageFormat(image, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+    Color *pixels = image->data;
+    const int width = image->width;
+    const int count = width*image->height;
+    bool *known = MemAlloc(count*sizeof *known);
+    bool *next = MemAlloc(count*sizeof *next);
+    for (int i = 0; i < count; i++) known[i] = pixels[i].a > 0;
+
+    for (int pass = 0; pass < 16; pass++) {
+        memcpy(next, known, count*sizeof *known);
+        for (int i = 0; i < count; i++) {
+            if (known[i]) continue;
+            const int neighbors[4] = { (i%width > 0) ? i - 1 : -1, (i%width < width - 1) ? i + 1 : -1, i - width, i + width };
+            int red = 0, green = 0, blue = 0, found = 0;
+            for (int j = 0; j < 4; j++) {
+                const int from = neighbors[j];
+                if (from < 0 || from >= count || !known[from]) continue;
+                red += pixels[from].r;
+                green += pixels[from].g;
+                blue += pixels[from].b;
+                found++;
+            }
+            if (found == 0) continue;
+            pixels[i] = (Color){ (unsigned char)(red/found), (unsigned char)(green/found), (unsigned char)(blue/found), 0 };
+            next[i] = true;
+        }
+        bool *swap = known;
+        known = next;
+        next = swap;
+    }
+    MemFree(known);
+    MemFree(next);
+}
+
+void SpritesLoad(void)
+{
+    for (int i = 0; i < SPRITE_COUNT; i++) {
+        const SpriteFile *file = &FILES[i];
+        const int width = file->width ? file->width : ICON;
+        const int height = file->height ? file->height : ICON;
+        Image image = LoadImage(TextFormat("%s/%s.png", SPRITE_FOLDER, file->file));
+        // A missing or broken file shows as a pink block, so it is easy to spot.
+        if (!IsImageValid(image)) image = GenImageColor(width, height, MAGENTA);
+        BleedColors(&image);
+        if (image.width != width || image.height != height) ImageResize(&image, width, height);
+        textures[i] = LoadTextureFromImage(image);
+        UnloadImage(image);
+
+        // Icons are drawn in many sizes. The browser can only make mipmaps for them, as their sides are a power of 2.
+        if (file->width == 0) {
+            GenTextureMipmaps(&textures[i]);
+            SetTextureFilter(textures[i], TEXTURE_FILTER_TRILINEAR);
+        } else SetTextureFilter(textures[i], TEXTURE_FILTER_BILINEAR);
+        SetTextureWrap(textures[i], TEXTURE_WRAP_CLAMP);
+    }
+}
+
+void SpritesUnload(void)
+{
+    for (int i = 0; i < SPRITE_COUNT; i++) UnloadTexture(textures[i]);
+}
+
+void DrawSprite(Sprite sprite, Rectangle area)
+{
+    const Texture2D texture = textures[sprite];
+    DrawTexturePro(texture, (Rectangle){ 0, 0, (float)texture.width, (float)texture.height }, area, (Vector2){ 0, 0 }, 0, WHITE);
+}

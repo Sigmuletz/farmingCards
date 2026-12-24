@@ -1,0 +1,51 @@
+// The pictures in assets/sprites. Replace a file and build again to change how the game looks.
+#ifndef SPRITES_H
+#define SPRITES_H
+
+#include "raylib.h"
+
+// Each crop has its pictures in the same order as Crop in farm.h.
+typedef enum {
+    SPRITE_WHEAT_STAGES,                                // The first of CROP_STAGES
+    SPRITE_CORN_STAGES = SPRITE_WHEAT_STAGES + 5,
+    SPRITE_APPLE_STAGES = SPRITE_CORN_STAGES + 5,
+    SPRITE_WHEAT = SPRITE_APPLE_STAGES + 5,
+    SPRITE_CORN,
+    SPRITE_APPLE,
+    SPRITE_WHEAT_SEED,
+    SPRITE_CORN_SEED,
+    SPRITE_APPLE_SEED,
+    SPRITE_SOIL,
+    SPRITE_WATER,
+    SPRITE_SUN,
+    SPRITE_SHOVEL,
+    SPRITE_COIN,
+    SPRITE_WATERING_CAN,                                // In the same order as Tool in farm.h
+    SPRITE_HOE,
+    SPRITE_SICKLE,
+    SPRITE_MARKET,
+    SPRITE_WAREHOUSE,
+    SPRITE_WAREHOUSE_BUILDING,                          // Half built
+    SPRITE_SEED_VAULT,
+    SPRITE_SEED_VAULT_BUILDING,
+    SPRITE_CARD_BASIC,                                  // Empty cards, for the hand
+    SPRITE_CARD_SEED,
+    SPRITE_CARD_CROP,
+    SPRITE_SMALL_CARD_BASIC,                            // The same files, for the board
+    SPRITE_SMALL_CARD_SEED,
+    SPRITE_SMALL_CARD_CROP,
+    SPRITE_SKY,                                         // Behind the plant on a plot
+    SPRITE_SKY_SUNNY,
+    SPRITE_GROUND_DRY,
+    SPRITE_GROUND_WET,
+    SPRITE_GRASS,                                       // The whole board
+    SPRITE_COUNT
+} Sprite;
+
+#define CROP_STAGES 5       // The last one is ripe
+
+void SpritesLoad(void);     // After InitWindow
+void SpritesUnload(void);
+void DrawSprite(Sprite sprite, Rectangle area);         // Stretched over the area
+
+#endif
