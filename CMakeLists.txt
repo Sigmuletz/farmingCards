@@ -21,8 +21,15 @@ FetchContent_Declare(raylib
 )
 FetchContent_MakeAvailable(raylib)
 
-add_executable(farming_cards src/main.c src/farm.c src/history.c src/settings.c)
+add_executable(farming_cards src/main.c src/farm.c src/history.c src/settings.c src/sprites.c)
 target_link_libraries(farming_cards PRIVATE raylib)
+
+set(SPRITE_FOLDER ${CMAKE_SOURCE_DIR}/assets/sprites)
+if(EMSCRIPTEN)
+  target_compile_definitions(farming_cards PRIVATE SPRITE_FOLDER="/sprites")
+else()
+  target_compile_definitions(farming_cards PRIVATE SPRITE_FOLDER="${SPRITE_FOLDER}")
+endif()
 
 if(MSVC)
   target_compile_options(farming_cards PRIVATE /W4)
@@ -43,15 +50,18 @@ endif()
 if(EMSCRIPTEN)
   # Produces index.html, index.js and index.wasm.
   set(SHELL_FILE ${CMAKE_SOURCE_DIR}/web/shell.html)
+  # The sprites go into index.wasm, so changing one builds it again.
+  file(GLOB_RECURSE SPRITES CONFIGURE_DEPENDS ${SPRITE_FOLDER}/*.png)
   set_target_properties(farming_cards PROPERTIES
     OUTPUT_NAME index
     SUFFIX .html
-    LINK_DEPENDS ${SHELL_FILE}
+    LINK_DEPENDS "${SHELL_FILE};${SPRITES}"
   )
   target_link_options(farming_cards PRIVATE
     -sUSE_GLFW=3
     -sALLOW_MEMORY_GROWTH=1
     -sEXPORTED_RUNTIME_METHODS=ccall
     --shell-file ${SHELL_FILE}
+    "SHELL:--embed-file \"${SPRITE_FOLDER}@/sprites\""
   )
 endif()

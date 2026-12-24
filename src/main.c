@@ -3,8 +3,10 @@
 #include "farm.h"
 #include "history.h"
 #include "raylib.h"
+#include "raymath.h"
 #include "rlgl.h"
 #include "settings.h"
+#include "sprites.h"
 
 #include <math.h>
 #include <stdarg.h>
@@ -19,10 +21,8 @@
 #define SCREEN_WIDTH 1280
 #define SCREEN_HEIGHT 720
 
-#define TILE 36
-#define FIELD_X 14
-#define FIELD_Y 10
-#define FIELD_SIZE (TILE*FARM_SIZE)
+#define BOARD_X 9
+#define BOARD_Y 8
 
 #define SIDE_X 616
 #define SIDE_WIDTH 648
@@ -40,7 +40,9 @@
 #define HAND_MAX_ANGLE 0.227f   // Of the outer cards, in radians
 #define HAND_MIN_RADIUS 1100.0f
 #define HAND_CARDS_DRAWN 250    // More would overlap completely
-#define DRAGGED_SCALE 0.5f      // Away from the hand, so the field stays visible
+#define DRAGGED_SCALE ((float)BOARD_CARD_WIDTH/HAND_CARD_WIDTH)     // Away from the hand, as big as on the board
+#define SNAP_DISTANCE 22.0f     // How far a dragged card can be from a stack and still snap to it, in pixels
+#define GROWTH 0.06f            // How much bigger the selected cards are
 
 #define MAX_FRAME_SECONDS 0.1f  // So a tab that was in the background doesn't jump ahead
 #define POPUP_SECONDS 1.4f
@@ -54,11 +56,8 @@ static const Color BORDER = { 70, 98, 50, 255 };
 static const Color LEAF = { 74, 140, 62, 255 };
 static const Color LEAF_DARK = { 48, 104, 46, 255 };
 static const Color SOIL = { 138, 98, 62, 255 };
-static const Color SOIL_WET = { 92, 62, 42, 255 };
 static const Color WHEAT = { 232, 184, 64, 255 };
-static const Color CORN = { 250, 212, 52, 255 };
 static const Color APPLE = { 204, 52, 44, 255 };
-static const Color WOOD = { 122, 82, 50, 255 };
 static const Color WATER = { 70, 150, 214, 255 };
 static const Color SUN = { 255, 196, 40, 255 };
 static const Color BAD = { 206, 66, 48, 255 };
@@ -89,18 +88,25 @@ static Farm farm;
 static History history;
 static Speed speed = SPEED_NORMAL;
 static bool paused = false;
-static Card dragged = CARD_NONE;
+static Card dragged = CARD_NONE;    // The lowest one, if it is a stack
 static bool draggedFromHand = false;
+static int draggedStack = -1;       // The stack on the board that it comes from, or -1
+static int draggedFirst;            // The lowest card of that stack that moves
 static HandCard draggedPose;
 static Vector2 dragOffset;          // From the pointer to the middle of the dragged card
 static Vector2 dragStart;
+static int snapStack = -1;          // The stack that the dragged card snaps to, or -1
+static Vector2 snapPlace;           // On the screen. Stays set while the card leaves.
+static float snapped = 0;           // 0 is at the pointer, 1 is in the stack
+static Vector2 stackShown[MAX_STACKS];  // Where each stack is drawn. It slides from there to its place.
 static HandCard hand[HAND_CARDS_DRAWN];     // Sorted by type, see HAND_ORDER
 static float handOffsets[HAND_CARDS_DRAWN]; // Along the arch, from the middle
 static float handRadius = HAND_MIN_RADIUS;
 static int handCount = 0;
 static int hoveredCard = -1;        // Index in hand, or -1
-static bool harvesting = false;     // The mouse went down on the field and is still held
-static int sweepX, sweepY;          // The tile where it went down
+static bool harvesting = false;     // The mouse went down on the board and is still held
+static float stackGrown[MAX_STACKS];    // 0 to 1, for the selected cards
+static int stackGrownFirst[MAX_STACKS]; // The lowest selected card
 static Popup popups[CROP_COUNT];    // One per crop, so sweeping over a row stays readable
 static CoinPopup coinPopup;
 static Card lastDiscarded = CARD_NONE;     // On top of the discard pile
@@ -109,7 +115,7 @@ static Color messageColor;
 static float messageLeft = 0;
 
 static const char *const CARD_NAMES[CARD_COUNT] = { "Soil", "Wheat seed", "Corn seed", "Apple seed", "Water", "Sun", "Shovel",
-    "Wheat", "Corn", "Apple", "Warehouse" };
+    "Wheat", "Corn", "Apple", "Warehouse", "Seed vault" };
 // The hand sorts itself in this order: cards that never run out, seeds, then harvested crops.
 static const Card HAND_ORDER[] = { CARD_SOIL, CARD_WATER, CARD_SUN, CARD_SHOVEL, CARD_WHEAT_SEED, CARD_CORN_SEED, CARD_APPLE_SEED,
     CARD_WHEAT, CARD_CORN, CARD_APPLE };
@@ -125,25 +131,25 @@ static const char *const SPEED_NAMES[SPEED_COUNT] = { "Normal", "Fast", "Super" 
 #define TITLE_Y 9
 #define NOTE_Y 69
 
-// The shop has rows of 3 slots: the tools, then the market and the warehouse, then storage and the discard pile.
-static Rectangle SlotRect(int slot, int width)
+// The shop has rows of 3 slots: the tools, then the market and the buildings, then what they store and the discard pile.
+static Rectangle SlotRect(int slot)
 {
-    return (Rectangle){ SIDE_X + (slot%3)*220.0f, 146 + (slot/3)*108.0f, width*220.0f - 12, 96 };
+    return (Rectangle){ SIDE_X + (slot%3)*220.0f, 146 + (slot/3)*108.0f, 208, 96 };
 }
 
 static Rectangle ToolRect(int tool)
 {
-    return SlotRect(tool, 1);
+    return SlotRect(tool);
 }
 
 static Rectangle MarketRect(void)
 {
-    return SlotRect(3, 1);
+    return SlotRect(3);
 }
 
-static Rectangle WarehouseCardRect(void)
+static Rectangle BuildingRect(Card building)
 {
-    return SlotRect(4, 2);
+    return SlotRect((building == CARD_SEED_VAULT) ? 5 : 4);
 }
 
 // Buys more of a tool you already own. The rest of its card turns it on and off.
@@ -155,17 +161,18 @@ static Rectangle ToolBuyRect(int tool)
 
 static Rectangle DiscardRect(void)
 {
-    return SlotRect(7, 2);
+    return SlotRect(8);
 }
 
-static Rectangle StorageRect(void)
+// What a building stores, below its card in the shop
+static Rectangle StorageRect(Card building)
 {
-    return SlotRect(6, 1);
+    return SlotRect((building == CARD_SEED_VAULT) ? 7 : 6);
 }
 
-static Rectangle StoredCropRect(Crop crop)
+static Rectangle StoredRect(Card building, Crop crop)
 {
-    const Rectangle area = StorageRect();
+    const Rectangle area = StorageRect(building);
     return (Rectangle){ area.x + (int)crop*area.width/CROP_COUNT, area.y, area.width/CROP_COUNT, area.height };
 }
 
@@ -182,16 +189,34 @@ static Rectangle SpeedButtonRect(int button)
     return (Rectangle){ SIDE_X + button*165.0f, 56, 153, 44 };
 }
 
-static Rectangle TileRect(int x, int y)
+static const Rectangle BOARD = { BOARD_X, BOARD_Y, BOARD_WIDTH, BOARD_HEIGHT };
+
+// The place of one card in a stack that has its top left corner there. Only the last card shows completely.
+static Rectangle StackedCardRect(Vector2 corner, int index)
 {
-    return (Rectangle){ FIELD_X + x*TILE, FIELD_Y + y*TILE, TILE, TILE };
+    return (Rectangle){ corner.x, corner.y + index*STACK_STEP, BOARD_CARD_WIDTH, BOARD_CARD_HEIGHT };
 }
 
-static bool TileAt(Vector2 point, int *x, int *y)
+// Around the cards of a stack, on the screen
+static Rectangle StackRect(int index)
 {
-    *x = (int)floorf((point.x - FIELD_X)/TILE);
-    *y = (int)floorf((point.y - FIELD_Y)/TILE);
-    return *x >= 0 && *y >= 0 && *x < FARM_SIZE && *y < FARM_SIZE;
+    const Stack *stack = &farm.stacks[index];
+    return (Rectangle){ BOARD_X + stack->x, BOARD_Y + stack->y, BOARD_CARD_WIDTH, BOARD_CARD_HEIGHT + (stack->count - 1)*(float)STACK_STEP };
+}
+
+// Returns the stack under the point, or -1.
+static int StackAt(Vector2 point)
+{
+    for (int i = 0; i < MAX_STACKS; i++)
+        if (farm.stacks[i].count > 0 && CheckCollisionPointRec(point, StackRect(i))) return i;
+    return -1;
+}
+
+// Returns which card of the stack is under the point.
+static int StackedCardAt(int index, Vector2 point)
+{
+    const int card = (int)((point.y - StackRect(index).y)/STACK_STEP);
+    return (card < farm.stacks[index].count) ? card : farm.stacks[index].count - 1;
 }
 
 // ---------------------------------------------------------------- Input
@@ -209,11 +234,6 @@ static void ShowGoodMessage(const char *text)
     messageColor = LEAF_DARK;
 }
 
-static bool CanBuildWarehouse(void)
-{
-    return farm.crops[CROP_CORN] >= (int)SettingGet(SET_WAREHOUSE_CORN) && farm.coins >= (int)SettingGet(SET_WAREHOUSE_COINS);
-}
-
 static bool IsUnlimitedCard(Card card)
 {
     return card == CARD_SOIL || card == CARD_WATER || card == CARD_SUN || card == CARD_SHOVEL;
@@ -223,9 +243,15 @@ static bool IsUnlimitedCard(Card card)
 static int HandCount(Card card)
 {
     int count = 1;
-    if (IsSeedCard(card)) count = farm.seeds[CardCrop(card)];
+    if (IsSeedCard(card)) count = farm.seeds[CardCrop(card)] - FarmOnBoard(&farm, card) - FarmStoredSeeds(&farm, CardCrop(card));
     else if (IsCropCard(card)) count = farm.hand[CardCrop(card)];
     return count - ((draggedFromHand && dragged == card) ? 1 : 0);
+}
+
+static int StoredCount(Card building, Crop crop)
+{
+    if (building == CARD_SEED_VAULT) return FarmStoredSeeds(&farm, crop);
+    return farm.crops[crop] - farm.hand[crop] - FarmOnBoard(&farm, CropCard(crop));
 }
 
 static int HandTotal(void)
@@ -324,8 +350,7 @@ static bool OnHandCard(Vector2 point, int index, float raised)
 // Returns the index of the card in the hand under the point, or -1.
 static int HandCardAt(Vector2 point)
 {
-    int x, y;
-    if (TileAt(point, &x, &y)) return -1;   // A raised card can reach over the field.
+    if (CheckCollisionPointRec(point, BOARD)) return -1;    // A raised card can reach over the board.
     // Cards further to the right are on top.
     for (int i = handCount - 1; i >= 0; i--)
         if (OnHandCard(point, i, 0)) return i;
@@ -345,6 +370,18 @@ static void StartDrag(Card card, HandCard pose, Vector2 mouse)
     draggedPose.card = card;
     dragOffset = (Vector2){ pose.position.x - mouse.x, pose.position.y - mouse.y };
     dragStart = mouse;
+    snapStack = -1;
+    snapped = 0;
+}
+
+// Takes a card from a pile or from buildings with the ones above it, or a whole plot.
+static void DragFromBoard(int index, Vector2 mouse)
+{
+    const Stack *stack = &farm.stacks[index];
+    draggedStack = index;
+    draggedFirst = StackIsPlot(stack) ? 0 : StackedCardAt(index, mouse);
+    const Rectangle card = StackedCardRect(stackShown[index], draggedFirst);
+    StartDrag(stack->cards[draggedFirst], (HandCard){ .position = Middle(card), .scale = DRAGGED_SCALE }, mouse);
 }
 
 // Takes a card out of the hand.
@@ -365,18 +402,25 @@ static void DragFromHand(int index, Vector2 mouse)
     DealHandFromBelow();
 }
 
-// Starts dragging a card that isn't in the hand: a new warehouse, or a crop from storage.
+static const Card BUILDINGS[] = { CARD_WAREHOUSE, CARD_SEED_VAULT };
+#define BUILDING_COUNT ((int)(sizeof BUILDINGS/sizeof BUILDINGS[0]))
+
+// Starts dragging a card that isn't in the hand: a new building, or a crop or seed from storage.
 static void DragFromShop(Vector2 mouse)
 {
     const HandCard pose = { .position = mouse, .scale = DRAGGED_SCALE };
-    if (CheckCollisionPointRec(mouse, WarehouseCardRect())) {
-        if (CanBuildWarehouse()) StartDrag(CARD_WAREHOUSE, pose, mouse);
-        else ShowMessage(TextFormat("A warehouse costs %g corn and %g coins",
-            SettingGet(SET_WAREHOUSE_CORN), SettingGet(SET_WAREHOUSE_COINS)));
+    for (int i = 0; i < BUILDING_COUNT; i++) {
+        const Card building = BUILDINGS[i];
+        if (CheckCollisionPointRec(mouse, BuildingRect(building))) {
+            if (FarmCheckHave(&farm, building) == NULL) StartDrag(building, pose, mouse);
+            else ShowMessage(TextFormat("A %s costs %g %s and %g coins", TextToLower(CARD_NAMES[building]),
+                SettingGet(BuildingSetting(building, SET_WAREHOUSE_CORN)), (building == CARD_SEED_VAULT) ? "wheat" : "corn",
+                SettingGet(BuildingSetting(building, SET_WAREHOUSE_COINS))));
+        }
+        for (int crop = 0; crop < CROP_COUNT; crop++)
+            if (StoredCount(building, crop) > 0 && CheckCollisionPointRec(mouse, StoredRect(building, crop)))
+                StartDrag((building == CARD_SEED_VAULT) ? (Card)(CARD_WHEAT_SEED + crop) : CropCard(crop), pose, mouse);
     }
-    for (int crop = 0; crop < CROP_COUNT; crop++)
-        if (farm.crops[crop] > farm.hand[crop] && CheckCollisionPointRec(mouse, StoredCropRect(crop)))
-            StartDrag(CropCard(crop), pose, mouse);
 }
 
 // Moves a value towards its target, equally fast at any frame rate.
@@ -399,26 +443,109 @@ static void UpdateHand(float seconds)
     }
     if (dragged == CARD_NONE) return;
 
-    // Away from the hand the card shrinks and moves below and right of the pointer, so the target tile stays visible.
+    // Away from the hand the card shrinks to its size on the board.
     const Vector2 mouse = GetMousePosition();
-    const bool away = !OverHand(mouse);
-    const float scale = away ? DRAGGED_SCALE : 1;
-    const Vector2 offset = { away ? 14 + HAND_CARD_WIDTH*scale/2 : 0, away ? 14 + HAND_CARD_HEIGHT*scale/2 : 0 };
-    dragOffset.x = Ease(dragOffset.x, offset.x, 18, seconds);
-    dragOffset.y = Ease(dragOffset.y, offset.y, 18, seconds);
+    const float scale = (draggedStack >= 0 || !OverHand(mouse)) ? DRAGGED_SCALE : 1;
+    if (draggedStack < 0) {
+        dragOffset.x = Ease(dragOffset.x, 0, 18, seconds);
+        dragOffset.y = Ease(dragOffset.y, 0, 18, seconds);
+    }
     draggedPose.position = (Vector2){ mouse.x + dragOffset.x, mouse.y + dragOffset.y };
     draggedPose.scale = Ease(draggedPose.scale, scale, 18, seconds);
-    // It leans into the movement.
-    draggedPose.angle = Ease(draggedPose.angle, fmaxf(-12, fminf(12, GetMouseDelta().x)), 10, seconds);
+    // In the hand it leans into the movement.
+    const float lean = (scale == 1) ? fmaxf(-12, fminf(12, GetMouseDelta().x)) : 0;
+    draggedPose.angle = Ease(draggedPose.angle, lean, 10, seconds);
+}
+
+// Where the lowest dragged card would lie if it didn't snap: its top left corner, at the size of the board
+static Vector2 DraggedCorner(void)
+{
+    return (Vector2){ draggedPose.position.x - BOARD_CARD_WIDTH/2.0f, draggedPose.position.y - BOARD_CARD_HEIGHT/2.0f };
+}
+
+static const char *CheckDrop(int target)
+{
+    if (draggedStack >= 0) return FarmCheckRestack(&farm, draggedStack, draggedFirst, target);
+    const char *problem = FarmCheckHave(&farm, dragged);
+    return (problem != NULL) ? problem : FarmCheckStack(&farm, target, dragged);
+}
+
+// The stack closest to the dragged card, or -1 if none is close. Stacks that can take it go first.
+static int DropTarget(void)
+{
+    // Soil and whole plots never go on a stack. They move beside it.
+    if (dragged == CARD_NONE || dragged == CARD_SOIL || !CheckCollisionPointRec(GetMousePosition(), BOARD)) return -1;
+
+    const Vector2 corner = DraggedCorner();
+    int target = -1;
+    float best = INFINITY;
+    for (int i = 0; i < MAX_STACKS; i++) {
+        if (farm.stacks[i].count == 0 || (i == draggedStack && draggedFirst == 0)) continue;
+        // So do buildings, except on each other.
+        if (IsBuildingCard(dragged) && !StackIsBuildings(&farm.stacks[i])) continue;
+        // Anywhere from the first card of the stack to the place for the next one
+        const Rectangle area = StackRect(i);
+        const int next = (i == draggedStack) ? draggedFirst : farm.stacks[i].count;
+        const float bottom = area.y + next*(float)STACK_STEP;
+        const float x = corner.x - area.x;
+        const float y = corner.y - fmaxf(area.y, fminf(corner.y, bottom));
+        float distance = hypotf(x, y);
+        if (distance > SNAP_DISTANCE) continue;
+        if (CheckDrop(i) != NULL) distance += SNAP_DISTANCE;
+        if (distance >= best) continue;
+        best = distance;
+        target = i;
+    }
+    return target;
+}
+
+static void UpdateBoard(float seconds)
+{
+    for (int i = 0; i < MAX_STACKS; i++) {
+        if (farm.stacks[i].count == 0) continue;
+        stackShown[i].x = Ease(stackShown[i].x, BOARD_X + farm.stacks[i].x, 18, seconds);
+        stackShown[i].y = Ease(stackShown[i].y, BOARD_Y + farm.stacks[i].y, 18, seconds);
+    }
+
+    // The cards that a click would take or harvest grow a bit.
+    bool selected[MAX_STACKS] = { false };
+    const Vector2 mouse = GetMousePosition();
+    const int hovered = (dragged == CARD_NONE && CheckCollisionPointRec(mouse, BOARD)) ? StackAt(mouse) : -1;
+    if (hovered >= 0) {
+        int targets[MAX_STACKS];
+        const int count = FarmTargets(&farm, hovered, CARD_NONE, targets);
+        for (int i = 0; i < count; i++) selected[targets[i]] = true;
+        selected[hovered] = true;
+        stackGrownFirst[hovered] = StackIsPlot(&farm.stacks[hovered]) ? 0 : StackedCardAt(hovered, mouse);
+    }
+    for (int i = 0; i < MAX_STACKS; i++) stackGrown[i] = Ease(stackGrown[i], selected[i] ? 1 : 0, 20, seconds);
+
+    const int target = DropTarget();
+    snapStack = (target >= 0 && CheckDrop(target) == NULL) ? target : -1;
+    if (snapStack >= 0) {
+        const int place = (snapStack == draggedStack) ? draggedFirst : farm.stacks[snapStack].count;
+        const Rectangle card = StackedCardRect(stackShown[snapStack], place);
+        snapPlace = (Vector2){ card.x, card.y };
+    }
+    snapped = Ease(snapped, (snapStack >= 0) ? 1 : 0, 25, seconds);
+}
+
+// Where the dragged cards are drawn, on their way into the stack they snap to
+static Vector2 DraggedShown(void)
+{
+    return Vector2Lerp(DraggedCorner(), snapPlace, snapped);
 }
 
 // "All" means all of that crop in the place it was dragged from.
 static int DiscardCount(bool all)
 {
     if (!all) return 1;
-    if (!IsCropCard(dragged)) return FarmDiscardable(&farm, dragged);
     const Crop crop = CardCrop(dragged);
-    return draggedFromHand ? farm.hand[crop] : farm.crops[crop] - farm.hand[crop];
+    if (!draggedFromHand) return StoredCount(IsSeedCard(dragged) ? CARD_SEED_VAULT : CARD_WAREHOUSE, crop);
+    if (IsCropCard(dragged)) return farm.hand[crop];
+    const int inHand = HandCount(dragged) + 1;      // With the dragged one
+    const int discardable = FarmDiscardable(&farm, dragged);
+    return (inHand < discardable) ? inHand : discardable;
 }
 
 static void SelectSpeed(Speed selected)
@@ -456,30 +583,15 @@ static void ReportWornTool(Tool tool, ToolState before)
     ShowMessage(TextFormat("Your %s wore out. A new one costs %d.", TextToLower(TOOL_NAMES[tool]), ToolCoins(tool)));
 }
 
-// The tiles a harvest on tile x, y covers. In a sweep the blocks line up with the first one,
-// so the sickle isn't used again until the pointer leaves the block it just cut.
-static Block HarvestBlock(int x, int y)
+static void HarvestStack(int index)
 {
-    if (harvesting && farm.tools[TOOL_SICKLE] == TOOL_ON) {
-        const int size = (int)SettingGet(SET_TOOL_SIZE);
-        x -= ((x - sweepX)%size + size)%size;
-        y -= ((y - sweepY)%size + size)%size;
-        if (x < 0) x = 0;
-        if (y < 0) y = 0;
-    }
-    return FarmBlock(&farm, x, y, TOOL_SICKLE);
-}
-
-static void HarvestAt(int x, int y)
-{
-    const Block block = HarvestBlock(x, y);
     const ToolState before = farm.tools[TOOL_SICKLE];
     Harvest harvests[CROP_COUNT];
-    if (FarmHarvestBlock(&farm, block, x, y, harvests) == 0) return;
+    if (FarmHarvestAround(&farm, index, harvests) == 0) return;
     ReportWornTool(TOOL_SICKLE, before);
 
-    const Rectangle tile = TileRect(x, y);
-    DealHand(Middle(tile), 0.25f);
+    const Rectangle area = StackRect(index);
+    DealHand(Middle(area), 0.25f);
     for (int crop = 0; crop < CROP_COUNT; crop++) {
         Harvest harvest = harvests[crop];
         if (harvest.seeds == 0) continue;
@@ -489,8 +601,17 @@ static void HarvestAt(int x, int y)
             harvest.seeds += popup->harvest.seeds;
             harvest.yield += popup->harvest.yield;
         }
-        *popup = (Popup){ { tile.x + TILE/2.0f, tile.y - crop*32.0f }, 0, harvest };
+        *popup = (Popup){ { area.x + area.width/2, area.y - crop*32.0f }, 0, harvest };
     }
+}
+
+static void ShowCoins(int earned)
+{
+    // Quick discards add up in one popup.
+    coinPopup.coins = earned + ((coinPopup.age < POPUP_SECONDS/2) ? coinPopup.coins : 0);
+    coinPopup.age = 0;
+    lastDiscarded = dragged;
+    messageLeft = 0;
 }
 
 static void DiscardDragged(bool all)
@@ -501,57 +622,117 @@ static void DiscardDragged(bool all)
         return;
     }
     const int earned = FarmDiscard(&farm, dragged, DiscardCount(all));
-    // Quick discards add up in one popup.
-    coinPopup.coins = earned + ((coinPopup.age < POPUP_SECONDS/2) ? coinPopup.coins : 0);
-    coinPopup.age = 0;
-    lastDiscarded = dragged;
-    messageLeft = 0;
+    ShowCoins(earned);
 }
 
-static void PlaceDragged(int x, int y)
+// Drops a card from the hand or the shop on the board. Returns false if it can't go there.
+static bool PlayDragged(void)
 {
-    const char *problem = FarmCheckBlock(&farm, x, y, dragged);
-    if (problem != NULL) {
-        ShowMessage(problem);
-        return;
-    }
     const Tool tool = CardTool(dragged);
     const ToolState before = (tool == TOOL_NONE) ? TOOL_FOR_SALE : farm.tools[tool];
-    FarmPlaceBlock(&farm, x, y, dragged);
-    ReportWornTool(tool, before);
+    const Vector2 shown = DraggedShown();
+    const int target = DropTarget();
+
+    const char *problem = (target >= 0) ? CheckDrop(target) : FarmCheckPlace(&farm, dragged);
+    if (problem == NULL && target >= 0) {
+        FarmStackCard(&farm, target, dragged);
+        ReportWornTool(tool, before);
+        return true;
+    }
+    if (problem == NULL) {
+        const Vector2 corner = DraggedCorner();
+        const int placed = FarmPlaceCard(&farm, corner.x - BOARD_X, corner.y - BOARD_Y, dragged);
+        if (placed >= 0) {
+            stackShown[placed] = shown;
+            return true;
+        }
+        problem = "There is no room on the board";
+    }
+    ShowMessage(problem);
+    return false;
 }
 
-static void DropDragged(Vector2 mouse)
+// Moves cards that were on the board already. If they can't go there, they slide back.
+static void MoveDragged(void)
 {
-    int x, y;
-    const bool onField = TileAt(mouse, &x, &y);
-    bool played = false;
+    const Vector2 shown = DraggedShown();
+    const int target = DropTarget();
+    if (target >= 0) {
+        const char *problem = CheckDrop(target);
+        if (problem != NULL) ShowMessage(problem);
+        else FarmRestackCards(&farm, draggedStack, draggedFirst, target);
+        if (draggedFirst == 0) stackShown[draggedStack] = shown;
+        return;
+    }
+    const Vector2 corner = DraggedCorner();
+    const int moved = FarmMoveCards(&farm, draggedStack, draggedFirst, corner.x - BOARD_X, corner.y - BOARD_Y);
+    if (moved >= 0) stackShown[moved] = shown;
+    else ShowMessage("There is no room on the board");
+}
+
+static void DropFromBoard(Vector2 mouse)
+{
+    const bool pile = StackIsPile(&farm.stacks[draggedStack]);
+    if (CheckCollisionPointRec(mouse, BOARD)) {
+        MoveDragged();
+        return;
+    }
+    if (draggedFirst == 0) stackShown[draggedStack] = DraggedShown();
     if (OverHand(mouse)) {
+        if (pile) FarmTakeCards(&farm, draggedStack, draggedFirst);
+        else ShowMessage("Only loose cards go back into your hand");
+    } else if (CheckCollisionPointRec(mouse, DiscardRect())) {
+        const int earned = FarmDiscardCards(&farm, draggedStack, draggedFirst);
+        if (earned > 0) ShowCoins(earned);
+        else if (IsSeedCard(dragged)) ShowMessage("Keep your last seed to plant");
+        else if (!pile) ShowMessage(dragged == CARD_SOIL ? "Remove empty soil with the shovel" : "Buildings can't be removed");
+    }
+}
+
+static void DropFromHand(Vector2 mouse)
+{
+    const HandCard pose = draggedPose;
+    const bool onBoard = CheckCollisionPointRec(mouse, BOARD);
+    bool played = false;
+    if (onBoard) {
+        played = PlayDragged();
+    } else if (OverHand(mouse)) {
         // Back into the hand
-        if (hypotf(mouse.x - dragStart.x, mouse.y - dragStart.y) < 8)
-            ShowMessage(IsCropCard(dragged) ? "Drag crops onto the discard pile" : "Hold the card and drag it onto the field");
+        if (hypotf(mouse.x - dragStart.x, mouse.y - dragStart.y) < 8) ShowMessage("Hold the card and drag it onto the board");
     } else if (CheckCollisionPointRec(mouse, DiscardRect())) {
         DiscardDragged(CheckCollisionPointRec(mouse, DiscardHalfRect(true)));
-    } else if (IsCropCard(dragged)) {
-        ShowMessage("Crops go on the discard pile");
-    } else if (dragged == CARD_WAREHOUSE && CheckCollisionPointRec(mouse, WarehouseCardRect())) {
-        ShowMessage("Hold the card and drag it onto the field");
-    } else {
-        played = onField && FarmCheckBlock(&farm, x, y, dragged) == NULL;
-        PlaceDragged(x, y);
-    }
+    } else ShowMessage("Drop cards on the board");
     dragged = CARD_NONE;
     draggedFromHand = false;
     // A card that wasn't played slides back from where it was let go. One that never runs out is dealt again.
     if (played) DealHandFromBelow();
-    else DealHand(draggedPose.position, draggedPose.scale);
+    else DealHand(pose.position, pose.scale);
+}
+
+static void DropDragged(Vector2 mouse)
+{
+    if (draggedStack < 0) {
+        DropFromHand(mouse);
+        return;
+    }
+    const HandCard pose = draggedPose;
+    DropFromBoard(mouse);
+    dragged = CARD_NONE;
+    draggedStack = -1;
+    DealHand(pose.position, pose.scale);
 }
 
 static void HandleInput(void)
 {
     const Vector2 mouse = GetMousePosition();
-    int x, y;
-    const bool onField = TileAt(mouse, &x, &y);
+    const bool onBoard = CheckCollisionPointRec(mouse, BOARD);
+    const int stack = onBoard ? StackAt(mouse) : -1;
+    const bool ripe = stack >= 0 && StackIsRipe(&farm.stacks[stack]);
+    // A plot disappears if the shovel finishes while you drag it.
+    if (draggedStack >= 0 && farm.stacks[draggedStack].count == 0) {
+        dragged = CARD_NONE;
+        draggedStack = -1;
+    }
     hoveredCard = (dragged == CARD_NONE) ? HandCardAt(mouse) : -1;
 
     if (IsKeyPressed(KEY_SPACE)) paused = !paused;
@@ -560,9 +741,8 @@ static void HandleInput(void)
     if (IsKeyPressed(KEY_THREE)) SelectSpeed(SPEED_SUPER);
 
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-        harvesting = onField;
-        sweepX = x;
-        sweepY = y;
+        harvesting = onBoard && (stack < 0 || ripe);
+        if (stack >= 0 && !ripe) DragFromBoard(stack, mouse);
 
         if (CheckCollisionPointRec(mouse, SpeedButtonRect(0))) paused = !paused;
         for (int i = 0; i < SPEED_COUNT; i++)
@@ -577,7 +757,7 @@ static void HandleInput(void)
         }
     }
 
-    if (harvesting && onField) HarvestAt(x, y);
+    if (harvesting && ripe) HarvestStack(stack);
 
     if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
         harvesting = false;
@@ -592,378 +772,51 @@ static void DrawTextCentered(const char *text, float centerX, float y, int size,
     DrawText(text, (int)centerX - MeasureText(text, size)/2, (int)y, size, color);
 }
 
-static void DrawLeaf(float x, float y, float width, float height, Color color)
+// Draws an icon around its middle. size is the length of its sides, with the empty space around the picture.
+static void DrawIcon(Sprite sprite, float x, float y, float size)
 {
-    DrawEllipse((int)x, (int)y, width, height, color);
+    DrawSprite(sprite, (Rectangle){ x - size/2, y - size/2, size, size });
 }
 
-static void DrawApple(float x, float y, float radius)
+// Draws a plant or crop standing on (x, bottom). size is the height of a ripe one.
+// In its 128 pixel picture it stands 8 above the lower edge and a ripe one is 104 high.
+static void DrawStanding(Sprite sprite, float x, float bottom, float size)
 {
-    DrawLineEx((Vector2){ x, y - radius*0.6f }, (Vector2){ x + radius*0.2f, y - radius*1.5f }, radius*0.25f, WOOD);
-    DrawLeaf(x + radius*0.65f, y - radius*1.25f, radius*0.5f, radius*0.25f, LEAF);
-    DrawCircleV((Vector2){ x - radius*0.35f, y }, radius*0.8f, APPLE);
-    DrawCircleV((Vector2){ x + radius*0.35f, y }, radius*0.8f, APPLE);
-    DrawCircleV((Vector2){ x - radius*0.5f, y - radius*0.25f }, radius*0.2f, Fade(WHITE, 0.7f));
+    DrawIcon(sprite, x, bottom - size*56/104, size*128/104);
 }
 
-// Draws a tree standing on (x, bottom). growth is 0.25 to 1, and the apples show up near the end.
-static void DrawAppleTree(float x, float bottom, float height, float unit, float growth)
-{
-    static const Vector2 APPLES[] = { { -7, -3 }, { 5, -7 }, { 8, 3 }, { -1, 4 } };
-    const float crown = 11*unit*growth;
-    const float y = bottom - height + crown;
-    DrawLineEx((Vector2){ x, bottom }, (Vector2){ x, y }, 5*unit*growth, WOOD);
-    DrawCircleV((Vector2){ x - crown*0.6f, y + crown*0.35f }, crown*0.75f, LEAF_DARK);
-    DrawCircleV((Vector2){ x + crown*0.6f, y + crown*0.35f }, crown*0.75f, LEAF_DARK);
-    DrawCircleV((Vector2){ x, y }, crown, LEAF_DARK);
-    DrawCircleV((Vector2){ x - crown*0.15f, y - crown*0.15f }, crown*0.75f, LEAF);
-    if (growth < 0.6f) return;
-    for (int i = 0; i < 4; i++)
-        DrawCircleV((Vector2){ x + APPLES[i].x*unit*growth, y + APPLES[i].y*unit*growth }, 2.8f*unit*(growth - 0.3f)/0.7f, APPLE);
-}
-
-// Draws a crop standing on (x, bottom). size is its full-grown height, growth is 0 to 1.
+// growth is 0 to 1
 static void DrawCrop(Crop crop, float x, float bottom, float size, float growth)
 {
-    const float height = size*(0.2f + 0.8f*growth);
-    const float unit = size/36;
-
-    if (growth < 0.25f) {
-        DrawLineEx((Vector2){ x, bottom }, (Vector2){ x, bottom - height }, 2*unit, LEAF);
-        DrawLeaf(x - 4*unit, bottom - height, 4*unit, 2*unit, LEAF);
-        DrawLeaf(x + 4*unit, bottom - height, 4*unit, 2*unit, LEAF);
-        return;
-    }
-
-    if (crop == CROP_APPLE) {
-        DrawAppleTree(x, bottom, height, unit, growth);
-    } else if (crop == CROP_WHEAT) {
-        const Color stem = ColorLerp(LEAF, WHEAT, (growth - 0.25f)/0.75f);
-        for (int i = -1; i <= 1; i++) {
-            const Vector2 foot = { x + i*4*unit, bottom };
-            const Vector2 tip = { x + i*10*unit, bottom - height + (i ? 4 : 0)*unit };
-            DrawLineEx(foot, tip, 1.8f*unit, stem);
-            if (growth < 0.6f) continue;
-            for (int grain = 0; grain < 4; grain++) {
-                const float y = tip.y + grain*3.4f*unit;
-                DrawLeaf(tip.x - 1.9f*unit, y, 2.2f*unit, 2.4f*unit, stem);
-                DrawLeaf(tip.x + 1.9f*unit, y, 2.2f*unit, 2.4f*unit, stem);
-            }
-        }
-    } else {
-        DrawLineEx((Vector2){ x, bottom }, (Vector2){ x, bottom - height }, 3*unit, LEAF_DARK);
-        for (int i = 0; i < 3; i++) {
-            const float y = bottom - height*(0.3f + 0.28f*i);
-            const float reach = (13 - 2*i)*unit*growth;
-            DrawLineEx((Vector2){ x, y + 4*unit }, (Vector2){ x - reach, y - 2*unit }, 2.6f*unit, LEAF);
-            DrawLineEx((Vector2){ x, y + 4*unit }, (Vector2){ x + reach, y - 2*unit }, 2.6f*unit, LEAF);
-        }
-        if (growth >= 0.6f) {
-            const float cob = (growth - 0.3f)/0.7f;
-            DrawLeaf(x, bottom - height*0.58f, 5*unit*cob, 10*unit*cob, CORN);
-            DrawLeaf(x - 4*unit*cob, bottom - height*0.48f, 2.6f*unit*cob, 7*unit*cob, LEAF_DARK);
-            DrawLeaf(x + 4*unit*cob, bottom - height*0.48f, 2.6f*unit*cob, 7*unit*cob, LEAF_DARK);
-        }
-    }
+    int stage = (growth >= 1) ? CROP_STAGES - 1 : (int)(growth*(CROP_STAGES - 1));
+    if (stage < 0) stage = 0;
+    DrawStanding((Sprite)(SPRITE_WHEAT_STAGES + (int)crop*CROP_STAGES + stage), x, bottom, size);
 }
 
 // Draws a harvested crop in the same place as DrawCrop.
 static void DrawProduce(Crop crop, float x, float bottom, float size)
 {
-    if (crop == CROP_APPLE) DrawApple(x, bottom - size*0.4f, size*0.3f);
-    else DrawCrop(crop, x, bottom, size, 1);
-}
-
-static void DrawSun(float x, float y, float radius)
-{
-    for (int i = 0; i < 8; i++) {
-        const float angle = i*PI/4;
-        const Vector2 direction = { cosf(angle), sinf(angle) };
-        DrawLineEx((Vector2){ x + direction.x*radius*1.25f, y + direction.y*radius*1.25f },
-                   (Vector2){ x + direction.x*radius*1.75f, y + direction.y*radius*1.75f }, radius*0.3f, SUN);
-    }
-    DrawCircleV((Vector2){ x, y }, radius, SUN);
-}
-
-static void DrawDrop(float x, float y, float radius)
-{
-    DrawTriangle((Vector2){ x, y - radius*2 }, (Vector2){ x - radius*0.88f, y - radius*0.45f },
-                 (Vector2){ x + radius*0.88f, y - radius*0.45f }, WATER);
-    DrawCircleV((Vector2){ x, y }, radius, WATER);
-    DrawCircleV((Vector2){ x - radius*0.35f, y + radius*0.1f }, radius*0.25f, Fade(WHITE, 0.7f));
+    DrawStanding((Sprite)(SPRITE_WHEAT + (int)crop), x, bottom, size);
 }
 
 static void DrawSeed(Crop crop, float x, float y, float radius)
 {
-    const Color COLORS[CROP_COUNT] = { WHEAT, CORN, { 112, 62, 34, 255 } };
-    const Color color = COLORS[crop];
-    if (crop == CROP_CORN) DrawCircleV((Vector2){ x, y }, radius, color);
-    else DrawLeaf(x, y, radius*0.7f, radius*1.3f, color);
-    DrawCircleV((Vector2){ x - radius*0.2f, y - radius*0.3f }, radius*0.25f, Fade(WHITE, 0.6f));
-}
-
-static void DrawShovel(float x, float y, float height)
-{
-    const float unit = height/60;
-    const Color wood = { 168, 112, 60, 255 };
-    const Color steel = { 128, 140, 150, 255 };
-    DrawRectangleRounded((Rectangle){ x - 9*unit, y - 30*unit, 18*unit, 5*unit }, 0.8f, 4, wood);
-    DrawRectangleRec((Rectangle){ x - 2*unit, y - 28*unit, 4*unit, 36*unit }, wood);
-    DrawRectangleRounded((Rectangle){ x - 10*unit, y + 6*unit, 20*unit, 16*unit }, 0.3f, 4, steel);
-    DrawTriangle((Vector2){ x - 10*unit, y + 19*unit }, (Vector2){ x, y + 32*unit },
-                 (Vector2){ x + 10*unit, y + 19*unit }, steel);
-}
-
-static void DrawWateringCan(float x, float y, float height)
-{
-    const float unit = height/60;
-    const Color metal = { 70, 132, 168, 255 };
-    const Color dark = ColorBrightness(metal, -0.3f);
-    DrawRing((Vector2){ x + 20*unit, y + 4*unit }, 12*unit, 17*unit, -100, 100, 24, dark);
-    DrawLineEx((Vector2){ x - 14*unit, y + 20*unit }, (Vector2){ x - 38*unit, y - 14*unit }, 7*unit, metal);
-    DrawLineEx((Vector2){ x - 46*unit, y - 9*unit }, (Vector2){ x - 31*unit, y - 20*unit }, 6*unit, dark);
-    DrawRectangleRounded((Rectangle){ x - 20*unit, y - 14*unit, 42*unit, 42*unit }, 0.2f, 6, metal);
-    DrawRectangleRec((Rectangle){ x - 20*unit, y - 6*unit, 42*unit, 5*unit }, dark);
-    for (int i = 0; i < 3; i++) DrawCircleV((Vector2){ x - (50 - i*7)*unit, y + (4 + (i%2)*9)*unit }, 3*unit, WATER);
-}
-
-static void DrawHoe(float x, float y, float height)
-{
-    const float unit = height/60;
-    const Color wood = { 168, 112, 60, 255 };
-    const Color steel = { 128, 140, 150, 255 };
-    DrawLineEx((Vector2){ x - 22*unit, y + 28*unit }, (Vector2){ x + 14*unit, y - 24*unit }, 5*unit, wood);
-    DrawLineEx((Vector2){ x + 10*unit, y - 27*unit }, (Vector2){ x + 27*unit, y - 15*unit }, 6*unit, steel);
-    DrawLineEx((Vector2){ x + 27*unit, y - 19*unit }, (Vector2){ x + 17*unit, y + 5*unit }, 11*unit, steel);
-}
-
-static void DrawSickle(float x, float y, float height)
-{
-    const float unit = height/60;
-    const Color wood = { 168, 112, 60, 255 };
-    const Color steel = { 128, 140, 150, 255 };
-    // The blade is a crescent: thick in the middle, with a sharp tip.
-    const Vector2 center = { x + 2*unit, y - 6*unit };
-    for (int i = 0; i < 24; i++) {
-        const float from = (100 - i*10)*DEG2RAD;
-        const float to = (100 - (i + 1.3f)*10)*DEG2RAD;
-        const float width = (1.5f + 7*sinf((i + 1)*PI/26))*unit;
-        DrawLineEx((Vector2){ center.x + cosf(from)*21*unit, center.y + sinf(from)*21*unit },
-                   (Vector2){ center.x + cosf(to)*21*unit, center.y + sinf(to)*21*unit }, width, steel);
-    }
-    DrawLineEx((Vector2){ center.x + 1*unit, center.y + 19*unit }, (Vector2){ x - 14*unit, y + 32*unit }, 7*unit, wood);
+    DrawIcon((Sprite)(SPRITE_WHEAT_SEED + (int)crop), x, y, radius*3);
 }
 
 static void DrawCoin(float x, float y, float radius)
 {
-    DrawCircleV((Vector2){ x, y }, radius, (Color){ 176, 122, 24, 255 });
-    DrawCircleV((Vector2){ x, y }, radius*0.82f, SUN);
-    DrawRing((Vector2){ x, y }, radius*0.5f, radius*0.62f, 0, 360, 24, (Color){ 214, 152, 32, 255 });
+    DrawIcon(SPRITE_COIN, x, y, radius*2.2f);
 }
 
-static void DrawSoil(Rectangle area, bool wet)
+// built is 0 to 1
+static void DrawBuilding(Card building, float x, float y, float size, float built)
 {
-    const Color base = wet ? SOIL_WET : SOIL;
-    DrawRectangleRec(area, base);
-    const float row = area.height/4;
-    for (int i = 0; i < 4; i++)
-        DrawRectangleRec((Rectangle){ area.x, area.y + (i + 0.6f)*row, area.width, row*0.3f },
-                         ColorBrightness(base, -0.22f));
+    const Sprite finished = (building == CARD_SEED_VAULT) ? SPRITE_SEED_VAULT : SPRITE_WAREHOUSE;
+    DrawIcon((built < 1) ? (Sprite)(finished + 1) : finished, x, y, size);
 }
 
-// built is 0 to 1. The walls rise first, then the roof goes on.
-static void DrawWarehouse(Rectangle area, float built)
-{
-    const Color wall = { 178, 74, 52, 255 };
-    const Color roof = { 92, 78, 70, 255 };
-    const Color trim = { 246, 232, 204, 255 };
-    const float unit = area.height/40;
-    const float bottom = area.y + area.height - 3*unit;
-    const float left = area.x + 6*unit;
-    const float width = area.width - 12*unit;
-    const float height = 20*unit*fminf(built/0.7f, 1);
-
-    DrawRectangleRec((Rectangle){ left - 2*unit, bottom - unit, width + 4*unit, 3*unit }, (Color){ 150, 142, 130, 255 });
-    DrawRectangleRec((Rectangle){ left, bottom - height, width, height }, wall);
-    for (float x = left + 6*unit; x < left + width; x += 6*unit)
-        DrawLineEx((Vector2){ x, bottom - height }, (Vector2){ x, bottom }, unit, ColorBrightness(wall, -0.2f));
-
-    if (built < 1) {
-        // Scaffolding
-        const Color wood = { 214, 168, 104, 255 };
-        for (int i = 0; i <= 3; i++) {
-            const float x = left + i*width/3;
-            DrawLineEx((Vector2){ x, bottom }, (Vector2){ x, bottom - 25*unit }, 1.6f*unit, wood);
-        }
-        for (int i = 1; i <= 2; i++)
-            DrawLineEx((Vector2){ left - 2*unit, bottom - i*11*unit }, (Vector2){ left + width + 2*unit, bottom - i*11*unit }, 1.6f*unit, wood);
-    }
-    if (built < 0.7f) return;
-
-    const float centerX = left + width/2;
-    const float eaves = bottom - 19*unit;
-    DrawTriangle((Vector2){ centerX, eaves - 15*unit }, (Vector2){ left - 4*unit, eaves },
-                 (Vector2){ left + width + 4*unit, eaves }, roof);
-    if (built < 1) return;
-
-    const Rectangle door = { centerX - 9*unit, bottom - 15*unit, 18*unit, 15*unit };
-    DrawRectangleRec(door, ColorBrightness(wall, -0.35f));
-    DrawLineEx((Vector2){ door.x, door.y }, (Vector2){ door.x + door.width, bottom }, 1.5f*unit, trim);
-    DrawLineEx((Vector2){ door.x + door.width, door.y }, (Vector2){ door.x, bottom }, 1.5f*unit, trim);
-    DrawRectangleLinesEx(door, 1.5f*unit, trim);
-}
-
-// ---------------------------------------------------------------- Field
-
-static void DrawBar(Rectangle tile, float progress, Color color)
-{
-    const Rectangle bar = { tile.x + 4, tile.y + TILE - 7, tile.width - 8, 4 };
-    DrawRectangleRec(bar, Fade(BLACK, 0.45f));
-    DrawRectangleRec((Rectangle){ bar.x, bar.y, bar.width*progress, bar.height }, color);
-}
-
-static Color CardColor(Card card)
-{
-    switch (card) {
-        case CARD_SOIL: return (Color){ 206, 152, 100, 255 };
-        case CARD_WATER: return (Color){ 110, 190, 250, 255 };
-        case CARD_SUN: return SUN;
-        case CARD_SHOVEL:
-        case CARD_WAREHOUSE: return PAPER;
-        default: return WHEAT;
-    }
-}
-
-static void DrawTile(int x, int y)
-{
-    const Tile *tile = &farm.tiles[y][x];
-    const Rectangle area = TileRect(x, y);
-    const float centerX = area.x + TILE/2.0f;
-    const float bottom = area.y + TILE - 7;
-
-    if (tile->stage == STAGE_GRASS || tile->stage == STAGE_WAREHOUSE) {
-        const bool light = (x + y)%2 == 0;
-        DrawRectangleRec(area, light ? (Color){ 132, 184, 84, 255 } : (Color){ 124, 176, 78, 255 });
-        if ((x*7 + y*13)%5 == 0) {
-            const int bladeX = (int)area.x + 8 + (x*11 + y*5)%20;
-            const int bladeY = (int)area.y + 12 + (x*3 + y*17)%16;
-            DrawRectangle(bladeX, bladeY, 2, 6, LEAF);
-            DrawRectangle(bladeX + 4, bladeY + 2, 2, 4, LEAF);
-        }
-    } else {
-        const bool wet = tile->watered || tile->stage == STAGE_GROWING || tile->stage == STAGE_RIPE;
-        DrawSoil((Rectangle){ area.x + 1, area.y + 1, TILE - 2, TILE - 2 }, wet);
-    }
-
-    if (tile->sunCrops > 0) DrawRectangleRec(area, Fade(SUN, 0.18f));
-
-    if (tile->stage == STAGE_SEEDED) {
-        for (int i = -1; i <= 1; i++) DrawSeed(tile->crop, centerX + i*10, area.y + 20, 4);
-    } else if (tile->stage == STAGE_GROWING) {
-        DrawCrop(tile->crop, centerX, bottom, 27, tile->growth);
-        if (tile->applying == CARD_NONE) DrawBar(area, tile->growth, (Color){ 150, 220, 90, 255 });
-    } else if (tile->stage == STAGE_RIPE) {
-        const float pulse = 0.6f + 0.4f*sinf((float)GetTime()*5);
-        DrawCrop(tile->crop, centerX, bottom + 3, 30, 1);
-        DrawRectangleLinesEx(area, 3, Fade(WHITE, pulse));
-    }
-
-    // On top of the crop, with the number of crops the sun has left
-    if (tile->sunCrops > 0) {
-        const char *crops = TextFormat("%d", tile->sunCrops);
-        const float width = MeasureText(crops, 10) + 19.0f;
-        const Rectangle badge = { area.x + TILE - width - 1, area.y + 1, width, 14 };
-        DrawRectangleRounded(badge, 0.4f, 4, Fade(INK, 0.85f));
-        DrawText(crops, (int)badge.x + 3, (int)badge.y + 2, 10, PAPER);
-        DrawSun(badge.x + width - 8, badge.y + 7, 3);
-    }
-
-    // Warehouses cover several squares, so DrawWarehouses draws them.
-    if (tile->applying != CARD_NONE && tile->applying != CARD_WAREHOUSE) {
-        const float duration = CardApplyTime(tile->applying);
-        const float progress = (duration > 0) ? fminf(tile->applyElapsed/duration, 1) : 1;
-        if (tile->applying == CARD_SOIL)
-            DrawSoil((Rectangle){ area.x + 1, area.y + 1, (TILE - 2)*progress, TILE - 2 }, false);
-        else if (tile->applying == CARD_WATER)
-            DrawDrop(centerX, area.y + 12 + 12*progress, 5);
-        else if (tile->applying == CARD_SUN)
-            DrawSun(centerX, area.y + 16, 6);
-        else if (tile->applying == CARD_SHOVEL)
-            DrawShovel(centerX, area.y + 12 + 4*progress, 24);
-        else
-            DrawSeed(CardCrop(tile->applying), centerX, area.y + 8 + 12*progress, 4);
-        DrawBar(area, progress, CardColor(tile->applying));
-    }
-}
-
-static void DrawWarehouses(void)
-{
-    for (int y = 0; y < FARM_SIZE; y++) {
-        for (int x = 0; x < FARM_SIZE; x++) {
-            const Tile *tile = &farm.tiles[y][x];
-            const bool building = tile->applying == CARD_WAREHOUSE;
-            if (tile->part != 0 || (!building && tile->stage != STAGE_WAREHOUSE)) continue;
-
-            const float duration = CardApplyTime(CARD_WAREHOUSE);
-            const float progress = (building && duration > 0) ? fminf(tile->applyElapsed/duration, 1) : 1;
-            Rectangle area = TileRect(x, y);
-            area.width *= WAREHOUSE_TILES;
-            DrawWarehouse(area, building ? fminf(progress, 0.99f) : 1);
-            if (building) DrawBar(area, progress, CardColor(CARD_WAREHOUSE));
-        }
-    }
-}
-
-static Rectangle BlockRect(Block block)
-{
-    const Rectangle corner = TileRect(block.x, block.y);
-    return (Rectangle){ corner.x, corner.y, (float)TILE*block.size, (float)TILE*block.size };
-}
-
-static bool BlockHasRipe(Block block)
-{
-    for (int row = block.y; row < block.y + block.size; row++)
-        for (int column = block.x; column < block.x + block.size; column++)
-            if (farm.tiles[row][column].stage == STAGE_RIPE) return true;
-    return false;
-}
-
-static void DrawField(void)
-{
-    DrawRectangleRounded((Rectangle){ FIELD_X - 8, FIELD_Y - 8, FIELD_SIZE + 16, FIELD_SIZE + 16 }, 0.02f, 6, BORDER);
-    for (int y = 0; y < FARM_SIZE; y++)
-        for (int x = 0; x < FARM_SIZE; x++) DrawTile(x, y);
-    DrawWarehouses();
-
-    int x, y;
-    if (!TileAt(GetMousePosition(), &x, &y)) return;
-    if (dragged != CARD_NONE) {
-        const bool fits = FarmCheckBlock(&farm, x, y, dragged) == NULL;
-        const Block block = FarmBlock(&farm, x, y, CardTool(dragged));
-        Rectangle target = BlockRect(block);
-        if (dragged == CARD_WAREHOUSE) {
-            target.x = TileRect(WarehouseLeft(x), y).x;
-            target.width *= WAREHOUSE_TILES;
-        }
-        if (block.size == 1 || !fits) DrawRectangleRec(target, Fade(fits ? WHITE : BAD, 0.35f));
-        else {
-            // Only the squares that will take the card light up.
-            int left = FarmToolReach(&farm, CardTool(dragged));
-            for (int i = 0; i < block.size*block.size && left > 0; i++) {
-                int column, row;
-                FarmBlockTile(block, x, y, i, &column, &row);
-                if (FarmCheckCard(&farm, column, row, dragged) != NULL) continue;
-                DrawRectangleRec(TileRect(column, row), Fade(WHITE, 0.35f));
-                left--;
-            }
-        }
-        DrawRectangleLinesEx(target, 3, fits ? WHITE : BAD);
-    } else {
-        const Block block = HarvestBlock(x, y);
-        const bool harvest = BlockHasRipe(block);
-        DrawRectangleLinesEx(harvest ? BlockRect(block) : TileRect(x, y), harvest ? 3 : 2, Fade(WHITE, 0.8f));
-    }
-}
+// ---------------------------------------------------------------- Board
 
 static void DrawPopups(void)
 {
@@ -975,7 +828,7 @@ static void DrawPopups(void)
         const char *text = TextFormat("+%d %s  +%d seed%s", popup->harvest.yield,
             (popup->harvest.crop == CROP_APPLE && popup->harvest.yield != 1) ? "Apples" : CROP_NAMES[popup->harvest.crop], popup->harvest.seeds, (popup->harvest.seeds == 1) ? "" : "s");
         const float width = MeasureText(text, 20) + 16.0f;
-        const float x = fminf(fmaxf(popup->position.x, FIELD_X + width/2), FIELD_X + FIELD_SIZE - width/2);
+        const float x = fminf(fmaxf(popup->position.x, BOARD_X + width/2), BOARD_X + BOARD_WIDTH - width/2);
         const float y = fmaxf(popup->position.y - 14 - popup->age*24, 6);
         DrawRectangleRounded((Rectangle){ x - width/2, y - 4, width, 28 }, 0.4f, 6, Fade(INK, 0.85f*alpha));
         DrawTextCentered(text, x, y, 20, Fade(PAPER, alpha));
@@ -988,7 +841,7 @@ static void DrawCardPicture(Card card, float x, float y, float scale)
 {
     switch (card) {
         case CARD_SOIL:
-            DrawSoil((Rectangle){ x - 34*scale, y - 26*scale, 68*scale, 52*scale }, false);
+            DrawIcon(SPRITE_SOIL, x, y, 78*scale);
             break;
         case CARD_WHEAT_SEED:
         case CARD_CORN_SEED:
@@ -997,13 +850,14 @@ static void DrawCardPicture(Card card, float x, float y, float scale)
             DrawSeed(CardCrop(card), x + 20*scale, y + 24*scale, 8*scale);
             DrawSeed(CardCrop(card), x + 36*scale, y + 10*scale, 8*scale);
             break;
-        case CARD_WATER: DrawDrop(x, y + 12*scale, 22*scale); break;
-        case CARD_SUN: DrawSun(x, y, 20*scale); break;
-        case CARD_SHOVEL: DrawShovel(x, y, 84*scale); break;
+        case CARD_WATER: DrawIcon(SPRITE_WATER, x, y, 75*scale); break;
+        case CARD_SUN: DrawIcon(SPRITE_SUN, x, y, 76*scale); break;
+        case CARD_SHOVEL: DrawIcon(SPRITE_SHOVEL, x, y, 95*scale); break;
         case CARD_WHEAT:
         case CARD_CORN:
         case CARD_APPLE: DrawProduce(CardCrop(card), x, y + 38*scale, 78*scale); break;
-        case CARD_WAREHOUSE: DrawWarehouse((Rectangle){ x - 48*scale, y - 24*scale, 96*scale, 48*scale }, 1); break;
+        case CARD_WAREHOUSE:
+        case CARD_SEED_VAULT: DrawBuilding(card, x, y, 96*scale, 1); break;
         default: break;
     }
 }
@@ -1019,55 +873,62 @@ static const char *CardNote(Card card)
     return TextFormat("Takes %gs", CardApplyTime(card));
 }
 
-static void DrawWarehouseCard(void)
+static void DrawBuildingCard(Card building)
 {
-    Rectangle area = WarehouseCardRect();
-    const bool usable = CanBuildWarehouse();
+    Rectangle area = BuildingRect(building);
+    const bool usable = FarmCheckHave(&farm, building) == NULL;
     const bool lifted = usable && dragged == CARD_NONE && CheckCollisionPointRec(GetMousePosition(), area);
     if (lifted) area.y -= 6;
     DrawRectangleRounded((Rectangle){ area.x + 3, area.y + 5, area.width, area.height }, 0.1f, 8, Fade(BLACK, 0.18f));
     DrawRectangleRounded(area, 0.1f, 8, PAPER);
-    DrawRectangleRoundedLinesEx(area, 0.1f, 8, 3, (lifted || dragged == CARD_WAREHOUSE) ? SUN : INK);
+    DrawRectangleRoundedLinesEx(area, 0.1f, 8, 3, (lifted || (dragged == building && draggedStack < 0)) ? SUN : INK);
 
-    const int corn = (int)SettingGet(SET_WAREHOUSE_CORN);
-    const int coins = (int)SettingGet(SET_WAREHOUSE_COINS);
-    const int x = (int)area.x + 172;
-    DrawCardPicture(CARD_WAREHOUSE, area.x + 86, area.y + 47, 1.25f);
-    DrawText(CARD_NAMES[CARD_WAREHOUSE], x, (int)area.y + TITLE_Y, 20, INK);
+    const Crop crop = BuildingCrop(building);
+    const int crops = (int)SettingGet(BuildingSetting(building, SET_WAREHOUSE_CORN));
+    const int coins = (int)SettingGet(BuildingSetting(building, SET_WAREHOUSE_COINS));
+    const float centerX = area.x + area.width/2;
+    DrawTextCentered(CARD_NAMES[building], centerX, area.y + TITLE_Y, 20, INK);
+    DrawCardPicture(building, area.x + 46, area.y + 49, 0.58f);
 
     // What you are short of is red.
-    const char *cornText = TextFormat("%d", corn);
-    const int coinX = x + 22 + MeasureText(cornText, 20) + 28;
-    DrawCrop(CROP_CORN, x + 8.0f, area.y + 60, 26, 1);
-    DrawText(cornText, x + 22, (int)area.y + 39, 20, (farm.crops[CROP_CORN] < corn) ? BAD : INK);
-    DrawCoin(coinX, area.y + 48, 9);
-    DrawText(TextFormat("%d", coins), coinX + 15, (int)area.y + 39, 20, (farm.coins < coins) ? BAD : INK);
+    const int x = (int)area.x + 94;
+    const char *cropText = TextFormat("%d", crops);
+    const int coinX = x + 18 + MeasureText(cropText, 20) + 18;
+    DrawCrop(crop, x + 6.0f, area.y + 60, 26, 1);
+    DrawText(cropText, x + 18, (int)area.y + 39, 20, (farm.crops[crop] < crops) ? BAD : INK);
+    DrawCoin(coinX, area.y + 48, 8);
+    DrawText(TextFormat("%d", coins), coinX + 13, (int)area.y + 39, 20, (farm.coins < coins) ? BAD : INK);
 
-    DrawText(TextFormat("Holds %g, takes %gs", SettingGet(SET_WAREHOUSE_STORAGE), CardApplyTime(CARD_WAREHOUSE)),
-             x, (int)area.y + NOTE_Y, 20, INK_SOFT);
+    DrawTextCentered(TextFormat("Holds %g %s", SettingGet(BuildingSetting(building, SET_WAREHOUSE_STORAGE)),
+        (building == CARD_SEED_VAULT) ? "seeds" : "crops"), centerX, area.y + NOTE_Y, 20, INK_SOFT);
     if (!usable) DrawRectangleRounded(area, 0.1f, 8, Fade(PANEL, 0.6f));
 }
 
-static void DrawStorage(void)
+static void DrawStorage(Card building)
 {
-    const Rectangle area = StorageRect();
-    if (FarmCapacity(&farm) == 0) {
+    const Rectangle area = StorageRect(building);
+    const bool vault = building == CARD_SEED_VAULT;
+    const int capacity = vault ? FarmSeedCapacity(&farm) : FarmCapacity(&farm);
+    if (capacity == 0) {
         DrawRectangleRoundedLinesEx(area, 0.1f, 8, 2, Fade(INK_SOFT, 0.5f));
-        DrawTextCentered("No warehouse", area.x + area.width/2, area.y + area.height/2 - 9, 20, INK_SOFT);
+        DrawTextCentered(vault ? "No seed vault" : "No warehouse", area.x + area.width/2, area.y + area.height/2 - 9, 20, INK_SOFT);
         return;
     }
     DrawRectangleRounded(area, 0.1f, 8, ColorBrightness(PANEL, -0.12f));
     DrawRectangleRoundedLinesEx(area, 0.1f, 8, 3, INK_SOFT);
-    DrawTextCentered(TextFormat("Stored %d/%d", FarmStored(&farm), FarmCapacity(&farm)),
-                     area.x + area.width/2, area.y + 8, 20, INK);
+    int total = 0;
     for (int crop = 0; crop < CROP_COUNT; crop++) {
-        const Rectangle half = StoredCropRect(crop);
-        const int count = farm.crops[crop] - farm.hand[crop];
-        const bool lifted = count > 0 && dragged == CARD_NONE && CheckCollisionPointRec(GetMousePosition(), half);
-        const float centerX = half.x + half.width/2;
-        DrawProduce(crop, centerX, area.y + area.height - (lifted ? 32 : 28), area.height*0.36f);
+        const Rectangle part = StoredRect(building, crop);
+        const int count = StoredCount(building, crop);
+        const bool lifted = count > 0 && dragged == CARD_NONE && CheckCollisionPointRec(GetMousePosition(), part);
+        const float centerX = part.x + part.width/2;
+        const float bottom = area.y + area.height - (lifted ? 32 : 28);
+        total += count;
+        if (vault) DrawSeed(crop, centerX, bottom - 14, 9);
+        else DrawProduce(crop, centerX, bottom, area.height*0.36f);
         DrawTextCentered(TextFormat("%d", count), centerX, area.y + area.height - 24, 20, (count > 0) ? INK : INK_SOFT);
     }
+    DrawTextCentered(TextFormat("%s %d/%d", vault ? "Seeds" : "Crops", total, capacity), area.x + area.width/2, area.y + 8, 20, INK);
 }
 
 static Color CardEdge(Card card)
@@ -1089,8 +950,174 @@ static Color CardPaper(Card card)
     return PAPER;
 }
 
+static Sprite CardSprite(Card card, bool small)
+{
+    const int kind = IsSeedCard(card) ? 1 : IsCropCard(card) ? 2 : 0;
+    return (Sprite)((small ? SPRITE_SMALL_CARD_BASIC : SPRITE_CARD_BASIC) + kind);
+}
+
+static Color RibbonColor(Card card)
+{
+    if (card == CARD_WAREHOUSE) return (Color){ 178, 74, 52, 255 };
+    if (card == CARD_SEED_VAULT) return (Color){ 96, 108, 122, 255 };
+    return IsUnlimitedCard(card) ? CardEdge(card) : ColorLerp(CardEdge(card), CardPaper(card), 0.45f);
+}
+
+// The part of a card that peeks out of a stack. done is 0 to 1 while the card is being applied.
+static void DrawRibbon(Rectangle card, Card type, float done, const char *label)
+{
+    const Color color = RibbonColor(type);
+    const Rectangle ribbon = { card.x + 2, card.y + 2, card.width - 4, STACK_STEP - 2 };
+    DrawRectangleRounded(ribbon, 0.4f, 4, (done < 1) ? ColorLerp(color, PAPER, 0.65f) : color);
+    if (done > 0 && done < 1) DrawRectangleRec((Rectangle){ ribbon.x + 2, ribbon.y, (ribbon.width - 4)*done, ribbon.height }, color);
+    const bool dark = done >= 1 && (type == CARD_SOIL || type == CARD_WATER || type == CARD_SHOVEL || IsBuildingCard(type));
+    DrawTextCentered(label, card.x + card.width/2, card.y + 3, 10, dark ? WHITE : INK);
+}
+
+// What the front card of a plot shows: the soil and what grows on it
+static void DrawPlotPicture(const Stack *stack, Rectangle area)
+{
+    const Card seed = StackSeed(stack);
+    const float centerX = area.x + area.width/2;
+    const float bottom = area.y + area.height;
+    bool wet = false;
+    bool planted = false;
+    for (int i = 0; i < stack->applied; i++) {
+        wet |= stack->cards[i] == CARD_WATER;
+        planted |= IsSeedCard(stack->cards[i]);
+    }
+
+    DrawSprite((stack->sunCrops > 0) ? SPRITE_SKY_SUNNY : SPRITE_SKY, area);
+    if (stack->sunCrops > 0) DrawIcon(SPRITE_SUN, area.x + area.width - 11, area.y + 11, 19);
+    if (stack->applied > 0) DrawSprite(wet ? SPRITE_GROUND_WET : SPRITE_GROUND_DRY, (Rectangle){ area.x, bottom - 22, area.width, 22 });
+    if (!planted) return;
+    if (stack->growth <= 0) for (int i = -1; i <= 1; i++) DrawSeed(CardCrop(seed), centerX + i*14, bottom - 13, 4);
+    else {
+        DrawCrop(CardCrop(seed), centerX, bottom - 10, 50, stack->growth);
+        if (stack->growth >= 1) return;
+        const Rectangle bar = { area.x + 4, bottom - 7, area.width - 8, 4 };
+        DrawRectangleRec(bar, Fade(BLACK, 0.45f));
+        DrawRectangleRec((Rectangle){ bar.x, bar.y, bar.width*stack->growth, bar.height }, (Color){ 150, 220, 90, 255 });
+    }
+}
+
+// Draws cards first to last of a stack, with the first one at the corner.
+static void DrawStackCards(const Stack *stack, int first, int last, Vector2 corner)
+{
+    corner = (Vector2){ roundf(corner.x), roundf(corner.y) };
+    const float height = BOARD_CARD_HEIGHT + (last - first)*(float)STACK_STEP;
+    DrawRectangleRounded((Rectangle){ corner.x + 2, corner.y + 3, BOARD_CARD_WIDTH, height }, 0.1f, 4, Fade(BLACK, 0.2f));
+
+    for (int i = first; i <= last; i++) {
+        const Card card = stack->cards[i];
+        const Rectangle area = StackedCardRect(corner, i - first);
+        const float done = StackProgress(stack, i);
+
+        DrawSprite(CardSprite(card, true), area);
+        const char *label = CARD_NAMES[card];
+        if (card == CARD_SUN && StackIsPlot(stack) && done >= 1) label = TextFormat("Sun x%d", stack->sunCrops);
+        DrawRibbon(area, card, done, label);
+        if (i == last) {
+            const Rectangle picture = { area.x + 4, area.y + STACK_STEP + 2, area.width - 8, area.height - STACK_STEP - 6 };
+            if (StackIsPlot(stack)) DrawPlotPicture(stack, picture);
+            else if (IsBuildingCard(card)) DrawBuilding(card, area.x + area.width/2, picture.y + picture.height/2, 62, done);
+            else DrawCardPicture(card, area.x + area.width/2, picture.y + picture.height/2, 0.55f);
+        }
+    }
+}
+
+// The text on tilted or grown cards needs smoothing, which would only blur the rest.
+static void SmoothText(bool smooth)
+{
+    rlDrawRenderBatchActive();
+    SetTextureFilter(GetFontDefault().texture, smooth ? TEXTURE_FILTER_BILINEAR : TEXTURE_FILTER_POINT);
+}
+
+// Like DrawStackCards, but bigger. grown is 0 to 1.
+static void DrawGrownCards(const Stack *stack, int first, int last, Vector2 corner, float grown)
+{
+    if (grown < 0.02f) {
+        DrawStackCards(stack, first, last, corner);
+        return;
+    }
+    const float scale = 1 + GROWTH*grown;
+    const float x = roundf(corner.x) + BOARD_CARD_WIDTH/2.0f;
+    const float y = roundf(corner.y);     // Downwards, so the card below stays readable
+    SmoothText(true);
+    rlPushMatrix();
+    rlTranslatef(x, y, 0);
+    rlScalef(scale, scale, 1);
+    rlTranslatef(-x, -y, 0);
+    DrawStackCards(stack, first, last, corner);
+    rlPopMatrix();
+    SmoothText(false);
+}
+
+// A thin line around count cards, with the first one at the corner
+static void DrawStackOutline(Vector2 corner, int count, Color color)
+{
+    const Rectangle area = { roundf(corner.x) - 1, roundf(corner.y) - 1, BOARD_CARD_WIDTH + 2, BOARD_CARD_HEIGHT + (count - 1)*(float)STACK_STEP + 2 };
+    DrawRectangleRoundedLinesEx(area, 0.13f, 5, 1.5f, color);
+}
+
+static int DraggedCount(void)
+{
+    return (draggedStack >= 0) ? farm.stacks[draggedStack].count - draggedFirst : 1;
+}
+
+// Shows where the dragged card goes.
+static void DrawDropPreview(void)
+{
+    if (!CheckCollisionPointRec(GetMousePosition(), BOARD)) return;
+    const int target = DropTarget();
+    if (target >= 0) {
+        if (snapStack < 0) DrawStackOutline(stackShown[target], farm.stacks[target].count, BAD);
+        else if (draggedStack < 0) {
+            // The other plots that a tool covers. The card itself shows where it goes.
+            int targets[MAX_STACKS];
+            const int count = FarmTargets(&farm, target, dragged, targets);
+            for (int i = 1; i < count; i++) DrawStackOutline(stackShown[targets[i]], farm.stacks[targets[i]].count, WHITE);
+        }
+        return;
+    }
+    if (draggedStack < 0 && FarmCheckPlace(&farm, dragged) != NULL) return;
+
+    const Vector2 corner = DraggedCorner();
+    float x = corner.x - BOARD_X;
+    float y = corner.y - BOARD_Y;
+    const bool whole = draggedStack >= 0 && draggedFirst == 0;
+    const bool plot = dragged == CARD_SOIL;
+    const float height = BOARD_CARD_HEIGHT + ((plot ? PLOT_CARDS : DraggedCount()) - 1)*(float)STACK_STEP;
+    if (FarmFindRoom(&farm, &x, &y, height, whole ? draggedStack : -1))
+        DrawStackOutline((Vector2){ BOARD_X + x, BOARD_Y + y }, DraggedCount(), Fade(WHITE, 0.4f));
+}
+
+static void DrawBoard(void)
+{
+    DrawRectangleRounded((Rectangle){ BOARD_X - 6, BOARD_Y - 6, BOARD_WIDTH + 12, BOARD_HEIGHT + 12 }, 0.02f, 6, BORDER);
+    DrawSprite(SPRITE_GRASS, BOARD);
+
+    bool empty = true;
+    for (int i = 0; i < MAX_STACKS; i++) {
+        const Stack *stack = &farm.stacks[i];
+        empty &= stack->count == 0;
+        const int shown = (i == draggedStack) ? draggedFirst : stack->count;
+        if (shown == 0) continue;
+        const int grown = (!StackIsPlot(stack) && stackGrownFirst[i] < shown) ? stackGrownFirst[i] : 0;
+        if (grown > 0) DrawStackCards(stack, 0, grown - 1, stackShown[i]);
+        if (StackIsRipe(stack) && stackGrown[i] < 0.02f)
+            DrawStackOutline(stackShown[i], shown, Fade(WHITE, 0.55f + 0.3f*sinf((float)GetTime()*4)));
+        const Rectangle card = StackedCardRect(stackShown[i], grown);
+        DrawGrownCards(stack, grown, shown - 1, (Vector2){ card.x, card.y }, stackGrown[i]);
+    }
+    if (empty && dragged == CARD_NONE)
+        DrawTextCentered("Drag soil here to start a plot", BOARD_X + BOARD_WIDTH/2.0f, BOARD_Y + BOARD_HEIGHT/2.0f - 10, 20, LEAF_DARK);
+
+    if (dragged != CARD_NONE) DrawDropPreview();
+}
+
 // details is false for a card of which only a sliver shows.
-static void DrawHandCard(const HandCard *pose, bool details, bool highlighted)
+static void DrawHandCard(const HandCard *pose, bool details)
 {
     const Card card = pose->card;
     // The next card covers the rest of a sliver, so a huge hand skips drawing it.
@@ -1103,11 +1130,12 @@ static void DrawHandCard(const HandCard *pose, bool details, bool highlighted)
     rlScalef(pose->scale, pose->scale, 1);
 
     if (details) DrawRectangleRounded((Rectangle){ area.x - 2, area.y + 4, area.width + 4, area.height }, roundness, 5, Fade(BLACK, 0.15f));
-    DrawRectangleRounded(area, roundness, 5, CardPaper(card));
+    if (details) DrawSprite(CardSprite(card, false), area);
+    else DrawRectangleRounded(area, roundness, 5, CardPaper(card));
     // The colored edge tells the cards apart when only a sliver shows.
     DrawRectangleRec((Rectangle){ area.x + 2, area.y + 9, 6, area.height - 18 }, CardEdge(card));
     // So does the outline, because in a huge hand there is nothing else to see.
-    DrawRectangleRoundedLinesEx(area, roundness, 5, 2, highlighted ? SUN : details ? INK : ColorBrightness(CardEdge(card), -0.35f));
+    if (!details) DrawRectangleRoundedLinesEx(area, roundness, 5, 2, ColorBrightness(CardEdge(card), -0.35f));
 
     if (details) {
         const float cornerX = area.x + 19;
@@ -1128,13 +1156,6 @@ static void DrawHandCard(const HandCard *pose, bool details, bool highlighted)
     rlPopMatrix();
 }
 
-// The text on tilted cards needs smoothing, which would only blur the rest.
-static void SmoothText(bool smooth)
-{
-    rlDrawRenderBatchActive();
-    SetTextureFilter(GetFontDefault().texture, smooth ? TEXTURE_FILTER_BILINEAR : TEXTURE_FILTER_POINT);
-}
-
 static void DrawHand(void)
 {
     DrawRectangle(0, HAND_TOP - 6, SCREEN_WIDTH, SCREEN_HEIGHT - HAND_TOP + 6, (Color){ 84, 112, 58, 255 });
@@ -1145,9 +1166,9 @@ static void DrawHand(void)
         // Cards that are still sliding into place are drawn in full.
         const bool covered = i + 1 < handCount && hypotf(hand[i + 1].position.x - hand[i].position.x,
             hand[i + 1].position.y - hand[i].position.y) < 12 && hand[i + 1].scale > 0.95f;
-        if (i != hoveredCard) DrawHandCard(&hand[i], !covered, false);
+        if (i != hoveredCard) DrawHandCard(&hand[i], !covered);
     }
-    if (hoveredCard >= 0 && hoveredCard < handCount) DrawHandCard(&hand[hoveredCard], true, true);
+    if (hoveredCard >= 0 && hoveredCard < handCount) DrawHandCard(&hand[hoveredCard], true);
     SmoothText(false);
 
     const int cards = HandTotal();
@@ -1186,9 +1207,7 @@ static void DrawToolCard(Tool tool)
     DrawRectangleRoundedLinesEx(area, 0.1f, 8, 3, lifted ? SUN : border);
     DrawTextCentered(TOOL_NAMES[tool], centerX, area.y + TITLE_Y, 20, INK);
 
-    if (tool == TOOL_WATERING_CAN) DrawWateringCan(pictureX + 4, area.y + 47, 40);
-    else if (tool == TOOL_HOE) DrawHoe(pictureX, area.y + 49, 38);
-    else DrawSickle(pictureX, area.y + 49, 38);
+    DrawIcon((Sprite)(SPRITE_WATERING_CAN + (int)tool), pictureX, area.y + 49, (tool == TOOL_WATERING_CAN) ? 64 : 45);
 
     if (state == TOOL_FOR_SALE) {
         DrawPrice(ToolCoins(tool), centerX, area.y + NOTE_Y, affordable);
@@ -1218,13 +1237,7 @@ static void DrawMarket(void)
     DrawRectangleRoundedLinesEx(area, 0.1f, 8, 3, lifted ? SUN : INK);
     DrawTextCentered("Market", centerX, area.y + TITLE_Y, 20, INK);
 
-    // A stall with a striped awning
-    for (int i = 0; i < 6; i++)
-        DrawRectangleRec((Rectangle){ centerX - 30 + i*10, area.y + 33, 10, 9 }, (i%2 == 0) ? APPLE : WHITE);
-    DrawRectangleRec((Rectangle){ centerX - 28, area.y + 42, 3, 21 }, WOOD);
-    DrawRectangleRec((Rectangle){ centerX + 25, area.y + 42, 3, 21 }, WOOD);
-    DrawRectangleRec((Rectangle){ centerX - 28, area.y + 57, 56, 6 }, WOOD);
-    for (int i = -1; i <= 1; i++) DrawSeed(CROP_APPLE, centerX + i*13, area.y + 51, 5);
+    DrawIcon(SPRITE_MARKET, centerX, area.y + 48, 68);
 
     DrawPrice((int)SettingGet(SET_APPLE_SEED_PRICE), centerX, area.y + NOTE_Y, affordable);
     if (!affordable) DrawRectangleRounded(area, 0.1f, 8, Fade(PANEL, 0.6f));
@@ -1256,14 +1269,34 @@ static void DrawDiscardHalf(bool all)
     DrawText(coins, (int)(centerX - width/2) + 22, (int)area.y + NOTE_Y, 20, INK);
 }
 
+// What the dragged cards from the board are worth on the discard pile
+static int DraggedCoins(void)
+{
+    static Farm trial;
+    if (draggedStack < 0) return 0;
+    trial = farm;
+    return FarmDiscardCards(&trial, draggedStack, draggedFirst);
+}
+
 static void DrawDiscardPile(void)
 {
     const Rectangle area = DiscardRect();
     const float centerX = area.x + area.width/2;
-    const bool open = dragged != CARD_NONE && FarmCheckDiscard(&farm, dragged) == NULL;
+    const int stackCoins = DraggedCoins();
+    const bool open = stackCoins > 0 || (dragged != CARD_NONE && draggedStack < 0 && FarmCheckDiscard(&farm, dragged) == NULL);
 
     DrawRectangleRounded(area, 0.1f, 8, open ? PAPER : ColorBrightness(PANEL, -0.12f));
     DrawRectangleRoundedLinesEx(area, 0.1f, 8, 3, open ? SUN : INK_SOFT);
+    if (stackCoins > 0) {
+        if (CheckCollisionPointRec(GetMousePosition(), area))
+            DrawRectangleRounded((Rectangle){ area.x + 5, area.y + 5, area.width - 10, area.height - 10 }, 0.15f, 6, Fade(SUN, 0.55f));
+        const char *coins = TextFormat("+%d", stackCoins);
+        const float width = MeasureText(coins, 30) + 34.0f;
+        DrawTextCentered("This stack", centerX, area.y + TITLE_Y, 20, INK);
+        DrawCoin(centerX - width/2 + 12, area.y + 55, 12);
+        DrawText(coins, (int)(centerX - width/2) + 34, (int)area.y + 41, 30, INK);
+        return;
+    }
     if (open) {
         DrawDiscardHalf(false);
         DrawDiscardHalf(true);
@@ -1306,39 +1339,47 @@ static void DrawPurse(void)
     DrawText(clock, SIDE_X + SIDE_WIDTH - MeasureText(clock, 20), 114, 20, INK);
 }
 
-static const char *TileNote(int x, int y)
+static const char *PlotNote(const Stack *stack)
 {
-    const Tile *tile = &farm.tiles[y][x];
-    const char *crop = CROP_NAMES[tile->crop];
-    if (tile->applying == CARD_SHOVEL)
-        return TextFormat("Removing soil, %.1fs left", fmaxf(CardApplyTime(CARD_SHOVEL) - tile->applyElapsed, 0));
-    if (tile->applying == CARD_WAREHOUSE)
-        return TextFormat("Building a warehouse, %.1fs left", fmaxf(CardApplyTime(CARD_WAREHOUSE) - tile->applyElapsed, 0));
-    if (tile->applying != CARD_NONE)
-        return TextFormat("Applying %s, %.1fs left", TextToLower(CARD_NAMES[tile->applying]),
-            fmaxf(CardApplyTime(tile->applying) - tile->applyElapsed, 0));
+    const Card applying = StackApplying(stack);
+    if (applying == CARD_SHOVEL) return TextFormat("Removing soil, %.1fs left", fmaxf(CardApplyTime(applying) - stack->applyElapsed, 0));
+    if (applying != CARD_NONE)
+        return TextFormat("Applying %s, %.1fs left", TextToLower(CARD_NAMES[applying]), fmaxf(CardApplyTime(applying) - stack->applyElapsed, 0));
 
-    switch (tile->stage) {
-        case STAGE_GRASS: return "Grass. Drop a soil card here.";
-        case STAGE_SOIL: return tile->watered ? "Watered soil. Ready for a seed." : "Soil. Ready for a seed or water.";
-        case STAGE_SEEDED: return TextFormat("%s seed. Needs water.", crop);
-        case STAGE_GROWING: {
-            const double boost = (tile->sunCrops > 0) ? SettingGet(SET_SUN_BOOST) : 1;
-            const double left = (1 - tile->growth)*SettingGet(CropSetting(tile->crop, SET_WHEAT_GROW_TIME))/boost;
-            return TextFormat("%s, ripe in %.1fs%s", PLANT_NAMES[tile->crop], left, (tile->sunCrops > 0) ? " with sun" : "");
-        }
-        case STAGE_WAREHOUSE: return TextFormat("Warehouse. Holds %g crops.", SettingGet(SET_WAREHOUSE_STORAGE));
-        default: return TextFormat("Ripe %s. Click to harvest.", TextToLower(PLANT_NAMES[tile->crop]));
-    }
+    const Card seed = StackSeed(stack);
+    if (seed == CARD_NONE) return StackHas(stack, CARD_WATER) ? "Watered soil. Needs a seed." : "Soil. Needs a seed and water.";
+    const Crop crop = CardCrop(seed);
+    if (StackIsRipe(stack)) return TextFormat("Ripe %s. Click to harvest.", TextToLower(PLANT_NAMES[crop]));
+    if (!StackIsGrowing(stack)) return TextFormat("%s. Needs water.", CARD_NAMES[seed]);
+    const double boost = (stack->sunCrops > 0) ? SettingGet(SET_SUN_BOOST) : 1;
+    const double left = (1 - stack->growth)*SettingGet(CropSetting(crop, SET_WHEAT_GROW_TIME))/boost;
+    return TextFormat("%s, ripe in %.1fs%s", PLANT_NAMES[crop], left, (stack->sunCrops > 0) ? " with sun" : "");
 }
 
-// NULL if there is no sun on the tile
-static const char *SunNote(int x, int y)
+static void DrawStackStatus(int index)
 {
-    const Tile *tile = &farm.tiles[y][x];
-    if (tile->sunCrops <= 0) return NULL;
-    return TextFormat("Sun for %d %scrop%s%s.", tile->sunCrops, (tile->stage == STAGE_SOIL) ? "more " : "",
-        (tile->sunCrops == 1) ? "" : "s", (tile->stage == STAGE_SOIL) ? "" : ", counting this one");
+    const Stack *stack = &farm.stacks[index];
+    const char *second = "Drag it to move the stack.";
+    if (StackIsPlot(stack)) {
+        DrawText(PlotNote(stack), SIDE_X, STATUS_Y, 20, INK);
+        const bool empty = StackSeed(stack) == CARD_NONE;
+        if (StackIsRipe(stack)) second = "Hold and sweep to harvest more.";
+        if (stack->sunCrops > 0) second = TextFormat("Sun for %d %scrop%s%s.", stack->sunCrops, empty ? "more " : "",
+            (stack->sunCrops == 1) ? "" : "s", empty ? "" : ", counting this one");
+    } else if (StackIsPile(stack)) {
+        DrawText(TextFormat("%d loose card%s.", stack->count, (stack->count == 1) ? "" : "s"), SIDE_X, STATUS_Y, 20, INK);
+        second = "Drag a card to take it and all cards on top of it.";
+    } else {
+        const int card = StackedCardAt(index, GetMousePosition());
+        const Card building = stack->cards[card];
+        const char *note = TextFormat("%s. Holds %g %s.", CARD_NAMES[building], SettingGet(BuildingSetting(building, SET_WAREHOUSE_STORAGE)),
+            (building == CARD_SEED_VAULT) ? "spare seeds" : "crops");
+        if (StackProgress(stack, card) < 1)
+            note = TextFormat("Building a %s, %.1fs left", TextToLower(CARD_NAMES[building]), fmaxf(CardApplyTime(building) - stack->built[card], 0));
+        DrawText(note, SIDE_X, STATUS_Y, 20, INK);
+        second = "Drag it to move it, or stack it on a building.";
+    }
+    DrawText(second, SIDE_X, STATUS_Y + 24, 20, INK_SOFT);
 }
 
 static Tool ToolAt(Vector2 point)
@@ -1351,18 +1392,18 @@ static Tool ToolAt(Vector2 point)
 static const char *ToolNote(Tool tool)
 {
     static const char *const ACTIONS[TOOL_COUNT] = { "Waters", "Plants", "Harvests" };
-    const int size = (int)SettingGet(SET_TOOL_SIZE);
+    const int reach = (int)SettingGet(SET_TOOL_REACH);
     if (farm.tools[tool] == TOOL_FOR_SALE)
-        return TextFormat("%s %d plots at once, %g in total.", ACTIONS[tool], size*size, SettingGet(SET_TOOL_PLOTS));
-    return TextFormat("%s %d plots at once. %d left.", ACTIONS[tool], size*size, farm.toolPlots[tool]);
+        return TextFormat("%s the %d nearest plots, %g in total.", ACTIONS[tool], reach, SettingGet(SET_TOOL_PLOTS));
+    return TextFormat("%s the %d nearest plots. %d left.", ACTIONS[tool], reach, farm.toolPlots[tool]);
 }
 
 static void DrawHandStatus(Card card)
 {
     static const char *const USES[CARD_COUNT] = {
-        [CARD_SOIL] = "Drag it onto grass.",
-        [CARD_WATER] = "Drag it onto a seed, or onto soil before the seed.",
-        [CARD_SUN] = "Drag it onto a crop to make it grow faster.",
+        [CARD_SOIL] = "Drag it onto the board to start a plot.",
+        [CARD_WATER] = "Stack it on soil, before or after the seed.",
+        [CARD_SUN] = "Stack it on soil to make crops grow faster.",
         [CARD_SHOVEL] = "Drag it onto empty soil to remove it.",
     };
     if (IsUnlimitedCard(card)) {
@@ -1373,13 +1414,21 @@ static void DrawHandStatus(Card card)
     const int coins = CardCoins(card);
     DrawText(TextFormat("%s, worth %d coin%s. %d in your hand.", CARD_NAMES[card], coins, (coins == 1) ? "" : "s", HandCount(card)),
              SIDE_X, STATUS_Y, 20, INK);
-    DrawText(IsSeedCard(card) ? "Drag it onto soil." : "Drag it onto the discard pile.", SIDE_X, STATUS_Y + 24, 20, INK_SOFT);
+    DrawText(IsSeedCard(card) ? "Stack it on soil." : "Discard it, or pile it up on the board.", SIDE_X, STATUS_Y + 24, 20, INK_SOFT);
+}
+
+static Card BuildingAt(Vector2 point)
+{
+    for (int i = 0; i < BUILDING_COUNT; i++)
+        if (CheckCollisionPointRec(point, BuildingRect(BUILDINGS[i]))) return BUILDINGS[i];
+    return CARD_NONE;
 }
 
 static void DrawStatus(void)
 {
-    int x, y;
     Tool tool;
+    Card building;
+    int stack;
     if (messageLeft > 0) DrawText(message, SIDE_X, STATUS_Y, 20, messageColor);
     else if ((tool = ToolAt(GetMousePosition())) != TOOL_NONE) {
         static const char *const HINTS[] = { "Click to buy.", "Click to turn on.", "Click to turn off." };
@@ -1394,14 +1443,16 @@ static void DrawStatus(void)
         DrawText(TextFormat("Sells apple seeds for %g coins each.", SettingGet(SET_APPLE_SEED_PRICE)), SIDE_X, STATUS_Y, 20, INK);
         DrawText("Click to buy 1.", SIDE_X, STATUS_Y + 24, 20, INK_SOFT);
     }
-    else if (hoveredCard >= 0 && hoveredCard < handCount) DrawHandStatus(hand[hoveredCard].card);
-    else if (TileAt(GetMousePosition(), &x, &y)) {
-        DrawText(TileNote(x, y), SIDE_X, STATUS_Y, 20, INK);
-        const char *sun = SunNote(x, y);
-        if (sun != NULL) DrawText(sun, SIDE_X, STATUS_Y + 24, 20, INK_SOFT);
+    else if ((building = BuildingAt(GetMousePosition())) != CARD_NONE) {
+        DrawText(TextFormat("Holds %g %s. Takes %gs to build.", SettingGet(BuildingSetting(building, SET_WAREHOUSE_STORAGE)),
+            (building == CARD_SEED_VAULT) ? "seeds" : "crops", CardApplyTime(building)), SIDE_X, STATUS_Y, 20, INK);
+        DrawText((building == CARD_SEED_VAULT) ? "Drag it onto the board. 1 of each seed stays in your hand." : "Drag it onto the board.",
+                 SIDE_X, STATUS_Y + 24, 20, INK_SOFT);
     }
+    else if (hoveredCard >= 0 && hoveredCard < handCount) DrawHandStatus(hand[hoveredCard].card);
+    else if (CheckCollisionPointRec(GetMousePosition(), BOARD) && (stack = StackAt(GetMousePosition())) >= 0) DrawStackStatus(stack);
     else {
-        DrawText("Drag soil, seed, then water. Click ripe crops.", SIDE_X, STATUS_Y, 20, INK_SOFT);
+        DrawText("Stack seed and water on soil. Click ripe crops.", SIDE_X, STATUS_Y, 20, INK_SOFT);
         DrawText("Space: pause    1, 2, 3: speed", SIDE_X, STATUS_Y + 24, 20, INK_SOFT);
     }
 }
@@ -1411,22 +1462,30 @@ static void DrawDraggedCard(void)
     if (dragged == CARD_NONE) return;
     const Vector2 mouse = GetMousePosition();
     // The open discard pile shows what will happen, so don't cover it.
-    if (CheckCollisionPointRec(mouse, DiscardRect()) && FarmCheckDiscard(&farm, dragged) == NULL) return;
+    const bool sellable = (draggedStack >= 0) ? DraggedCoins() > 0 : FarmCheckDiscard(&farm, dragged) == NULL;
+    if (sellable && CheckCollisionPointRec(mouse, DiscardRect())) return;
+    // It looks like a card on the board as soon as it is that small.
+    if (draggedPose.scale < DRAGGED_SCALE*1.1f) {
+        const Stack single = { .cards = { dragged }, .count = 1, .applied = 1, .built = { INFINITY } };
+        const Stack *stack = (draggedStack >= 0) ? &farm.stacks[draggedStack] : &single;
+        DrawGrownCards(stack, (draggedStack >= 0) ? draggedFirst : 0, stack->count - 1, DraggedShown(), 1 - snapped);
+        return;
+    }
     SmoothText(true);
-    DrawHandCard(&draggedPose, true, false);
+    DrawHandCard(&draggedPose, true);
     SmoothText(false);
 }
 
 static void DrawGame(void)
 {
     ClearBackground(PANEL);
-    DrawRectangle(0, 0, FIELD_X + FIELD_SIZE + 16, SCREEN_HEIGHT, (Color){ 104, 142, 70, 255 });
+    DrawRectangle(0, 0, BOARD_X*2 + BOARD_WIDTH, SCREEN_HEIGHT, (Color){ 104, 142, 70, 255 });
 
-    DrawField();
+    DrawBoard();
     if (paused) {
-        DrawRectangleLinesEx((Rectangle){ FIELD_X - 8, FIELD_Y - 8, FIELD_SIZE + 16, FIELD_SIZE + 16 }, 6, BAD);
-        DrawRectangleRounded((Rectangle){ FIELD_X + FIELD_SIZE/2.0f - 60, 4, 120, 32 }, 0.4f, 6, BAD);
-        DrawTextCentered("Paused", FIELD_X + FIELD_SIZE/2.0f, 11, 20, WHITE);
+        DrawRectangleLinesEx((Rectangle){ BOARD_X - 6, BOARD_Y - 6, BOARD_WIDTH + 12, BOARD_HEIGHT + 12 }, 6, BAD);
+        DrawRectangleRounded((Rectangle){ BOARD_X + BOARD_WIDTH/2.0f - 60, 4, 120, 32 }, 0.4f, 6, BAD);
+        DrawTextCentered("Paused", BOARD_X + BOARD_WIDTH/2.0f, 11, 20, WHITE);
     }
 
     DrawText("Farming Cards", SIDE_X, 14, 30, LEAF_DARK);
@@ -1435,11 +1494,13 @@ static void DrawGame(void)
         DrawSpeedButton(i + 1, TextFormat("%s %gx", SPEED_NAMES[i], SettingGet(SET_SPEED_NORMAL + i)),
             !paused && speed == (Speed)i);
     DrawPurse();
-    DrawWarehouseCard();
+    for (int i = 0; i < BUILDING_COUNT; i++) {
+        DrawBuildingCard(BUILDINGS[i]);
+        DrawStorage(BUILDINGS[i]);
+    }
     DrawMarket();
     for (int tool = 0; tool < TOOL_COUNT; tool++) DrawToolCard(tool);
     DrawDiscardPile();
-    DrawStorage();
     DrawStatus();
     DrawHand();
     DrawPopups();
@@ -1458,6 +1519,8 @@ static void NewFarm(void)
     lastDiscarded = CARD_NONE;
     dragged = CARD_NONE;
     draggedFromHand = false;
+    draggedStack = -1;
+    harvesting = false;
     handCount = 0;
     hoveredCard = -1;
     messageLeft = 0;
@@ -1474,6 +1537,7 @@ static void UpdateDrawFrame(void)
     }
 
     UpdateHand(seconds);
+    UpdateBoard(seconds);
 
     // Messages keep running while paused, so they use real time.
     for (int i = 0; i < CROP_COUNT; i++) popups[i].age += seconds;
@@ -1642,6 +1706,7 @@ int main(void)
     SetConfigFlags(FLAG_MSAA_4X_HINT);  // Smooth edges for the tilted cards
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "Farming Cards");
     SetExitKey(KEY_NULL);
+    SpritesLoad();
     NewFarm();
 
 #if defined(PLATFORM_WEB)
@@ -1652,6 +1717,7 @@ int main(void)
     while (!WindowShouldClose()) UpdateDrawFrame();
 #endif
 
+    SpritesUnload();
     CloseWindow();
     return 0;
 }

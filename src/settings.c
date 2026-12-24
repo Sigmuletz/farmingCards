@@ -25,10 +25,15 @@ static Setting settings[SET_COUNT] = {
     [SET_WAREHOUSE_TIME]    = SETTING("warehouseTime",    "Warehouse", "Time to build",     "s", 0, 600, 0.1, 10),
     [SET_WAREHOUSE_STORAGE] = SETTING("warehouseStorage", "Warehouse", "Crops it can hold", "",  0, 9999, 1, 50),
 
+    [SET_VAULT_WHEAT]   = SETTING("vaultWheat",   "Seed vault", "Cost in wheat",     "",  0, 9999, 1, 10),
+    [SET_VAULT_COINS]   = SETTING("vaultCoins",   "Seed vault", "Cost in coins",     "",  0, 9999, 1, 10),
+    [SET_VAULT_TIME]    = SETTING("vaultTime",    "Seed vault", "Time to build",     "s", 0, 600, 0.1, 10),
+    [SET_VAULT_STORAGE] = SETTING("vaultStorage", "Seed vault", "Seeds it can hold", "",  0, 9999, 1, 50),
+
     [SET_WATERING_CAN_COINS] = SETTING("wateringCanCoins", "Tools", "Watering can price in coins", "", 0, 9999, 1, 10),
     [SET_HOE_COINS]          = SETTING("hoeCoins",         "Tools", "Hoe price in coins",          "", 0, 9999, 1, 10),
     [SET_SICKLE_COINS]       = SETTING("sickleCoins",      "Tools", "Sickle price in coins",       "", 0, 9999, 1, 10),
-    [SET_TOOL_SIZE]          = SETTING("toolSize",         "Tools", "Plots per side (2 is 2x2)",   "", 1, 16, 1, 2),
+    [SET_TOOL_REACH]         = SETTING("toolReach",        "Tools", "Plots per action",            "", 1, 64, 1, 4),
     [SET_TOOL_PLOTS]         = SETTING("toolPlots",        "Tools", "Plots before a tool wears out", "", 1, 9999, 1, 20),
 
     [SET_APPLE_SEED_PRICE] = SETTING("appleSeedPrice", "Market", "Apple seed price in coins", "", 0, 9999, 1, 15),

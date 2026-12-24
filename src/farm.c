@@ -2,7 +2,9 @@
 
 #include "settings.h"
 
+#include <math.h>
 #include <stddef.h>
+#include <string.h>
 
 bool IsSeedCard(Card card)
 {
@@ -12,6 +14,21 @@ bool IsSeedCard(Card card)
 bool IsCropCard(Card card)
 {
     return card >= CARD_WHEAT && card <= CARD_APPLE;
+}
+
+bool IsBuildingCard(Card card)
+{
+    return card == CARD_WAREHOUSE || card == CARD_SEED_VAULT;
+}
+
+Crop BuildingCrop(Card card)
+{
+    return (card == CARD_SEED_VAULT) ? CROP_WHEAT : CROP_CORN;
+}
+
+int BuildingSetting(Card card, int warehouseSetting)
+{
+    return warehouseSetting + ((card == CARD_SEED_VAULT) ? SET_VAULT_WHEAT - SET_WAREHOUSE_CORN : 0);
 }
 
 Crop CardCrop(Card card)
@@ -58,7 +75,8 @@ float CardApplyTime(Card card)
         case CARD_WATER: return (float)SettingGet(SET_WATER_TIME);
         case CARD_SUN: return (float)SettingGet(SET_SUN_TIME);
         case CARD_SHOVEL: return (float)SettingGet(SET_SHOVEL_TIME);
-        case CARD_WAREHOUSE: return (float)SettingGet(SET_WAREHOUSE_TIME);
+        case CARD_WAREHOUSE:
+        case CARD_SEED_VAULT: return (float)SettingGet(BuildingSetting(card, SET_WAREHOUSE_TIME));
         default: return 0;
     }
 }
@@ -123,78 +141,115 @@ void FarmReset(Farm *farm, unsigned int randomSeed)
     *farm = (Farm){ .random = randomSeed ? randomSeed : 1 };
     GainCoins(farm, (int)SettingGet(SET_START_COINS));
 
-    for (int y = 0; y < FARM_SIZE; y++)
-        for (int x = 0; x < FARM_SIZE; x++)
-            farm->tiles[y][x].applying = CARD_NONE;
-
     for (int crop = 0; crop < CROP_COUNT; crop++)
         GainSeeds(farm, crop, (int)SettingGet(CropSetting(crop, SET_WHEAT_START_SEEDS)));
 }
 
-static void FinishApplying(Tile *tile)
+bool StackIsPlot(const Stack *stack)
 {
-    switch (tile->applying) {
-        case CARD_SOIL: tile->stage = STAGE_SOIL; break;
-        case CARD_WHEAT_SEED:
-        case CARD_CORN_SEED:
-        case CARD_APPLE_SEED:
-            tile->stage = tile->watered ? STAGE_GROWING : STAGE_SEEDED;
-            tile->watered = false;
-            break;
-        case CARD_WATER:
-            if (tile->stage == STAGE_SOIL) tile->watered = true;
-            else tile->stage = STAGE_GROWING;
-            break;
-        case CARD_SUN: tile->sunCrops = (int)SettingGet(SET_SUN_CROPS); break;
-        case CARD_SHOVEL:
-        case CARD_WAREHOUSE:
-            tile->stage = (tile->applying == CARD_SHOVEL) ? STAGE_GRASS : STAGE_WAREHOUSE;
-            tile->watered = false;
-            tile->sunCrops = 0;
-            break;
-        default: break;
+    return stack->count > 0 && stack->cards[0] == CARD_SOIL;
+}
+
+bool StackIsBuildings(const Stack *stack)
+{
+    return stack->count > 0 && IsBuildingCard(stack->cards[0]);
+}
+
+bool StackIsPile(const Stack *stack)
+{
+    return stack->count > 0 && !StackIsPlot(stack) && !StackIsBuildings(stack);
+}
+
+bool StackIsRipe(const Stack *stack)
+{
+    return StackIsPlot(stack) && stack->growth >= 1;
+}
+
+bool StackHas(const Stack *stack, Card card)
+{
+    for (int i = 0; i < stack->count; i++)
+        if (stack->cards[i] == card) return true;
+    return false;
+}
+
+Card StackSeed(const Stack *stack)
+{
+    for (int i = 0; i < stack->count; i++)
+        if (IsSeedCard(stack->cards[i])) return stack->cards[i];
+    return CARD_NONE;
+}
+
+Card StackApplying(const Stack *stack)
+{
+    return (StackIsPlot(stack) && stack->applied < stack->count) ? stack->cards[stack->applied] : CARD_NONE;
+}
+
+float StackProgress(const Stack *stack, int index)
+{
+    if (StackIsPile(stack) || (StackIsPlot(stack) && index < stack->applied)) return 1;
+    if (StackIsPlot(stack) && index > stack->applied) return 0;
+    const float elapsed = StackIsPlot(stack) ? stack->applyElapsed : stack->built[index];
+    if (isinf(elapsed)) return 1;
+    const float duration = CardApplyTime(stack->cards[index]);
+    return (duration > 0) ? fminf(elapsed/duration, 0.99f) : 0;
+}
+
+bool StackIsGrowing(const Stack *stack)
+{
+    if (!StackIsPlot(stack) || stack->growth >= 1) return false;
+    bool seed = false;
+    bool water = false;
+    for (int i = 0; i < stack->applied; i++) {
+        seed |= IsSeedCard(stack->cards[i]);
+        water |= stack->cards[i] == CARD_WATER;
     }
-    tile->applying = CARD_NONE;
-    tile->applyElapsed = 0;
+    return seed && water;
 }
 
-static void StartApplying(Tile *tile, Card card)
+float StackHeight(const Stack *stack)
 {
-    tile->applying = card;
-    tile->applyElapsed = 0;
-    if (CardApplyTime(card) <= 0) FinishApplying(tile);
+    const int cards = StackIsPlot(stack) ? PLOT_CARDS : stack->count;
+    return BOARD_CARD_HEIGHT + (cards - 1)*(float)STACK_STEP;
 }
 
-static void Grow(Tile *tile, float seconds)
+static void Grow(Stack *stack, float seconds)
 {
-    if (tile->stage != STAGE_GROWING) return;
+    if (!StackIsGrowing(stack)) return;
+    const Crop crop = CardCrop(StackSeed(stack));
+    const float boost = (stack->sunCrops > 0) ? (float)SettingGet(SET_SUN_BOOST) : 1;
+    stack->growth = fminf(stack->growth + seconds*boost/(float)SettingGet(CropSetting(crop, SET_WHEAT_GROW_TIME)), 1);
+}
 
-    const float boost = (tile->sunCrops > 0) ? (float)SettingGet(SET_SUN_BOOST) : 1;
-    tile->growth += seconds*boost/(float)SettingGet(CropSetting(tile->crop, SET_WHEAT_GROW_TIME));
-
-    if (tile->growth >= 1) {
-        tile->growth = 1;
-        tile->stage = STAGE_RIPE;
-        tile->applying = CARD_NONE;
-        tile->applyElapsed = 0;
+// Applies the cards one after the other. With 0 seconds, cards that take no time still finish.
+static void UpdateStack(Stack *stack, float seconds)
+{
+    if (StackIsBuildings(stack)) {
+        for (int i = 0; i < stack->count; i++) {
+            stack->built[i] += seconds;
+            if (stack->built[i] >= CardApplyTime(stack->cards[i])) stack->built[i] = INFINITY;
+        }
+        return;
     }
-}
 
-static void UpdateTile(Tile *tile, float seconds)
-{
-    if (tile->applying != CARD_NONE) {
-        const float left = CardApplyTime(tile->applying) - tile->applyElapsed;
+    Card card;
+    while ((card = StackApplying(stack)) != CARD_NONE) {
+        const float left = fmaxf(CardApplyTime(card) - stack->applyElapsed, 0);
         if (seconds < left) {
-            tile->applyElapsed += seconds;
-        } else {
-            // Split the step where the card finishes, so growth doesn't depend on the frame rate.
-            const float before = (left > 0) ? left : 0;
-            Grow(tile, before);
-            FinishApplying(tile);
-            seconds -= before;
+            stack->applyElapsed += seconds;
+            break;
+        }
+        // Split the step where the card finishes, so growth doesn't depend on the frame rate.
+        Grow(stack, left);
+        seconds -= left;
+        stack->applied++;
+        stack->applyElapsed = 0;
+        if (card == CARD_SUN) stack->sunCrops = (int)SettingGet(SET_SUN_CROPS);
+        if (card == CARD_SHOVEL) {
+            *stack = (Stack){ 0 };
+            return;
         }
     }
-    Grow(tile, seconds);
+    Grow(stack, seconds);
 }
 
 static int CountCrops(const int crops[CROP_COUNT])
@@ -204,6 +259,22 @@ static int CountCrops(const int crops[CROP_COUNT])
     return count;
 }
 
+int FarmOnBoard(const Farm *farm, Card card)
+{
+    int count = 0;
+    for (int i = 0; i < MAX_STACKS; i++) {
+        const Stack *stack = &farm->stacks[i];
+        if (!StackIsPile(stack)) continue;
+        for (int j = 0; j < stack->count; j++) count += stack->cards[j] == card;
+    }
+    return count;
+}
+
+static int StoredCrops(const Farm *farm, Crop crop)
+{
+    return farm->crops[crop] - farm->hand[crop] - FarmOnBoard(farm, CropCard(crop));
+}
+
 int FarmHandSize(const Farm *farm)
 {
     return CountCrops(farm->hand);
@@ -211,16 +282,43 @@ int FarmHandSize(const Farm *farm)
 
 int FarmStored(const Farm *farm)
 {
-    return CountCrops(farm->crops) - FarmHandSize(farm);
+    int count = 0;
+    for (int crop = 0; crop < CROP_COUNT; crop++) count += StoredCrops(farm, crop);
+    return count;
+}
+
+// What all finished buildings of this type can hold
+static int Capacity(const Farm *farm, Card building)
+{
+    int count = 0;
+    for (int i = 0; i < MAX_STACKS; i++) {
+        const Stack *stack = &farm->stacks[i];
+        if (!StackIsBuildings(stack)) continue;
+        for (int j = 0; j < stack->count; j++) count += stack->cards[j] == building && isinf(stack->built[j]);
+    }
+    return count*(int)SettingGet(BuildingSetting(building, SET_WAREHOUSE_STORAGE));
 }
 
 int FarmCapacity(const Farm *farm)
 {
-    int warehouses = 0;
-    for (int y = 0; y < FARM_SIZE; y++)
-        for (int x = 0; x < FARM_SIZE; x++)
-            if (farm->tiles[y][x].stage == STAGE_WAREHOUSE && farm->tiles[y][x].part == 0) warehouses++;
-    return warehouses*(int)SettingGet(SET_WAREHOUSE_STORAGE);
+    return Capacity(farm, CARD_WAREHOUSE);
+}
+
+int FarmSeedCapacity(const Farm *farm)
+{
+    return Capacity(farm, CARD_SEED_VAULT);
+}
+
+int FarmStoredSeeds(const Farm *farm, Crop crop)
+{
+    int room = FarmSeedCapacity(farm);
+    for (int i = 0; ; i++) {
+        int spare = farm->seeds[i] - FarmOnBoard(farm, (Card)(CARD_WHEAT_SEED + i)) - 1;
+        if (spare < 0) spare = 0;
+        if (spare > room) spare = room;
+        if (i == (int)crop) return spare;
+        room -= spare;
+    }
 }
 
 // Moves crops from the hand into free warehouse space, or back out if the warehouses got smaller in Admin.
@@ -230,17 +328,38 @@ static void FillWarehouses(Farm *farm)
     for (int crop = 0; crop < CROP_COUNT && room != 0; crop++) {
         int moved = room;
         if (moved > farm->hand[crop]) moved = farm->hand[crop];
-        if (moved < farm->hand[crop] - farm->crops[crop]) moved = farm->hand[crop] - farm->crops[crop];
+        const int stored = StoredCrops(farm, crop);
+        if (moved < -stored) moved = -stored;
         farm->hand[crop] -= moved;
         room -= moved;
     }
 }
 
-// Crops leave the hand before the warehouses.
+// The cards above it move down.
+static void RemoveCard(Stack *stack, int index)
+{
+    stack->count--;
+    memmove(&stack->built[index], &stack->built[index + 1], (stack->count - index)*sizeof stack->built[0]);
+    memmove(&stack->cards[index], &stack->cards[index + 1], (stack->count - index)*sizeof stack->cards[0]);
+}
+
+// Crops leave the hand first, then the warehouses, then the loose piles.
 static void SpendCrops(Farm *farm, Crop crop, int count)
 {
+    const int fromHand = (farm->hand[crop] < count) ? farm->hand[crop] : count;
+    const int stored = StoredCrops(farm, crop);
+    int fromPiles = count - fromHand - stored;
     farm->crops[crop] -= count;
-    farm->hand[crop] = (farm->hand[crop] > count) ? farm->hand[crop] - count : 0;
+    farm->hand[crop] -= fromHand;
+    for (int i = 0; i < MAX_STACKS; i++) {
+        Stack *stack = &farm->stacks[i];
+        if (!StackIsPile(stack)) continue;
+        for (int j = stack->count - 1; j >= 0 && fromPiles > 0; j--) {
+            if (stack->cards[j] != CropCard(crop)) continue;
+            RemoveCard(stack, j);
+            fromPiles--;
+        }
+    }
     FillWarehouses(farm);
 }
 
@@ -254,89 +373,260 @@ void FarmGive(Farm *farm, int coins, int cropsOfEach)
 void FarmUpdate(Farm *farm, float seconds)
 {
     farm->time += seconds;
-    for (int y = 0; y < FARM_SIZE; y++)
-        for (int x = 0; x < FARM_SIZE; x++)
-            UpdateTile(&farm->tiles[y][x], seconds);
+    for (int i = 0; i < MAX_STACKS; i++) UpdateStack(&farm->stacks[i], seconds);
     FillWarehouses(farm);   // A warehouse may be finished now
 }
 
-int WarehouseLeft(int x)
+static bool IsFree(const Farm *farm, float x, float y, float height, int ignored)
 {
-    // On the last column the warehouse shifts left to stay on the field.
-    return (x > FARM_SIZE - WAREHOUSE_TILES) ? FARM_SIZE - WAREHOUSE_TILES : x;
+    if (x < 0 || y < 0 || x > BOARD_WIDTH - BOARD_CARD_WIDTH || y > BOARD_HEIGHT - height) return false;
+    for (int i = 0; i < MAX_STACKS; i++) {
+        const Stack *stack = &farm->stacks[i];
+        if (stack->count == 0 || i == ignored) continue;
+        if (fabsf(x - stack->x) < BOARD_CARD_WIDTH + STACK_GAP &&
+            y < stack->y + StackHeight(stack) + STACK_GAP && stack->y < y + height + STACK_GAP) return false;
+    }
+    return true;
 }
 
-static const char *CheckWarehouse(const Farm *farm, int x, int y)
+bool FarmFindRoom(const Farm *farm, float *x, float *y, float height, int ignored)
 {
-    for (int part = 0; part < WAREHOUSE_TILES; part++) {
-        const Tile *tile = &farm->tiles[y][WarehouseLeft(x) + part];
-        const bool empty = tile->stage == STAGE_GRASS || tile->stage == STAGE_SOIL;
-        if (!empty || tile->applying != CARD_NONE) return "A warehouse needs 2 empty squares";
+    // Whole pixels, so the drawing stays sharp and stacks that touch exactly don't count as overlapping.
+    const float wantedX = roundf(fminf(fmaxf(*x, 0), BOARD_WIDTH - BOARD_CARD_WIDTH));
+    const float wantedY = roundf(fminf(fmaxf(*y, 0), BOARD_HEIGHT - height));
+
+    // The closest free place either keeps the wanted x or y, or touches a stack or the edge.
+    float columns[2*MAX_STACKS + 3] = { wantedX, 0, BOARD_WIDTH - BOARD_CARD_WIDTH };
+    float rows[2*MAX_STACKS + 3] = { wantedY, 0, BOARD_HEIGHT - height };
+    int count = 3;
+    for (int i = 0; i < MAX_STACKS; i++) {
+        const Stack *stack = &farm->stacks[i];
+        if (stack->count == 0 || i == ignored) continue;
+        columns[count] = stack->x - BOARD_CARD_WIDTH - STACK_GAP;
+        rows[count++] = stack->y - height - STACK_GAP;
+        columns[count] = stack->x + BOARD_CARD_WIDTH + STACK_GAP;
+        rows[count++] = stack->y + StackHeight(stack) + STACK_GAP;
     }
-    if (farm->crops[CROP_CORN] < (int)SettingGet(SET_WAREHOUSE_CORN)) return "Not enough corn for a warehouse";
-    if (farm->coins < (int)SettingGet(SET_WAREHOUSE_COINS)) return "Not enough coins for a warehouse";
+
+    float best = INFINITY;
+    for (int row = 0; row < count; row++) {
+        for (int column = 0; column < count; column++) {
+            const float distance = hypotf(columns[column] - wantedX, rows[row] - wantedY);
+            if (distance >= best || !IsFree(farm, columns[column], rows[row], height, ignored)) continue;
+            best = distance;
+            *x = columns[column];
+            *y = rows[row];
+        }
+    }
+    return best < INFINITY;
+}
+
+// Moves a stack that grew, if it now overlaps another one. On a full board it stays.
+static void Settle(Farm *farm, int index)
+{
+    Stack *stack = &farm->stacks[index];
+    FarmFindRoom(farm, &stack->x, &stack->y, StackHeight(stack), index);
+}
+
+// Returns a new stack without cards, or -1 if there is no room.
+static int NewStack(Farm *farm, float x, float y, float height)
+{
+    if (!FarmFindRoom(farm, &x, &y, height, -1)) return -1;
+    for (int i = 0; i < MAX_STACKS; i++) {
+        if (farm->stacks[i].count > 0) continue;
+        farm->stacks[i] = (Stack){ .x = x, .y = y };
+        return i;
+    }
+    return -1;
+}
+
+const char *FarmCheckHave(const Farm *farm, Card card)
+{
+    if (IsSeedCard(card)) return (farm->seeds[CardCrop(card)] > FarmOnBoard(farm, card)) ? NULL : "No seeds left";
+    if (IsCropCard(card)) return (farm->crops[CardCrop(card)] > FarmOnBoard(farm, card)) ? NULL : "No crops left";
+    if (IsBuildingCard(card)) {
+        if (farm->crops[BuildingCrop(card)] < (int)SettingGet(BuildingSetting(card, SET_WAREHOUSE_CORN)))
+            return "Not enough crops for this building";
+        if (farm->coins < (int)SettingGet(BuildingSetting(card, SET_WAREHOUSE_COINS))) return "Not enough coins for this building";
+    }
     return NULL;
 }
 
-const char *FarmCheckCard(const Farm *farm, int x, int y, Card card)
+const char *FarmCheckPlace(const Farm *farm, Card card)
 {
-    if (x < 0 || y < 0 || x >= FARM_SIZE || y >= FARM_SIZE) return "Drop cards on the field";
-    if (IsCropCard(card)) return "Crops go on the discard pile";
-
-    if (card == CARD_WAREHOUSE) return CheckWarehouse(farm, x, y);
-
-    const Tile *tile = &farm->tiles[y][x];
-    if (tile->applying != CARD_NONE) return "Still busy with the last card";
-    if (tile->stage == STAGE_RIPE) return "Harvest this crop first";
-    if (tile->stage == STAGE_WAREHOUSE) return "There is a warehouse here";
-
-    switch (card) {
-        case CARD_SOIL:
-            return (tile->stage == STAGE_GRASS) ? NULL : "There is soil here already";
-        case CARD_WHEAT_SEED:
-        case CARD_CORN_SEED:
-        case CARD_APPLE_SEED:
-            if (tile->stage == STAGE_GRASS) return "Seeds need soil first";
-            if (tile->stage != STAGE_SOIL) return "There is a seed here already";
-            return (farm->seeds[CardCrop(card)] > 0) ? NULL : "No seeds left";
-        case CARD_WATER:
-            if (tile->stage == STAGE_GRASS) return "Water needs soil first";
-            return (tile->stage == STAGE_GROWING || tile->watered) ? "Already watered" : NULL;
-        case CARD_SUN:
-            if (tile->stage < STAGE_SEEDED) return "Plant a seed first";
-            return (tile->sunCrops > 0) ? "Already sunny" : NULL;
-        case CARD_SHOVEL:
-            if (tile->stage == STAGE_GRASS) return "There is no soil to remove";
-            return (tile->stage == STAGE_SOIL) ? NULL : "Only empty soil can be removed";
-        default:
-            return "No card";
-    }
+    if (card == CARD_SHOVEL) return "Drop the shovel on empty soil";
+    return FarmCheckHave(farm, card);
 }
 
-bool FarmPlaceCard(Farm *farm, int x, int y, Card card)
+const char *FarmCheckStack(const Farm *farm, int index, Card card)
 {
-    if (FarmCheckCard(farm, x, y, card) != NULL) return false;
+    if (index < 0 || index >= MAX_STACKS || farm->stacks[index].count == 0) return "Drop it on a stack";
+    const Stack *stack = &farm->stacks[index];
+
+    if (StackIsBuildings(stack)) {
+        if (!IsBuildingCard(card)) return "Only buildings go on a building";
+        return (stack->count < MAX_STACK_CARDS) ? NULL : "This stack is full";
+    }
+    if (card == CARD_SOIL || IsBuildingCard(card)) return "This card starts its own stack";
+    if (StackIsPile(stack)) {
+        if (card == CARD_SHOVEL) return "Drop the shovel on empty soil";
+        return (stack->count < MAX_STACK_CARDS) ? NULL : "This stack is full";
+    }
+
+    if (IsCropCard(card)) return "Crops don't grow on soil. Plant a seed.";
+    if (StackIsRipe(stack)) return "Harvest this crop first";
+    if (StackHas(stack, CARD_SHOVEL)) return "This soil is being removed";
+    if (IsSeedCard(card)) return (StackSeed(stack) == CARD_NONE) ? NULL : "There is a seed here already";
+    if (card == CARD_SHOVEL) return (StackSeed(stack) == CARD_NONE) ? NULL : "Only empty soil can be removed";
+    if (!StackHas(stack, card)) return NULL;
+    return (card == CARD_WATER) ? "Already watered" : "Already sunny";
+}
+
+// Puts a card on top. The caller has checked that it can go there.
+static void PushCard(Farm *farm, int index, Card card)
+{
+    Stack *stack = &farm->stacks[index];
+    stack->built[stack->count] = 0;
+    stack->cards[stack->count++] = card;
+    if (!StackIsPlot(stack)) {
+        Settle(farm, index);
+        return;
+    }
     farm->cardsUsed[card]++;
+    if (IsSeedCard(card)) farm->seeds[CardCrop(card)]--;    // Planted
+    UpdateStack(stack, 0);
+}
 
-    if (card == CARD_WAREHOUSE) {
-        SpendCrops(farm, CROP_CORN, (int)SettingGet(SET_WAREHOUSE_CORN));
-        farm->coins -= (int)SettingGet(SET_WAREHOUSE_COINS);
-        CountTrade(&farm->trades.boughtCards[card], 1, (int)SettingGet(SET_WAREHOUSE_COINS));
-        for (int part = 0; part < WAREHOUSE_TILES; part++) {
-            Tile *tile = &farm->tiles[y][WarehouseLeft(x) + part];
-            tile->part = part;
-            StartApplying(tile, card);
+// A crop on the board comes from the hand, or from a warehouse if there is none in the hand.
+// A building is paid for.
+static void PlayFromHand(Farm *farm, int index, Card card)
+{
+    PushCard(farm, index, card);
+    if (IsBuildingCard(card)) {
+        const int coins = (int)SettingGet(BuildingSetting(card, SET_WAREHOUSE_COINS));
+        farm->cardsUsed[card]++;
+        farm->coins -= coins;
+        CountTrade(&farm->trades.boughtCards[card], 1, coins);
+        SpendCrops(farm, BuildingCrop(card), (int)SettingGet(BuildingSetting(card, SET_WAREHOUSE_CORN)));
+        UpdateStack(&farm->stacks[index], 0);
+    }
+    if (!IsCropCard(card)) return;
+    if (farm->hand[CardCrop(card)] > 0) farm->hand[CardCrop(card)]--;
+    FillWarehouses(farm);
+}
+
+int FarmPlaceCard(Farm *farm, float x, float y, Card card)
+{
+    if (FarmCheckPlace(farm, card) != NULL) return -1;
+    const int index = NewStack(farm, x, y, StackHeight(&(Stack){ .cards = { card }, .count = 1 }));
+    if (index < 0) return -1;
+
+    PlayFromHand(farm, index, card);
+    return index;
+}
+
+static bool IsTarget(const Farm *farm, int index, Card card)
+{
+    return (card == CARD_NONE) ? StackIsRipe(&farm->stacks[index]) : FarmCheckStack(farm, index, card) == NULL;
+}
+
+int FarmTargets(const Farm *farm, int index, Card card, int targets[MAX_STACKS])
+{
+    if (index < 0 || index >= MAX_STACKS || !IsTarget(farm, index, card)) return 0;
+    if (card != CARD_NONE && FarmCheckHave(farm, card) != NULL) return 0;
+    targets[0] = index;
+
+    const Tool tool = (card == CARD_NONE) ? TOOL_SICKLE : CardTool(card);
+    if (tool == TOOL_NONE || farm->tools[tool] != TOOL_ON || !StackIsPlot(&farm->stacks[index])) return 1;
+    int most = (int)SettingGet(SET_TOOL_REACH);
+    if (most > farm->toolPlots[tool]) most = farm->toolPlots[tool];
+    if (card != CARD_NONE && IsSeedCard(card)) {
+        const int seeds = farm->seeds[CardCrop(card)] - FarmOnBoard(farm, card);
+        if (most > seeds) most = seeds;
+    }
+
+    int count = 1;
+    bool taken[MAX_STACKS] = { false };
+    taken[index] = true;
+    while (count < most) {
+        int nearest = -1;
+        float best = INFINITY;
+        for (int i = 0; i < MAX_STACKS; i++) {
+            const Stack *stack = &farm->stacks[i];
+            if (taken[i] || !StackIsPlot(stack) || !IsTarget(farm, i, card)) continue;
+            const float distance = hypotf(stack->x - farm->stacks[index].x, stack->y - farm->stacks[index].y);
+            if (distance >= best) continue;
+            best = distance;
+            nearest = i;
         }
-        return true;
+        if (nearest < 0) break;
+        taken[nearest] = true;
+        targets[count++] = nearest;
+    }
+    return count;
+}
+
+int FarmMoveCards(Farm *farm, int index, int first, float x, float y)
+{
+    Stack *stack = &farm->stacks[index];
+    if (stack->count == 0) return -1;
+    if (StackIsPlot(stack) || first == 0) {
+        if (!FarmFindRoom(farm, &x, &y, StackHeight(stack), index)) return -1;
+        stack->x = x;
+        stack->y = y;
+        return index;
     }
 
-    Tile *tile = &farm->tiles[y][x];
-    if (IsSeedCard(card)) {
-        tile->crop = CardCrop(card);
-        farm->seeds[tile->crop]--;
+    const int moved = stack->count - first;
+    const int target = NewStack(farm, x, y, BOARD_CARD_HEIGHT + (moved - 1)*(float)STACK_STEP);
+    if (target < 0) return -1;
+    memcpy(farm->stacks[target].cards, &stack->cards[first], moved*sizeof stack->cards[0]);
+    memcpy(farm->stacks[target].built, &stack->built[first], moved*sizeof stack->built[0]);
+    farm->stacks[target].count = moved;
+    stack->count = first;
+    return target;
+}
+
+const char *FarmCheckRestack(const Farm *farm, int index, int first, int target)
+{
+    const Stack *stack = &farm->stacks[index];
+    if (StackIsPlot(stack)) return "This stack stays on its own";
+    if (index == target) return NULL;
+
+    // One card that fits is enough. Otherwise the lowest card gives the reason.
+    for (int i = first; i < stack->count; i++)
+        if (FarmCheckStack(farm, target, stack->cards[i]) == NULL) return NULL;
+    return FarmCheckStack(farm, target, stack->cards[first]);
+}
+
+int FarmRestackCards(Farm *farm, int index, int first, int target)
+{
+    Stack *stack = &farm->stacks[index];
+    if (index == target || StackIsPlot(stack)) return 0;
+    int moved = 0;
+    for (int i = first; i < stack->count; ) {
+        const Card card = stack->cards[i];
+        if (FarmCheckStack(farm, target, card) != NULL) {
+            i++;
+            continue;
+        }
+        const float built = stack->built[i];
+        RemoveCard(stack, i);
+        PushCard(farm, target, card);
+        if (IsBuildingCard(card)) farm->stacks[target].built[farm->stacks[target].count - 1] = built;
+        moved++;
     }
-    StartApplying(tile, card);
-    return true;
+    return moved;
+}
+
+void FarmTakeCards(Farm *farm, int index, int first)
+{
+    Stack *stack = &farm->stacks[index];
+    if (!StackIsPile(stack)) return;
+    for (int i = first; i < stack->count; i++)
+        if (IsCropCard(stack->cards[i])) farm->hand[CardCrop(stack->cards[i])]++;
+    stack->count = first;
+    FillWarehouses(farm);
 }
 
 const char *FarmCheckBuyTool(const Farm *farm, Tool tool)
@@ -386,68 +676,22 @@ static void WearTool(Farm *farm, Tool tool, int tiles)
     if (farm->toolPlots[tool] <= 0) farm->tools[tool] = TOOL_FOR_SALE;
 }
 
-Block FarmBlock(const Farm *farm, int x, int y, Tool tool)
+int FarmStackCard(Farm *farm, int index, Card card)
 {
-    const bool on = tool != TOOL_NONE && farm->tools[tool] == TOOL_ON;
-    const int size = on ? (int)SettingGet(SET_TOOL_SIZE) : 1;
-    // At the right and bottom edges the block shifts to stay on the field.
-    const int last = FARM_SIZE - size;
-    return (Block){ (x > last) ? last : x, (y > last) ? last : y, size };
+    int targets[MAX_STACKS];
+    const int count = FarmTargets(farm, index, card, targets);
+    const bool plot = count > 0 && StackIsPlot(&farm->stacks[index]);
+    for (int i = 0; i < count; i++) PlayFromHand(farm, targets[i], card);
+    if (plot) WearTool(farm, CardTool(card), count);
+    return count;
 }
 
-void FarmBlockTile(Block block, int x, int y, int index, int *tileX, int *tileY)
+bool FarmHarvest(Farm *farm, int index, Harvest *result)
 {
-    const int first = (y - block.y)*block.size + x - block.x;
-    if (index == 0) index = first;
-    else if (index <= first) index--;
-    *tileX = block.x + index%block.size;
-    *tileY = block.y + index/block.size;
-}
+    if (index < 0 || index >= MAX_STACKS || !StackIsRipe(&farm->stacks[index])) return false;
 
-int FarmToolReach(const Farm *farm, Tool tool)
-{
-    return (tool != TOOL_NONE && farm->tools[tool] == TOOL_ON) ? farm->toolPlots[tool] : 1;
-}
-
-const char *FarmCheckBlock(const Farm *farm, int x, int y, Card card)
-{
-    // The tile under the pointer gives the reason if no tile can take the card.
-    const char *problem = FarmCheckCard(farm, x, y, card);
-    if (problem == NULL || x < 0 || y < 0 || x >= FARM_SIZE || y >= FARM_SIZE) return problem;
-
-    const Block block = FarmBlock(farm, x, y, CardTool(card));
-    for (int row = block.y; row < block.y + block.size; row++)
-        for (int column = block.x; column < block.x + block.size; column++)
-            if (FarmCheckCard(farm, column, row, card) == NULL) return NULL;
-    return problem;
-}
-
-int FarmPlaceBlock(Farm *farm, int x, int y, Card card)
-{
-    if (FarmCheckBlock(farm, x, y, card) != NULL) return 0;
-
-    // The tile under the pointer goes first, in case the seeds or the tool run out before the last one.
-    const Tool tool = CardTool(card);
-    const Block block = FarmBlock(farm, x, y, tool);
-    const int reach = FarmToolReach(farm, tool);
-    int placed = 0;
-    for (int i = 0; i < block.size*block.size && placed < reach; i++) {
-        int column, row;
-        FarmBlockTile(block, x, y, i, &column, &row);
-        if (FarmPlaceCard(farm, column, row, card)) placed++;
-    }
-    WearTool(farm, tool, placed);
-    return placed;
-}
-
-bool FarmHarvest(Farm *farm, int x, int y, Harvest *result)
-{
-    if (x < 0 || y < 0 || x >= FARM_SIZE || y >= FARM_SIZE) return false;
-
-    Tile *tile = &farm->tiles[y][x];
-    if (tile->stage != STAGE_RIPE) return false;
-
-    const Crop crop = tile->crop;
+    Stack *stack = &farm->stacks[index];
+    const Crop crop = CardCrop(StackSeed(stack));
     *result = (Harvest){
         .crop = crop,
         .seeds = RollSeeds(farm, crop),
@@ -459,36 +703,43 @@ bool FarmHarvest(Farm *farm, int x, int y, Harvest *result)
 
     // The soil stays until it is removed with the shovel, and the sun until it runs out.
     // The next crop needs its own seed and water.
-    const int sunCrops = (tile->sunCrops > 0) ? tile->sunCrops - 1 : 0;
-    *tile = (Tile){ .stage = STAGE_SOIL, .applying = CARD_NONE, .sunCrops = sunCrops };
+    if (stack->sunCrops > 0) stack->sunCrops--;
+    stack->growth = 0;
+    for (int i = stack->count - 1; i >= 0; i--) {
+        const Card card = stack->cards[i];
+        const bool applied = i < stack->applied;
+        const bool usedUp = IsSeedCard(card) || card == CARD_WATER || (card == CARD_SUN && applied && stack->sunCrops == 0);
+        if (!usedUp) continue;
+        RemoveCard(stack, i);
+        if (applied) stack->applied--;
+    }
     return true;
 }
 
-int FarmHarvestBlock(Farm *farm, Block block, int x, int y, Harvest results[CROP_COUNT])
+int FarmHarvestAround(Farm *farm, int index, Harvest results[CROP_COUNT])
 {
     for (int crop = 0; crop < CROP_COUNT; crop++) results[crop] = (Harvest){ .crop = crop };
 
-    const int reach = FarmToolReach(farm, TOOL_SICKLE);
-    int harvested = 0;
-    for (int i = 0; i < block.size*block.size && harvested < reach; i++) {
-        int column, row;
+    int targets[MAX_STACKS];
+    const int count = FarmTargets(farm, index, CARD_NONE, targets);
+    for (int i = 0; i < count; i++) {
         Harvest harvest;
-        FarmBlockTile(block, x, y, i, &column, &row);
-        if (!FarmHarvest(farm, column, row, &harvest)) continue;
+        FarmHarvest(farm, targets[i], &harvest);
         results[harvest.crop].seeds += harvest.seeds;
         results[harvest.crop].yield += harvest.yield;
-        harvested++;
     }
-    WearTool(farm, TOOL_SICKLE, harvested);
-    return harvested;
+    WearTool(farm, TOOL_SICKLE, count);
+    return count;
 }
 
 int FarmDiscardable(const Farm *farm, Card card)
 {
-    if (IsCropCard(card)) return farm->crops[CardCrop(card)];
+    if (!IsSeedCard(card) && !IsCropCard(card)) return 0;
+    const int piled = FarmOnBoard(farm, card);
+    if (IsCropCard(card)) return farm->crops[CardCrop(card)] - piled;
     // The last seed stays, because wheat and corn can't be bought back.
-    if (IsSeedCard(card) && farm->seeds[CardCrop(card)] > 1) return farm->seeds[CardCrop(card)] - 1;
-    return 0;
+    const int seeds = farm->seeds[CardCrop(card)];
+    return seeds - ((piled > 0) ? piled : (seeds > 0) ? 1 : 0);
 }
 
 const char *FarmCheckDiscard(const Farm *farm, Card card)
@@ -496,6 +747,14 @@ const char *FarmCheckDiscard(const Farm *farm, Card card)
     if (!IsSeedCard(card) && !IsCropCard(card)) return "Only seeds and crops give coins";
     if (FarmDiscardable(farm, card) > 0) return NULL;
     return IsSeedCard(card) ? "Keep your last seed to plant" : "Nothing to discard";
+}
+
+static int EarnCoins(Farm *farm, Card card, int count)
+{
+    const int earned = count*CardCoins(card);
+    GainCoins(farm, earned);
+    CountTrade(&farm->trades.sold[card], count, earned);
+    return earned;
 }
 
 int FarmDiscard(Farm *farm, Card card, int count)
@@ -507,8 +766,23 @@ int FarmDiscard(Farm *farm, Card card, int count)
     if (IsSeedCard(card)) farm->seeds[CardCrop(card)] -= count;
     else SpendCrops(farm, CardCrop(card), count);
 
-    const int earned = count*CardCoins(card);
-    GainCoins(farm, earned);
-    CountTrade(&farm->trades.sold[card], count, earned);
+    return EarnCoins(farm, card, count);
+}
+
+int FarmDiscardCards(Farm *farm, int index, int first)
+{
+    Stack *stack = &farm->stacks[index];
+    if (!StackIsPile(stack)) return 0;
+    int earned = 0;
+    for (int i = stack->count - 1; i >= first; i--) {
+        const Card card = stack->cards[i];
+        // The last seed stays here too. Water and sun are worth nothing.
+        if (IsSeedCard(card)) {
+            if (farm->seeds[CardCrop(card)] <= 1) continue;
+            farm->seeds[CardCrop(card)]--;
+        } else if (IsCropCard(card)) farm->crops[CardCrop(card)]--;
+        RemoveCard(stack, i);
+        if (CardCoins(card) > 0) earned += EarnCoins(farm, card, 1);
+    }
     return earned;
 }
