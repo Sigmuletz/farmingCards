@@ -3,6 +3,8 @@
 A card battler with a farming theme and growing crops. It is written in C with
 [raylib](https://www.raylib.com/) 6.0 and runs in a web page.
 
+**[Play it in your browser](https://sigmuletz.github.io/farmingCards/)**
+
 The first farming loop is playable. Fighting is not designed yet.
 
 ## How to play
@@ -123,8 +125,10 @@ The build was tested with Emscripten 7.0.5.
    python -m http.server 8000 -d build/web
    ```
 
-To put the game online, upload `index.html`, `index.js` and `index.wasm` from
-`build/web` to any static web host.
+Every push to `main` builds the game and puts it on GitHub Pages, with
+`.github/workflows/pages.yml`. In the repository settings, under **Pages**, the
+source has to be **GitHub Actions**. To host it somewhere else, upload
+`index.html`, `index.js` and `index.wasm` from `build/web` to any static web host.
 
 ## Build for desktop
 
