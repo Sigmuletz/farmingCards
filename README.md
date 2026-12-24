@@ -40,19 +40,26 @@ top. Stacks never overlap, so a card dropped too close to one lands beside it.
 7. The soil stays for the next crop. Drag the **shovel** onto a plot without a
    seed to remove it, together with any water and sun on it.
 8. Drag spare seeds and crops onto the **discard pile** for coins. For cards from
-   your hand, the left half takes one card and the right half takes all of them.
+   your hand or from storage, the left half takes the ones you drag and the right
+   half takes all of that type.
    Wheat and corn give 2 coins each and their seeds give 1. Apples give 3 and apple
    seeds give 5. Your last seed of each crop always stays.
 9. Every seed and every harvested crop is a card in your hand. The hand sorts
    itself by type. You can hold as many cards as you like, but they get squeezed
    together until they are hard to pick out. Let go of a card over the hand to
-   put it back.
-10. Drag a **warehouse** from the shop onto the board to take up to 50 crops out of
-    your hand. It costs 10 corn and 10 coins. A **seed vault** costs 10 wheat and
-    10 coins and stores up to 50 spare seeds. One seed of each kind stays in your
-    hand, and the next one follows when you plant it. Both take 10 seconds to build
-    and can't be removed. Drag crops or seeds from the boxes below them to discard
-    them or to put them on the board.
+   put it back. Hold **Shift** while you drag to take 5 of the same seed or crop.
+10. Drag a **warehouse** from the shop onto the board to store up to 50 crops. It
+    costs 10 corn and 10 coins. A **seed vault** costs 10 wheat and 10 coins and
+    stores up to 50 seeds. Both take 10 seconds to build and can't be removed.
+    - Nothing goes in by itself. Drop crops or seeds on the building to store
+      them, from your hand or from a pile on the board.
+    - **Shift-drag** the building to pull out 5 cards. On its front card you pick
+      the crop by its picture. Dragging without Shift moves the building.
+    - The boxes in the shop show everything you stored. Drag a crop or seed there
+      to pull out 1, or Shift-drag for 5.
+
+    Let go of the cards over your hand, the board or the discard pile. Anywhere
+    else they go back into storage.
 11. Tools cost 10 coins each. Click one to buy it, and click it again to turn it
     off or on. While it is on, one action covers 4 plots: the one you use it on
     and the 3 nearest others that can take it.

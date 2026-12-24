@@ -171,7 +171,7 @@ static void TestPlacing(void)
             CHECK(fabsf(a->x - b->x) >= BOARD_CARD_WIDTH || a->y >= b->y + StackHeight(b) || b->y >= a->y + StackHeight(a));
         }
     }
-    farm.crops[CROP_CORN] = farm.hand[CROP_CORN] = 10;
+    farm.crops[CROP_CORN] = 10;
     farm.coins = 10;
     CHECK(FarmPlaceCard(&farm, 0, 0, CARD_WAREHOUSE) < 0);
     CHECK(farm.crops[CROP_CORN] == 10 && farm.coins == 10);     // A refusal costs nothing
@@ -189,13 +189,13 @@ static void TestPiles(void)
 {
     Farm farm;
     FarmReset(&farm, 1);
-    farm.crops[CROP_CORN] = farm.hand[CROP_CORN] = 3;
+    farm.crops[CROP_CORN] = 3;
 
     // Loose cards still belong to you, but aren't in the hand.
     const Card cards[] = { CARD_CORN, CARD_WHEAT_SEED, CARD_WATER, CARD_SUN, CARD_WHEAT_SEED };
     const int pile = Pile(&farm, 0, 0, cards, 5);
     CHECK(farm.stacks[pile].count == 5 && StackIsPile(&farm.stacks[pile]));
-    CHECK(farm.crops[CROP_CORN] == 3 && farm.hand[CROP_CORN] == 2 && FarmStored(&farm) == 0);
+    CHECK(farm.crops[CROP_CORN] == 3 && FarmInHand(&farm, CARD_CORN) == 2);
     CHECK(farm.seeds[CROP_WHEAT] == 3 && FarmOnBoard(&farm, CARD_WHEAT_SEED) == 2);
     CHECK(farm.cardsUsed[CARD_WATER] == 0);
     CHECK(FarmCheckStack(&farm, pile, CARD_SOIL) != NULL && FarmCheckStack(&farm, pile, CARD_SHOVEL) != NULL);
@@ -220,7 +220,7 @@ static void TestPiles(void)
     CHECK(FarmMoveCards(&farm, plot, 0, 400, 100) == plot && farm.stacks[plot].x == 400);
 
     FarmTakeCards(&farm, pile, 0);
-    CHECK(farm.stacks[pile].count == 0 && farm.hand[CROP_CORN] == 3 && FarmOnBoard(&farm, CARD_WHEAT_SEED) == 0);
+    CHECK(farm.stacks[pile].count == 0 && FarmInHand(&farm, CARD_CORN) == 3 && FarmOnBoard(&farm, CARD_WHEAT_SEED) == 0);
 
     // Selling a pile keeps the last seed.
     farm.seeds[CROP_WHEAT] = 2;
@@ -368,7 +368,7 @@ static void TestWarehouse(void)
 {
     Farm farm;
     FarmReset(&farm, 1);
-    CHECK(FarmCapacity(&farm) == 0);
+    CHECK(FarmCapacity(&farm, CARD_WAREHOUSE) == 0);
 
     // Both prices are needed, and a refusal costs nothing.
     farm.crops[CROP_CORN] = 9;
@@ -381,25 +381,39 @@ static void TestWarehouse(void)
 
     // Corn in the hand is spent first, and corn in loose piles last.
     farm.coins = 25;
-    farm.hand[CROP_CORN] = 12;
     const Card corn[] = { CARD_CORN, CARD_CORN, CARD_CORN, CARD_CORN };
     const int pile = Pile(&farm, 300, 0, corn, 4);
     const int warehouse = FarmPlaceCard(&farm, 0, 0, CARD_WAREHOUSE);
     CHECK(warehouse >= 0 && farm.coins == 15);
-    CHECK(farm.crops[CROP_CORN] == 2 && farm.hand[CROP_CORN] == 0 && farm.stacks[pile].count == 2);
+    CHECK(farm.crops[CROP_CORN] == 2 && FarmInHand(&farm, CARD_CORN) == 0 && farm.stacks[pile].count == 2);
     FarmTakeCards(&farm, pile, 0);
     Run(&farm, 9.9f);
-    CHECK(FarmCapacity(&farm) == 0 && FarmHandSize(&farm) == 2);
+    CHECK(FarmCapacity(&farm, CARD_WAREHOUSE) == 0 && FarmStackCard(&farm, warehouse, CARD_CORN) == 0);
     Run(&farm, 0.2f);
-    CHECK(FarmCapacity(&farm) == 50 && FarmHandSize(&farm) == 0 && FarmStored(&farm) == 2);
-    for (int card = 0; card < CARD_WAREHOUSE; card++) CHECK(FarmStackCard(&farm, warehouse, card) == 0);
 
-    // Stored crops can lie on the board too, and a second warehouse adds up.
-    CHECK(FarmPlaceCard(&farm, 300, 0, CARD_CORN) >= 0 && FarmStored(&farm) == 1 && farm.crops[CROP_CORN] == 2);
-    farm.crops[CROP_CORN] = 12;
+    // Nothing goes in by itself, and only crops can go in.
+    CHECK(FarmCapacity(&farm, CARD_WAREHOUSE) == 50 && FarmInHand(&farm, CARD_CORN) == 2);
+    for (int card = 0; card < CARD_WAREHOUSE; card++) if (!IsCropCard(card)) CHECK(FarmStackCard(&farm, warehouse, card) == 0);
+    CHECK(FarmStackCard(&farm, warehouse, CARD_CORN) == 1 && farm.stacks[warehouse].count == 1);
+    CHECK(FarmStored(&farm, CARD_CORN) == 1 && FarmInHand(&farm, CARD_CORN) == 1 && farm.crops[CROP_CORN] == 2);
+
+    // A pile leaves behind what doesn't belong there.
+    farm.crops[CROP_WHEAT] = 1;
+    const Card mixed[] = { CARD_CORN, CARD_WATER, CARD_WHEAT, CARD_WHEAT_SEED };
+    const int loose = Pile(&farm, 300, 0, mixed, 4);
+    CHECK(FarmRestackCards(&farm, loose, 0, warehouse) == 2 && farm.stacks[loose].count == 2);
+    CHECK(BuildingStored(&farm.stacks[warehouse], 0) == 3 && FarmInHand(&farm, CARD_CORN) == 0);
+    CHECK(FarmCheckHave(&farm, CARD_CORN) != NULL);     // Take it out first
+
+    // You get at most what is in there, and can't put in more than you hold.
+    CHECK(FarmTakeStored(&farm, warehouse, 0, CARD_CORN, 5) == 2 && FarmInHand(&farm, CARD_CORN) == 2);
+    CHECK(FarmStore(&farm, warehouse, 0, CARD_CORN, 5) == 2 && FarmStored(&farm, CARD_CORN) == 2);
+    CHECK(FarmStore(&farm, warehouse, 0, CARD_WHEAT_SEED, 1) == 0);
+
+    // Stored corn pays for a building once the hand is empty.
+    farm.crops[CROP_CORN] = 11;
     CHECK(FarmPlaceCard(&farm, 0, 0, CARD_WAREHOUSE) >= 0);
-    Run(&farm, 10.1f);
-    CHECK(FarmCapacity(&farm) == 100 && FarmStored(&farm) == 1);
+    CHECK(farm.crops[CROP_CORN] == 1 && FarmStored(&farm, CARD_CORN) == 1 && FarmInHand(&farm, CARD_CORN) == 0);
 }
 
 static void TestBuildingStacks(void)
@@ -415,15 +429,35 @@ static void TestBuildingStacks(void)
 
     // Each one takes its own 10 s, also when the stack is taken apart and put together again.
     Run(&farm, 5.1f);
-    CHECK(FarmCapacity(&farm) == 50 && FarmSeedCapacity(&farm) == 0);
+    CHECK(FarmCapacity(&farm, CARD_WAREHOUSE) == 50 && FarmCapacity(&farm, CARD_SEED_VAULT) == 0);
     const int other = FarmMoveCards(&farm, stack, 1, 300, 0);
     CHECK(other != stack && farm.stacks[stack].count == 1 && farm.stacks[other].count == 2);
     CHECK(fabsf(StackProgress(&farm.stacks[other], 0) - 0.51f) < 0.01f);
     CHECK(FarmRestackCards(&farm, stack, 0, other) == 1 && farm.stacks[stack].count == 0);
-    CHECK(FarmCapacity(&farm) == 50 && farm.cardsUsed[CARD_WAREHOUSE] == 2);
+    CHECK(FarmCapacity(&farm, CARD_WAREHOUSE) == 50 && farm.cardsUsed[CARD_WAREHOUSE] == 2);
     Run(&farm, 5);
-    CHECK(FarmCapacity(&farm) == 100 && FarmSeedCapacity(&farm) == 50);
+    CHECK(FarmCapacity(&farm, CARD_WAREHOUSE) == 100 && FarmCapacity(&farm, CARD_SEED_VAULT) == 50);
     CHECK(farm.trades.boughtCards[CARD_SEED_VAULT].count == 1 && farm.coins == 10);
+
+    // The highest one with room takes the card.
+    SettingSet(SET_WAREHOUSE_STORAGE, 3);
+    CHECK(farm.stacks[other].cards[1] == CARD_SEED_VAULT);
+    for (int i = 0; i < 4; i++) CHECK(FarmStackCard(&farm, other, CARD_CORN) == 1);
+    CHECK(FarmStackCard(&farm, other, CARD_WHEAT_SEED) == 1);
+    CHECK(BuildingStored(&farm.stacks[other], 2) == 3 && BuildingStored(&farm.stacks[other], 1) == 1 && BuildingStored(&farm.stacks[other], 0) == 1);
+    for (int i = 0; i < 2; i++) CHECK(FarmStackCard(&farm, other, CARD_WHEAT) == 1);
+    CHECK(FarmStackCard(&farm, other, CARD_WHEAT) == 0);
+
+    // What is inside moves along with a building.
+    const int top = FarmMoveCards(&farm, other, 2, 300, 300);
+    CHECK(BuildingStored(&farm.stacks[top], 0) == 3 && FarmTakeStored(&farm, top, 0, CARD_CORN, 2) == 2);
+    CHECK(FarmRestackCards(&farm, top, 0, other) == 1 && BuildingStored(&farm.stacks[other], 2) == 1);
+
+    // A smaller one keeps what it has, but takes nothing.
+    SettingSet(SET_WAREHOUSE_STORAGE, 1);
+    CHECK(FarmStored(&farm, CARD_CORN) == 2 && FarmStackCard(&farm, other, CARD_CORN) == 0);
+    CHECK(FarmTakeStored(&farm, -1, 0, CARD_CORN, 5) == 2 && FarmStored(&farm, CARD_CORN) == 0);
+    ResetSettings();
 }
 
 static void TestSeedVault(void)
@@ -431,29 +465,31 @@ static void TestSeedVault(void)
     Farm farm;
     FarmReset(&farm, 1);
     farm.coins = 10;
-    farm.crops[CROP_WHEAT] = farm.hand[CROP_WHEAT] = 9;
+    farm.crops[CROP_WHEAT] = 9;
     CHECK(FarmPlaceCard(&farm, 0, 0, CARD_SEED_VAULT) < 0);
-    farm.crops[CROP_WHEAT] = farm.hand[CROP_WHEAT] = 10;
-    CHECK(FarmPlaceCard(&farm, 0, 0, CARD_SEED_VAULT) >= 0 && farm.coins == 0 && farm.crops[CROP_WHEAT] == 0);
-    CHECK(FarmStoredSeeds(&farm, CROP_WHEAT) == 0);
+    farm.crops[CROP_WHEAT] = 10;
+    const int vault = FarmPlaceCard(&farm, 0, 0, CARD_SEED_VAULT);
+    CHECK(vault >= 0 && farm.coins == 0 && farm.crops[CROP_WHEAT] == 0);
     Run(&farm, 10.1f);
+    CHECK(FarmInHand(&farm, CARD_WHEAT_SEED) == 3 && FarmStored(&farm, CARD_WHEAT_SEED) == 0);
 
-    // One of each stays in the hand. A full vault leaves the rest there too.
-    CHECK(FarmStoredSeeds(&farm, CROP_WHEAT) == 2 && FarmStoredSeeds(&farm, CROP_CORN) == 2 && FarmStoredSeeds(&farm, CROP_APPLE) == 0);
-    farm.seeds[CROP_WHEAT] = 41;
-    farm.seeds[CROP_CORN] = 21;
-    CHECK(FarmStoredSeeds(&farm, CROP_WHEAT) == 40 && FarmStoredSeeds(&farm, CROP_CORN) == 10);
+    // It takes the last seed too, and doesn't fill up the hand by itself.
+    farm.crops[CROP_WHEAT] = 1;
+    CHECK(FarmStackCard(&farm, vault, CARD_WHEAT) == 0);
+    for (int i = 0; i < 3; i++) CHECK(FarmStackCard(&farm, vault, CARD_WHEAT_SEED) == 1);
+    const int plot = AddSoil(&farm, 200, 0);
+    CHECK(FarmStored(&farm, CARD_WHEAT_SEED) == 3 && FarmStackCard(&farm, plot, CARD_WHEAT_SEED) == 0);
+    CHECK(FarmDiscardable(&farm, CARD_WHEAT_SEED) == 0);
 
-    // Seeds in a pile are not in the vault, and stored seeds can be planted and sold.
-    FarmPlaceCard(&farm, 100, 0, CARD_WHEAT_SEED);
-    CHECK(FarmStoredSeeds(&farm, CROP_WHEAT) == 39);
+    // The hoe only plants what is in the hand.
     farm.tools[TOOL_HOE] = TOOL_ON;
     farm.toolPlots[TOOL_HOE] = 20;
-    const int plot = AddSoil(&farm, 200, 0);
     AddSoil(&farm, 300, 0);
     AddSoil(&farm, 400, 0);
-    CHECK(FarmStackCard(&farm, plot, CARD_WHEAT_SEED) == 3 && FarmStoredSeeds(&farm, CROP_WHEAT) == 36);
-    CHECK(FarmDiscard(&farm, CARD_WHEAT_SEED, 36) == 36 && farm.seeds[CROP_WHEAT] == 2 && FarmStoredSeeds(&farm, CROP_WHEAT) == 0);
+    CHECK(FarmTakeStored(&farm, vault, 0, CARD_WHEAT_SEED, 2) == 2 && FarmDiscardable(&farm, CARD_WHEAT_SEED) == 2);
+    CHECK(FarmStackCard(&farm, plot, CARD_WHEAT_SEED) == 2);
+    CHECK(farm.seeds[CROP_WHEAT] == 1 && FarmStored(&farm, CARD_WHEAT_SEED) == 1);
+    CHECK(FarmTakeStored(&farm, vault, 0, CARD_WHEAT_SEED, 1) == 1 && FarmDiscardable(&farm, CARD_WHEAT_SEED) == 0);
 }
 
 static void HarvestCrop(Farm *farm, Crop crop)
@@ -470,42 +506,17 @@ static void TestHand(void)
     Farm farm;
     FarmReset(&farm, 1);
 
-    // No limit without a warehouse
+    // No limit on the hand, and a warehouse doesn't change that
+    farm.stacks[MAX_STACKS - 1] = (Stack){ .x = 300, .cards = { CARD_WAREHOUSE }, .count = 1, .buildings = { { .built = INFINITY } } };
     for (int i = 0; i < 300; i++) HarvestCrop(&farm, CROP_WHEAT);
-    CHECK(FarmHandSize(&farm) == 300 && FarmStored(&farm) == 0);
+    CHECK(FarmInHand(&farm, CARD_WHEAT) == 300 && FarmStored(&farm, CARD_WHEAT) == 0);
+    CHECK(FarmStore(&farm, -1, 0, CARD_WHEAT, 60) == 50 && FarmInHand(&farm, CARD_WHEAT) == 250);
 
-    FarmDiscard(&farm, CARD_WHEAT, 260);
-    for (int i = 0; i < 20; i++) HarvestCrop(&farm, CROP_CORN);
-    CHECK(farm.hand[CROP_WHEAT] == 40 && farm.hand[CROP_CORN] == 20);
-
-    // A finished warehouse takes 50 of the 60 crops
-    farm.stacks[MAX_STACKS - 1] = (Stack){ .x = 300, .cards = { CARD_WAREHOUSE }, .count = 1, .built = { INFINITY } };
-    FarmUpdate(&farm, 0.01f);
-    CHECK(farm.hand[CROP_WHEAT] == 0 && farm.hand[CROP_CORN] == 10 && FarmStored(&farm) == 50);
-    HarvestCrop(&farm, CROP_WHEAT);
-    CHECK(farm.hand[CROP_WHEAT] == 1 && FarmStored(&farm) == 50);
-
-    // The hand is used first, and free space fills from the hand
-    FarmDiscard(&farm, CARD_CORN, 4);
-    CHECK(farm.hand[CROP_CORN] == 6 && FarmStored(&farm) == 50);
-    FarmDiscard(&farm, CARD_WHEAT, 5);
-    CHECK(farm.crops[CROP_WHEAT] == 36 && farm.crops[CROP_CORN] == 16);
-    CHECK(FarmHandSize(&farm) == 2 && FarmStored(&farm) == 50);
+    // Only the hand can be discarded.
+    CHECK(FarmDiscard(&farm, CARD_WHEAT, 300) == 500 && FarmStored(&farm, CARD_WHEAT) == 50 && farm.crops[CROP_WHEAT] == 50);
 
     FarmGive(&farm, 50, 10);
-    CHECK(farm.coins >= 50 && farm.crops[CROP_WHEAT] == 46 && farm.crops[CROP_CORN] == 26 && farm.crops[CROP_APPLE] == 10);
-    CHECK(FarmHandSize(&farm) == 32 && FarmStored(&farm) == 50);
-    FarmDiscard(&farm, CARD_WHEAT, 10);
-    FarmDiscard(&farm, CARD_CORN, 10);
-
-    // A smaller warehouse gives crops back and never loses any
-    SettingSet(SET_WAREHOUSE_STORAGE, 5);
-    FarmUpdate(&farm, 0.01f);
-    CHECK(FarmStored(&farm) == 5 && FarmHandSize(&farm) == 57);
-    SettingSet(SET_WAREHOUSE_STORAGE, 0);
-    FarmUpdate(&farm, 0.01f);
-    CHECK(FarmStored(&farm) == 0 && farm.hand[CROP_WHEAT] == 36 && farm.hand[CROP_CORN] == 16);
-    ResetSettings();
+    CHECK(farm.coins == 550 && FarmInHand(&farm, CARD_WHEAT) == 10 && FarmInHand(&farm, CARD_APPLE) == 10);
 }
 
 static void TestBuyingTools(void)

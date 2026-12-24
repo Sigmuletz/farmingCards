@@ -46,6 +46,12 @@ typedef enum {
 
 typedef enum { TOOL_FOR_SALE, TOOL_OFF, TOOL_ON } ToolState;
 
+// The state of one building card
+typedef struct {
+    float built;            // Seconds of work on it, or INFINITY if it is finished
+    int stored[CROP_COUNT]; // Crops in a warehouse, or seeds in a seed vault
+} Building;
+
 // Cards on top of each other, from the bottom up. What the bottom card is decides what the stack does:
 // - Soil makes it a plot. Seed, water and sun go on it in any order, one of each, and are applied in turn.
 // - A building makes it a stack of buildings, which are all built at the same time.
@@ -56,7 +62,7 @@ typedef struct {
     int count;          // 0 if this place in Farm.stacks is free
     int applied;        // Cards that are finished, from the bottom. The next one is being applied. Only used on a plot.
     float applyElapsed;
-    float built[MAX_STACK_CARDS];   // Seconds of work on each building, or INFINITY if it is finished
+    Building buildings[MAX_STACK_CARDS];    // Only used in a stack of buildings, one for each card
     float growth;       // 0 to 1, when the crop is ripe
     int sunCrops;       // Crops the sun still speeds up, counting the one that is growing
 } Stack;
@@ -84,7 +90,6 @@ typedef struct {
     Stack stacks[MAX_STACKS];           // A stack keeps its index for as long as it exists
     int seeds[CROP_COUNT];              // Not planted yet, in hand, in loose piles and in seed vaults
     int crops[CROP_COUNT];              // Harvested and not used yet, in hand, in loose piles and in warehouses
-    int hand[CROP_COUNT];               // The part of crops that is in hand
     int coins;
     ToolState tools[TOOL_COUNT];
     int toolPlots[TOOL_COUNT];          // Plots left, for the tools you own
@@ -144,7 +149,10 @@ int FarmRestackCards(Farm *farm, int stack, int first, int target);         // C
 void FarmTakeCards(Farm *farm, int stack, int first);                       // Back into the hand
 int FarmDiscardCards(Farm *farm, int stack, int first);                     // Returns the coins earned
 
+// Where your seeds and crops are. What isn't on the board or stored is in the hand.
 int FarmOnBoard(const Farm *farm, Card card);   // Cards of this type in loose piles
+int FarmStored(const Farm *farm, Card card);    // Cards of this type in all buildings
+int FarmInHand(const Farm *farm, Card card);
 
 const char *FarmCheckBuyTool(const Farm *farm, Tool tool);      // Like FarmCheckHave
 bool FarmBuyTool(Farm *farm, Tool tool);    // A tool you didn't own yet is on
@@ -154,18 +162,18 @@ void FarmToggleTool(Farm *farm, Tool tool); // Does nothing for a tool you don't
 const char *FarmCheckBuyAppleSeed(const Farm *farm);            // Like FarmCheckHave
 bool FarmBuyAppleSeed(Farm *farm);
 
-// There is no limit on crops. Warehouses fill up first and the rest crowds the hand.
-int FarmHandSize(const Farm *farm);
-int FarmStored(const Farm *farm);       // Crops in warehouses
-int FarmCapacity(const Farm *farm);     // Crops all warehouses can hold
-
-// Seed vaults take the spare seeds, but one of each kind stays in the hand. You can plant and sell stored seeds.
-int FarmStoredSeeds(const Farm *farm, Crop crop);
-int FarmSeedCapacity(const Farm *farm);
+// Warehouses store crops and seed vaults store seeds, but only what you put in. Stacking a crop or seed on buildings
+// stores it in the highest one that has room. Taking it out brings it back into the hand.
+Card StorageBuilding(Card card);                                // The building that stores this card, or CARD_NONE
+int BuildingStored(const Stack *stack, int index);              // Everything in this building
+int FarmCapacity(const Farm *farm, Card building);              // What all finished buildings of this type can hold
+// These work on one building, or on all of them if stack is -1. They return how many cards moved.
+int FarmTakeStored(Farm *farm, int stack, int index, Card card, int count);
+int FarmStore(Farm *farm, int stack, int index, Card card, int count);      // From the hand
 
 void FarmGive(Farm *farm, int coins, int cropsOfEach);  // For testing
 
-// The discard pile turns seeds and harvested crops into coins. These leave the loose piles alone.
+// The discard pile turns seeds and harvested crops from the hand into coins.
 const char *FarmCheckDiscard(const Farm *farm, Card card);  // Like FarmCheckHave
 int FarmDiscardable(const Farm *farm, Card card);           // How many can go now
 int FarmDiscard(Farm *farm, Card card, int count);          // Returns the coins earned
