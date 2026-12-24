@@ -28,7 +28,7 @@ static Setting settings[SET_COUNT] = {
     [SET_WATERING_CAN_COINS] = SETTING("wateringCanCoins", "Tools", "Watering can price in coins", "", 0, 9999, 1, 10),
     [SET_HOE_COINS]          = SETTING("hoeCoins",         "Tools", "Hoe price in coins",          "", 0, 9999, 1, 10),
     [SET_SICKLE_COINS]       = SETTING("sickleCoins",      "Tools", "Sickle price in coins",       "", 0, 9999, 1, 10),
-    [SET_TOOL_SIZE]          = SETTING("toolSize",         "Tools", "Plots per side (2 is 2x2)",   "", 1, 16, 1, 2),
+    [SET_TOOL_REACH]         = SETTING("toolReach",        "Tools", "Plots per action",            "", 1, 64, 1, 4),
     [SET_TOOL_PLOTS]         = SETTING("toolPlots",        "Tools", "Plots before a tool wears out", "", 1, 9999, 1, 20),
 
     [SET_APPLE_SEED_PRICE] = SETTING("appleSeedPrice", "Market", "Apple seed price in coins", "", 0, 9999, 1, 15),

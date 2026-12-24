@@ -22,7 +22,7 @@ typedef enum {
     SET_WATERING_CAN_COINS,
     SET_HOE_COINS,
     SET_SICKLE_COINS,
-    SET_TOOL_SIZE,
+    SET_TOOL_REACH,
     SET_TOOL_PLOTS,
     SET_APPLE_SEED_PRICE,
     // The settings of each crop are in the same order, see CropSetting().
