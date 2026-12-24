@@ -40,7 +40,8 @@
 #define HAND_MIN_RADIUS 1100.0f
 #define HAND_CARDS_DRAWN 250    // More would overlap completely
 #define DRAGGED_SCALE ((float)BOARD_CARD_WIDTH/HAND_CARD_WIDTH)     // Away from the hand, as big as on the board
-#define SNAP_OVERLAP 0.2f       // The part of a dragged card that has to cover a stack before it snaps
+#define SNAP_DISTANCE 22.0f     // How far a dragged card can be from a stack and still snap to it, in pixels
+#define GROWTH 0.06f            // How much bigger the selected cards are
 
 #define MAX_FRAME_SECONDS 0.1f  // So a tab that was in the background doesn't jump ahead
 #define POPUP_SECONDS 1.4f
@@ -106,6 +107,8 @@ static float handRadius = HAND_MIN_RADIUS;
 static int handCount = 0;
 static int hoveredCard = -1;        // Index in hand, or -1
 static bool harvesting = false;     // The mouse went down on the board and is still held
+static float stackGrown[MAX_STACKS];    // 0 to 1, for the selected cards
+static int stackGrownFirst[MAX_STACKS]; // The lowest selected card
 static Popup popups[CROP_COUNT];    // One per crop, so sweeping over a row stays readable
 static CoinPopup coinPopup;
 static Card lastDiscarded = CARD_NONE;     // On top of the discard pile
@@ -465,27 +468,29 @@ static const char *CheckDrop(int target)
     return (problem != NULL) ? problem : FarmCheckStack(&farm, target, dragged);
 }
 
-// The stack that the dragged card covers most, or -1. Stacks that can take it go first.
+// The stack closest to the dragged card, or -1 if none is close. Stacks that can take it go first.
 static int DropTarget(void)
 {
     // Soil, warehouses and whole plots never go on a stack. They move beside it.
     const bool alone = dragged == CARD_SOIL || dragged == CARD_WAREHOUSE;
     if (dragged == CARD_NONE || alone || !CheckCollisionPointRec(GetMousePosition(), BOARD)) return -1;
 
-    const Rectangle card = StackedCardRect(DraggedCorner(), 0);
+    const Vector2 corner = DraggedCorner();
     int target = -1;
-    float best = 0;
+    float best = INFINITY;
     for (int i = 0; i < MAX_STACKS; i++) {
         if (farm.stacks[i].count == 0 || (i == draggedStack && draggedFirst == 0)) continue;
-        Rectangle area = StackRect(i);
-        if (i == draggedStack) area.height = BOARD_CARD_HEIGHT + (draggedFirst - 1)*(float)STACK_STEP;
-        area.height += STACK_STEP;      // The place for the next card counts too
-        const Rectangle shared = GetCollisionRec(card, area);
-        float cover = shared.width*shared.height/(BOARD_CARD_WIDTH*BOARD_CARD_HEIGHT);
-        if (cover < SNAP_OVERLAP) continue;
-        if (CheckDrop(i) == NULL) cover += 1;
-        if (cover <= best) continue;
-        best = cover;
+        // Anywhere from the first card of the stack to the place for the next one
+        const Rectangle area = StackRect(i);
+        const int next = (i == draggedStack) ? draggedFirst : farm.stacks[i].count;
+        const float bottom = area.y + next*(float)STACK_STEP;
+        const float x = corner.x - area.x;
+        const float y = corner.y - fmaxf(area.y, fminf(corner.y, bottom));
+        float distance = hypotf(x, y);
+        if (distance > SNAP_DISTANCE) continue;
+        if (CheckDrop(i) != NULL) distance += SNAP_DISTANCE;
+        if (distance >= best) continue;
+        best = distance;
         target = i;
     }
     return target;
@@ -498,6 +503,19 @@ static void UpdateBoard(float seconds)
         stackShown[i].x = Ease(stackShown[i].x, BOARD_X + farm.stacks[i].x, 18, seconds);
         stackShown[i].y = Ease(stackShown[i].y, BOARD_Y + farm.stacks[i].y, 18, seconds);
     }
+
+    // The cards that a click would take or harvest grow a bit.
+    bool selected[MAX_STACKS] = { false };
+    const Vector2 mouse = GetMousePosition();
+    const int hovered = (dragged == CARD_NONE && CheckCollisionPointRec(mouse, BOARD)) ? StackAt(mouse) : -1;
+    if (hovered >= 0) {
+        int targets[MAX_STACKS];
+        const int count = FarmTargets(&farm, hovered, CARD_NONE, targets);
+        for (int i = 0; i < count; i++) selected[targets[i]] = true;
+        selected[hovered] = true;
+        stackGrownFirst[hovered] = StackIsPile(&farm.stacks[hovered]) ? StackedCardAt(hovered, mouse) : 0;
+    }
+    for (int i = 0; i < MAX_STACKS; i++) stackGrown[i] = Ease(stackGrown[i], selected[i] ? 1 : 0, 20, seconds);
 
     const int target = DropTarget();
     snapStack = (target >= 0 && CheckDrop(target) == NULL) ? target : -1;
@@ -1108,7 +1126,7 @@ static void DrawRibbon(Rectangle card, Card type, float done, const char *label)
     DrawRectangleRounded(ribbon, 0.4f, 4, (done < 1) ? ColorLerp(color, PAPER, 0.65f) : color);
     if (done > 0 && done < 1) DrawRectangleRec((Rectangle){ ribbon.x + 2, ribbon.y, (ribbon.width - 4)*done, ribbon.height }, color);
     const bool dark = done >= 1 && (type == CARD_SOIL || type == CARD_WATER || type == CARD_SHOVEL || type == CARD_WAREHOUSE);
-    DrawTextCentered(label, card.x + card.width/2, card.y + 4, 10, dark ? WHITE : INK);
+    DrawTextCentered(label, card.x + card.width/2, card.y + 3, 10, dark ? WHITE : INK);
 }
 
 // What the front card of a plot shows: the soil and what grows on it
@@ -1170,18 +1188,38 @@ static void DrawStackCards(const Stack *stack, int first, int last, Vector2 corn
     }
 }
 
-// Around count cards, with the first one at the corner
-static void DrawStackOutline(Vector2 corner, int count, Color color)
+// The text on tilted or grown cards needs smoothing, which would only blur the rest.
+static void SmoothText(bool smooth)
 {
-    const Rectangle area = { roundf(corner.x) - 2, roundf(corner.y) - 2, BOARD_CARD_WIDTH + 4, BOARD_CARD_HEIGHT + (count - 1)*(float)STACK_STEP + 4 };
-    DrawRectangleRoundedLinesEx(area, 0.12f, 5, 3, color);
+    rlDrawRenderBatchActive();
+    SetTextureFilter(GetFontDefault().texture, smooth ? TEXTURE_FILTER_BILINEAR : TEXTURE_FILTER_POINT);
 }
 
-static void DrawTargets(int stack, Card card, Color color)
+// Like DrawStackCards, but bigger. grown is 0 to 1.
+static void DrawGrownCards(const Stack *stack, int first, int last, Vector2 corner, float grown)
 {
-    int targets[MAX_STACKS];
-    const int count = FarmTargets(&farm, stack, card, targets);
-    for (int i = 0; i < count; i++) DrawStackOutline(stackShown[targets[i]], farm.stacks[targets[i]].count, color);
+    if (grown < 0.02f) {
+        DrawStackCards(stack, first, last, corner);
+        return;
+    }
+    const float scale = 1 + GROWTH*grown;
+    const float x = roundf(corner.x) + BOARD_CARD_WIDTH/2.0f;
+    const float y = roundf(corner.y);     // Downwards, so the card below stays readable
+    SmoothText(true);
+    rlPushMatrix();
+    rlTranslatef(x, y, 0);
+    rlScalef(scale, scale, 1);
+    rlTranslatef(-x, -y, 0);
+    DrawStackCards(stack, first, last, corner);
+    rlPopMatrix();
+    SmoothText(false);
+}
+
+// A thin line around count cards, with the first one at the corner
+static void DrawStackOutline(Vector2 corner, int count, Color color)
+{
+    const Rectangle area = { roundf(corner.x) - 1, roundf(corner.y) - 1, BOARD_CARD_WIDTH + 2, BOARD_CARD_HEIGHT + (count - 1)*(float)STACK_STEP + 2 };
+    DrawRectangleRoundedLinesEx(area, 0.13f, 5, 1.5f, color);
 }
 
 static int DraggedCount(void)
@@ -1196,7 +1234,12 @@ static void DrawDropPreview(void)
     const int target = DropTarget();
     if (target >= 0) {
         if (snapStack < 0) DrawStackOutline(stackShown[target], farm.stacks[target].count, BAD);
-        else if (draggedStack < 0) DrawTargets(target, dragged, WHITE);
+        else if (draggedStack < 0) {
+            // The other plots that a tool covers. The card itself shows where it goes.
+            int targets[MAX_STACKS];
+            const int count = FarmTargets(&farm, target, dragged, targets);
+            for (int i = 1; i < count; i++) DrawStackOutline(stackShown[targets[i]], farm.stacks[targets[i]].count, WHITE);
+        }
         return;
     }
     if (draggedStack < 0 && FarmCheckPlace(&farm, dragged) != NULL) return;
@@ -1208,7 +1251,7 @@ static void DrawDropPreview(void)
     const bool plot = dragged == CARD_SOIL;
     const float height = BOARD_CARD_HEIGHT + ((plot ? PLOT_CARDS : DraggedCount()) - 1)*(float)STACK_STEP;
     if (FarmFindRoom(&farm, &x, &y, height, whole ? draggedStack : -1))
-        DrawStackOutline((Vector2){ BOARD_X + x, BOARD_Y + y }, DraggedCount(), Fade(WHITE, 0.6f));
+        DrawStackOutline((Vector2){ BOARD_X + x, BOARD_Y + y }, DraggedCount(), Fade(WHITE, 0.4f));
 }
 
 static void DrawBoard(void)
@@ -1229,30 +1272,21 @@ static void DrawBoard(void)
         empty &= stack->count == 0;
         const int shown = (i == draggedStack) ? draggedFirst : stack->count;
         if (shown == 0) continue;
-        DrawStackCards(stack, 0, shown - 1, stackShown[i]);
-        if (StackIsRipe(stack)) DrawStackOutline(stackShown[i], shown, Fade(WHITE, 0.6f + 0.4f*sinf((float)GetTime()*5)));
+        const int grown = (StackIsPile(stack) && stackGrownFirst[i] < shown) ? stackGrownFirst[i] : 0;
+        if (grown > 0) DrawStackCards(stack, 0, grown - 1, stackShown[i]);
+        if (StackIsRipe(stack) && stackGrown[i] < 0.02f)
+            DrawStackOutline(stackShown[i], shown, Fade(WHITE, 0.55f + 0.3f*sinf((float)GetTime()*4)));
+        const Rectangle card = StackedCardRect(stackShown[i], grown);
+        DrawGrownCards(stack, grown, shown - 1, (Vector2){ card.x, card.y }, stackGrown[i]);
     }
     if (empty && dragged == CARD_NONE)
         DrawTextCentered("Drag soil here to start a plot", BOARD_X + BOARD_WIDTH/2.0f, BOARD_Y + BOARD_HEIGHT/2.0f - 10, 20, LEAF_DARK);
 
-    if (dragged != CARD_NONE) {
-        DrawDropPreview();
-        return;
-    }
-    const int hovered = CheckCollisionPointRec(GetMousePosition(), BOARD) ? StackAt(GetMousePosition()) : -1;
-    if (hovered < 0) return;
-    const Stack *stack = &farm.stacks[hovered];
-    if (StackIsRipe(stack)) DrawTargets(hovered, CARD_NONE, SUN);
-    else {
-        // Only the cards that would come along
-        const int first = StackIsPile(stack) ? StackedCardAt(hovered, GetMousePosition()) : 0;
-        const Rectangle card = StackedCardRect(stackShown[hovered], first);
-        DrawStackOutline((Vector2){ card.x, card.y }, stack->count - first, SUN);
-    }
+    if (dragged != CARD_NONE) DrawDropPreview();
 }
 
 // details is false for a card of which only a sliver shows.
-static void DrawHandCard(const HandCard *pose, bool details, bool highlighted)
+static void DrawHandCard(const HandCard *pose, bool details)
 {
     const Card card = pose->card;
     // The next card covers the rest of a sliver, so a huge hand skips drawing it.
@@ -1269,7 +1303,7 @@ static void DrawHandCard(const HandCard *pose, bool details, bool highlighted)
     // The colored edge tells the cards apart when only a sliver shows.
     DrawRectangleRec((Rectangle){ area.x + 2, area.y + 9, 6, area.height - 18 }, CardEdge(card));
     // So does the outline, because in a huge hand there is nothing else to see.
-    DrawRectangleRoundedLinesEx(area, roundness, 5, 2, highlighted ? SUN : details ? INK : ColorBrightness(CardEdge(card), -0.35f));
+    DrawRectangleRoundedLinesEx(area, roundness, 5, 2, details ? INK : ColorBrightness(CardEdge(card), -0.35f));
 
     if (details) {
         const float cornerX = area.x + 19;
@@ -1290,13 +1324,6 @@ static void DrawHandCard(const HandCard *pose, bool details, bool highlighted)
     rlPopMatrix();
 }
 
-// The text on tilted cards needs smoothing, which would only blur the rest.
-static void SmoothText(bool smooth)
-{
-    rlDrawRenderBatchActive();
-    SetTextureFilter(GetFontDefault().texture, smooth ? TEXTURE_FILTER_BILINEAR : TEXTURE_FILTER_POINT);
-}
-
 static void DrawHand(void)
 {
     DrawRectangle(0, HAND_TOP - 6, SCREEN_WIDTH, SCREEN_HEIGHT - HAND_TOP + 6, (Color){ 84, 112, 58, 255 });
@@ -1307,9 +1334,9 @@ static void DrawHand(void)
         // Cards that are still sliding into place are drawn in full.
         const bool covered = i + 1 < handCount && hypotf(hand[i + 1].position.x - hand[i].position.x,
             hand[i + 1].position.y - hand[i].position.y) < 12 && hand[i + 1].scale > 0.95f;
-        if (i != hoveredCard) DrawHandCard(&hand[i], !covered, false);
+        if (i != hoveredCard) DrawHandCard(&hand[i], !covered);
     }
-    if (hoveredCard >= 0 && hoveredCard < handCount) DrawHandCard(&hand[hoveredCard], true, true);
+    if (hoveredCard >= 0 && hoveredCard < handCount) DrawHandCard(&hand[hoveredCard], true);
     SmoothText(false);
 
     const int cards = HandTotal();
@@ -1597,11 +1624,11 @@ static void DrawDraggedCard(void)
     if (draggedPose.scale < DRAGGED_SCALE*1.1f) {
         const Stack single = { .cards = { dragged }, .count = 1, .applied = 1 };
         const Stack *stack = (draggedStack >= 0) ? &farm.stacks[draggedStack] : &single;
-        DrawStackCards(stack, (draggedStack >= 0) ? draggedFirst : 0, stack->count - 1, DraggedShown());
+        DrawGrownCards(stack, (draggedStack >= 0) ? draggedFirst : 0, stack->count - 1, DraggedShown(), 1 - snapped);
         return;
     }
     SmoothText(true);
-    DrawHandCard(&draggedPose, true, false);
+    DrawHandCard(&draggedPose, true);
     SmoothText(false);
 }
 

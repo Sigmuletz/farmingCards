@@ -9,7 +9,7 @@
 #define BOARD_HEIGHT 580
 #define BOARD_CARD_WIDTH 70
 #define BOARD_CARD_HEIGHT 91
-#define STACK_STEP 16       // How much of each card peeks out above the next one
+#define STACK_STEP 13       // How much of each card peeks out above the next one
 #define STACK_GAP 4         // Between two stacks
 #define PLOT_CARDS 4        // The most cards on a plot, which always keeps room for them
 #define MAX_STACK_CARDS 20
