@@ -58,6 +58,7 @@ static const Color LEAF_DARK = { 48, 104, 46, 255 };
 static const Color SOIL = { 138, 98, 62, 255 };
 static const Color WHEAT = { 232, 184, 64, 255 };
 static const Color APPLE = { 204, 52, 44, 255 };
+static const Color WEED = { 152, 178, 48, 255 };
 static const Color WATER = { 70, 150, 214, 255 };
 static const Color SUN = { 255, 196, 40, 255 };
 static const Color BAD = { 206, 66, 48, 255 };
@@ -109,6 +110,8 @@ static int hoveredCard = -1;        // Index in hand, or -1
 static bool harvesting = false;     // The mouse went down on the board and is still held
 static float stackGrown[MAX_STACKS];    // 0 to 1, for the selected cards
 static int stackGrownFirst[MAX_STACKS]; // The lowest selected card
+static bool hadWeeds[MAX_STACKS];   // In the last frame
+static int dandelionsFound;         // Until the last frame
 static Popup popups[CROP_COUNT];    // One per crop, so sweeping over a row stays readable
 static CoinPopup coinPopup;
 static Card lastDiscarded = CARD_NONE;     // On top of the discard pile
@@ -117,14 +120,14 @@ static Color messageColor;
 static float messageLeft = 0;
 
 static const char *const CARD_NAMES[CARD_COUNT] = { "Soil", "Wheat seed", "Corn seed", "Apple seed", "Water", "Sun", "Shovel",
-    "Wheat", "Corn", "Apple", "Warehouse", "Seed vault" };
+    "Wheat", "Corn", "Apple", "Dandelion", "Warehouse", "Seed vault" };
 // The hand sorts itself in this order: cards that never run out, seeds, then harvested crops.
 static const Card HAND_ORDER[] = { CARD_SOIL, CARD_WATER, CARD_SUN, CARD_SHOVEL, CARD_WHEAT_SEED, CARD_CORN_SEED, CARD_APPLE_SEED,
-    CARD_WHEAT, CARD_CORN, CARD_APPLE };
+    CARD_WHEAT, CARD_CORN, CARD_APPLE, CARD_DANDELION };
 #define HAND_TYPES ((int)(sizeof HAND_ORDER/sizeof HAND_ORDER[0]))
 static const char *const TOOL_NAMES[TOOL_COUNT] = { "Watering can", "Hoe", "Sickle" };
-static const char *const CROP_NAMES[CROP_COUNT] = { "Wheat", "Corn", "Apple" };
-static const char *const PLANT_NAMES[CROP_COUNT] = { "Wheat", "Corn", "Apple tree" };
+static const char *const CROP_NAMES[CROP_COUNT] = { "Wheat", "Corn", "Apple", "Dandelion" };
+static const char *const PLANT_NAMES[CROP_PLANTED_COUNT] = { "Wheat", "Corn", "Apple tree" };
 static const char *const SPEED_NAMES[SPEED_COUNT] = { "Normal", "Fast", "Super" };
 
 // ---------------------------------------------------------------- Layout
@@ -172,10 +175,17 @@ static Rectangle StorageRect(Card building)
     return SlotRect((building == CARD_SEED_VAULT) ? 7 : 6);
 }
 
+// How many kinds a building stores. Every crop goes in a warehouse, but not every crop has seeds.
+static int StoredKinds(Card building)
+{
+    return (building == CARD_SEED_VAULT) ? CROP_PLANTED_COUNT : CROP_COUNT;
+}
+
 static Rectangle StoredRect(Card building, Crop crop)
 {
     const Rectangle area = StorageRect(building);
-    return (Rectangle){ area.x + (int)crop*area.width/CROP_COUNT, area.y, area.width/CROP_COUNT, area.height };
+    const float width = area.width/StoredKinds(building);
+    return (Rectangle){ area.x + (int)crop*width, area.y, width, area.height };
 }
 
 // While a card is dragged, the left half of the pile takes 1 and the right half takes all.
@@ -200,9 +210,9 @@ static Rectangle StackedCardRect(Vector2 corner, int index)
 }
 
 // Where the front card of a building shows how much it has of a crop
-static Rectangle StoredColumn(Rectangle card, Crop crop)
+static Rectangle StoredColumn(Rectangle card, Card building, Crop crop)
 {
-    const float width = (card.width - 6)/CROP_COUNT;
+    const float width = (card.width - 6)/StoredKinds(building);
     return (Rectangle){ card.x + 3 + (int)crop*width, card.y + STACK_STEP, width, card.height - STACK_STEP };
 }
 
@@ -437,7 +447,7 @@ static Crop StoredCropAt(int stack, int index, Vector2 mouse)
     const Vector2 corner = { area.x, area.y };
     if (index == farm.stacks[stack].count - 1 && mouse.y > area.y + index*STACK_STEP + STACK_STEP)
         for (int crop = 0; crop < CROP_COUNT; crop++)
-            if (stored[crop] > 0 && CheckCollisionPointRec(mouse, StoredColumn(StackedCardRect(corner, index), crop))) return crop;
+            if (stored[crop] > 0 && CheckCollisionPointRec(mouse, StoredColumn(StackedCardRect(corner, index), farm.stacks[stack].cards[index], crop))) return crop;
     Crop most = 0;
     for (int crop = 1; crop < CROP_COUNT; crop++) if (stored[crop] > stored[most]) most = crop;
     return most;
@@ -468,7 +478,7 @@ static void DragFromShop(Vector2 mouse)
                 SettingGet(BuildingSetting(building, SET_WAREHOUSE_CORN)), (building == CARD_SEED_VAULT) ? "wheat" : "corn",
                 SettingGet(BuildingSetting(building, SET_WAREHOUSE_COINS))));
         }
-        for (int crop = 0; crop < CROP_COUNT; crop++) {
+        for (int crop = 0; crop < StoredKinds(building); crop++) {
             const Card card = StoredCard(building, crop);
             const int stored = FarmStored(&farm, card);
             if (stored > 0 && CheckCollisionPointRec(mouse, StoredRect(building, crop))) DragFromStorage(-1, 0, card, stored, mouse);
@@ -670,6 +680,26 @@ static void HarvestStack(int index)
     }
 }
 
+// Shows what was under weeds that the shovel just cleared.
+static void ReportWeeds(void)
+{
+    const int found = farm.gained.crops[CROP_DANDELION];
+    for (int i = 0; i < MAX_STACKS; i++) {
+        const bool cleared = hadWeeds[i] && !StackHasWeeds(&farm.stacks[i]);
+        hadWeeds[i] = StackHasWeeds(&farm.stacks[i]);
+        if (!cleared) continue;
+        if (found == dandelionsFound) {
+            ShowGoodMessage("Weeds cleared. No dandelion this time.");
+            continue;
+        }
+        const Rectangle area = StackRect(i);
+        DealHand(Middle(area), 0.25f);
+        popups[CROP_DANDELION] = (Popup){ { area.x + area.width/2, area.y }, 0,
+            { .crop = CROP_DANDELION, .yield = found - dandelionsFound } };
+    }
+    dandelionsFound = found;
+}
+
 static void ShowCoins(int earned)
 {
     // Quick discards add up in one popup.
@@ -786,7 +816,7 @@ static void DropFromBoard(Vector2 mouse)
         const int earned = FarmDiscardCards(&farm, draggedStack, draggedFirst);
         if (earned > 0) ShowCoins(earned);
         else if (IsSeedCard(dragged)) ShowMessage("Keep your last seed to plant");
-        else if (!pile) ShowMessage(dragged == CARD_SOIL ? "Remove empty soil with the shovel" : "Buildings can't be removed");
+        else if (!pile) ShowMessage(dragged == CARD_SOIL ? "Remove soil with the shovel" : "Buildings can't be removed");
     } else if (StorageAt(mouse) != CARD_NONE) StoreDragged(StorageAt(mouse));
 }
 
@@ -937,8 +967,10 @@ static void DrawPopups(void)
         if (popup->harvest.seeds + popup->harvest.yield == 0 || popup->age >= POPUP_SECONDS) continue;
 
         const float alpha = 1 - popup->age/POPUP_SECONDS;
-        const char *text = TextFormat("+%d %s  +%d seed%s", popup->harvest.yield,
-            (popup->harvest.crop == CROP_APPLE && popup->harvest.yield != 1) ? "Apples" : CROP_NAMES[popup->harvest.crop], popup->harvest.seeds, (popup->harvest.seeds == 1) ? "" : "s");
+        const bool plural = popup->harvest.yield != 1 && popup->harvest.crop >= CROP_APPLE;
+        const char *text = TextFormat("+%d %s%s", popup->harvest.yield, CROP_NAMES[popup->harvest.crop], plural ? "s" : "");
+        if (popup->harvest.seeds > 0)
+            text = TextFormat("%s  +%d seed%s", text, popup->harvest.seeds, (popup->harvest.seeds == 1) ? "" : "s");
         const float width = MeasureText(text, 20) + 16.0f;
         const float x = fminf(fmaxf(popup->position.x, BOARD_X + width/2), BOARD_X + BOARD_WIDTH - width/2);
         const float y = fmaxf(popup->position.y - 14 - popup->age*24, 6);
@@ -966,7 +998,8 @@ static void DrawCardPicture(Card card, float x, float y, float size)
             break;
         case CARD_WHEAT:
         case CARD_CORN:
-        case CARD_APPLE: DrawProduce(CardCrop(card), x, y + size*7/16, size); break;
+        case CARD_APPLE:
+        case CARD_DANDELION: DrawProduce(CardCrop(card), x, y + size*7/16, size); break;
         case CARD_WAREHOUSE:
         case CARD_SEED_VAULT: DrawBuilding(card, x, y, size, 1); break;
         default: break;
@@ -977,7 +1010,7 @@ static const char *CardNote(Card card)
 {
     if (card == CARD_SUN) return TextFormat("%gx, %g crop%s", SettingGet(SET_SUN_BOOST), SettingGet(SET_SUN_CROPS),
         (SettingGet(SET_SUN_CROPS) == 1) ? "" : "s");
-    if (card == CARD_SHOVEL) return "Clears soil";
+    if (card == CARD_SHOVEL) return "Clears land";
     if (IsCropCard(card)) return TextFormat("%d coin%s", CardCoins(card), (CardCoins(card) == 1) ? "" : "s");
     if (IsSeedCard(card))
         return TextFormat("Ripe in %gs", SettingGet(CropSetting(CardCrop(card), SET_WHEAT_GROW_TIME)));
@@ -1028,7 +1061,7 @@ static void DrawStorage(Card building)
     DrawRectangleRounded(area, 0.1f, 8, ColorBrightness(PANEL, -0.12f));
     DrawRectangleRoundedLinesEx(area, 0.1f, 8, 3, INK_SOFT);
     int total = 0;
-    for (int crop = 0; crop < CROP_COUNT; crop++) {
+    for (int crop = 0; crop < StoredKinds(building); crop++) {
         const Rectangle part = StoredRect(building, crop);
         const int count = FarmStored(&farm, StoredCard(building, crop));
         const bool lifted = count > 0 && dragged == CARD_NONE && CheckCollisionPointRec(GetMousePosition(), part);
@@ -1046,7 +1079,7 @@ static void DrawStorage(Card building)
 
 static Color CardEdge(Card card)
 {
-    static const Color CROP_EDGES[CROP_COUNT] = { WHEAT, LEAF, APPLE };
+    static const Color CROP_EDGES[CROP_COUNT] = { WHEAT, LEAF, APPLE, WEED };
     if (IsSeedCard(card) || IsCropCard(card)) return CROP_EDGES[CardCrop(card)];
     switch (card) {
         case CARD_SOIL: return SOIL;
@@ -1103,6 +1136,7 @@ static void DrawPlotPicture(const Stack *stack, Rectangle area)
     DrawSprite((stack->sunCrops > 0) ? SPRITE_SKY_SUNNY : SPRITE_SKY, area);
     if (stack->sunCrops > 0) DrawIcon(SPRITE_SUN, area.x + area.width - 11, area.y + 11, 16);
     if (stack->applied > 0) DrawSprite(wet ? SPRITE_GROUND_WET : SPRITE_GROUND_DRY, (Rectangle){ area.x, bottom - 22, area.width, 22 });
+    if (StackHasWeeds(stack)) DrawStanding(SPRITE_WEEDS, centerX, bottom - 10, 64);
     if (!planted) return;
     if (stack->growth <= 0) for (int i = -1; i <= 1; i++) DrawSeed(CardCrop(seed), centerX + i*14, bottom - 12, 16);
     else {
@@ -1128,10 +1162,10 @@ static void DrawBuildingPicture(const Stack *stack, int index, Rectangle card)
     for (int crop = 0; crop < CROP_COUNT; crop++) {
         const int count = stack->buildings[index].stored[crop];
         if (count == 0) continue;
-        const Rectangle column = StoredColumn(card, crop);
+        const Rectangle column = StoredColumn(card, building, crop);
         const float x = column.x + column.width/2;
         if (building == CARD_SEED_VAULT) DrawSeed(crop, x, card.y + 68, 16);
-        else DrawProduce(crop, x, card.y + 77, 24);
+        else DrawProduce(crop, x, card.y + 76, 16);
         DrawTextCentered(TextFormat("%d", count), x, card.y + 78, 10, INK);
     }
 }
@@ -1481,10 +1515,12 @@ static void DrawPurse(void)
 static const char *PlotNote(const Stack *stack)
 {
     const Card applying = StackApplying(stack);
-    if (applying == CARD_SHOVEL) return TextFormat("Removing soil, %.1fs left", fmaxf(CardApplyTime(applying) - stack->applyElapsed, 0));
+    if (applying == CARD_SHOVEL) return TextFormat("Removing %s, %.1fs left", StackHasWeeds(stack) ? "weeds" : "soil",
+        fmaxf(CardApplyTime(applying) - stack->applyElapsed, 0));
     if (applying != CARD_NONE)
         return TextFormat("Applying %s, %.1fs left", TextToLower(CARD_NAMES[applying]), fmaxf(CardApplyTime(applying) - stack->applyElapsed, 0));
 
+    if (StackHasWeeds(stack)) return "Weeds. Clear them with the shovel.";
     const Card seed = StackSeed(stack);
     if (seed == CARD_NONE) return StackHas(stack, CARD_WATER) ? "Watered soil. Needs a seed." : "Soil. Needs a seed and water.";
     const Crop crop = CardCrop(seed);
@@ -1505,6 +1541,8 @@ static void DrawStackStatus(int index)
         if (StackIsRipe(stack)) second = "Hold and sweep to harvest more.";
         if (stack->sunCrops > 0) second = TextFormat("Sun for %d %scrop%s%s.", stack->sunCrops, empty ? "more " : "",
             (stack->sunCrops == 1) ? "" : "s", empty ? "" : ", counting this one");
+        if (StackHasWeeds(stack)) second = TextFormat("%g%% chance to find a dandelion.", SettingGet(SET_DANDELION_CHANCE));
+        else if (empty && stack->fallow > 0) second = TextFormat("Weeds in %.0fs if nothing is planted.", ceil(SettingGet(SET_WEED_TIME) - stack->fallow));
     } else if (StackIsPile(stack)) {
         DrawText(TextFormat("%d loose card%s.", stack->count, (stack->count == 1) ? "" : "s"), SIDE_X, STATUS_Y, 20, INK);
         second = "Drag a card to take it and all cards on top of it.";
@@ -1548,7 +1586,7 @@ static void DrawHandStatus(Card card)
         [CARD_SOIL] = "Drag it onto the board to start a plot.",
         [CARD_WATER] = "Stack it on soil, before or after the seed.",
         [CARD_SUN] = "Stack it on soil to make crops grow faster.",
-        [CARD_SHOVEL] = "Drag it onto empty soil to remove it.",
+        [CARD_SHOVEL] = "Drag it onto weeds or empty soil to remove them.",
     };
     if (IsUnlimitedCard(card)) {
         DrawText(TextFormat("%s. Never runs out.", CARD_NAMES[card]), SIDE_X, STATUS_Y, 20, INK);
@@ -1670,6 +1708,8 @@ static void NewFarm(void)
     HistoryReset(&history, &farm);
     for (int i = 0; i < CROP_COUNT; i++) popups[i].age = POPUP_SECONDS;
     coinPopup.age = POPUP_SECONDS;
+    memset(hadWeeds, 0, sizeof hadWeeds);
+    dandelionsFound = 0;
     lastDiscarded = CARD_NONE;
     dragged = CARD_NONE;
     draggedFromStorage = false;
@@ -1689,6 +1729,7 @@ static void UpdateDrawFrame(void)
         FarmUpdate(&farm, seconds*(float)SettingGet(SET_SPEED_NORMAL + speed));
         HistoryUpdate(&history, &farm);
     }
+    ReportWeeds();
 
     UpdateHand(seconds);
     UpdateBoard(seconds);
@@ -1811,7 +1852,7 @@ static void JsonGoods(const char *view, const Goods *first)
         JsonSeries(CROP_NAMES[crop], &first->crops[crop]);
     }
     Json("]},{\"name\":\"Seeds\",\"series\":[");
-    for (int crop = 0; crop < CROP_COUNT; crop++) {
+    for (int crop = 0; crop < CROP_PLANTED_COUNT; crop++) {
         if (crop > 0) Json(",");
         JsonSeries(CROP_NAMES[crop], &first->seeds[crop]);
     }

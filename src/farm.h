@@ -15,7 +15,14 @@
 #define MAX_STACK_CARDS 20
 #define MAX_STACKS 64       // More than fit on the board
 
-typedef enum { CROP_WHEAT, CROP_CORN, CROP_APPLE, CROP_COUNT } Crop;
+typedef enum {
+    CROP_WHEAT,
+    CROP_CORN,
+    CROP_APPLE,
+    CROP_PLANTED_COUNT,     // The crops above grow from seeds. The ones below don't have any.
+    CROP_DANDELION = CROP_PLANTED_COUNT,    // Found under weeds
+    CROP_COUNT
+} Crop;
 
 typedef enum {
     CARD_NONE = -1,
@@ -25,10 +32,11 @@ typedef enum {
     CARD_APPLE_SEED,
     CARD_WATER,
     CARD_SUN,
-    CARD_SHOVEL,    // Takes empty soil off the board
+    CARD_SHOVEL,    // Clears weeds, or takes empty soil off the board
     CARD_WHEAT,     // Harvested crops, worth coins on the discard pile
     CARD_CORN,
     CARD_APPLE,
+    CARD_DANDELION,
     CARD_WAREHOUSE,     // Buildings, paid for with crops and coins. This one stores crops.
     CARD_SEED_VAULT,    // Stores spare seeds
     CARD_COUNT
@@ -65,6 +73,7 @@ typedef struct {
     Building buildings[MAX_STACK_CARDS];    // Only used in a stack of buildings, one for each card
     float growth;       // 0 to 1, when the crop is ripe
     int sunCrops;       // Crops the sun still speeds up, counting the one that is growing
+    float fallow;       // Seconds that finished soil has been without a seed, or INFINITY if weeds grow on it
 } Stack;
 
 // Everything the farm can own
@@ -116,6 +125,7 @@ bool StackIsPlot(const Stack *stack);
 bool StackIsPile(const Stack *stack);
 bool StackIsBuildings(const Stack *stack);
 bool StackIsRipe(const Stack *stack);
+bool StackHasWeeds(const Stack *stack);     // Nothing can be done on this plot until the shovel clears it
 bool StackHas(const Stack *stack, Card card);
 Card StackSeed(const Stack *stack);         // The seed card on a plot, or CARD_NONE
 Card StackApplying(const Stack *stack);     // The card being applied on a plot, or CARD_NONE

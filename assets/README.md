@@ -5,7 +5,7 @@ file, keep its name, and build the game again.
 
 | Folder | What is in it | Size |
 | --- | --- | --- |
-| `crops` | Growing wheat, corn and apple trees. 1 is a sprout and 5 is ripe. | 128x128 |
+| `crops` | Growing wheat, corn and apple trees. 1 is a sprout and 5 is ripe. Also the weeds. | 128x128 |
 | `items` | Harvested crops, seeds, soil, water, sun, shovel, coin | 128x128 |
 | `tools` | Watering can, hoe, sickle | 128x128 |
 | `buildings` | Market, warehouse and seed vault. `-building` is half built. | 128x128 |

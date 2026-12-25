@@ -16,8 +16,12 @@ static Setting settings[SET_COUNT] = {
     [SET_SUN_TIME]   = SETTING("sunTime",   "Cards", "Time to apply sun",     "s", 0, 600, 0.1, 0),
     [SET_SUN_BOOST]  = SETTING("sunBoost",  "Cards", "Growth speed with sun", "x", 1, 100, 0.1, 2),
     [SET_SUN_CROPS]  = SETTING("sunCrops",  "Cards", "Crops before sun runs out", "", 1, 99, 1, 3),
-    [SET_SHOVEL_TIME] = SETTING("shovelTime", "Cards", "Time to remove soil", "s", 0, 600, 0.1, 0),
+    [SET_SHOVEL_TIME] = SETTING("shovelTime", "Cards", "Time to use the shovel", "s", 0, 600, 0.1, 0),
     [SET_SHIFT_CARDS] = SETTING("shiftCards", "Cards", "Cards a Shift-drag takes", "", 1, 20, 1, 5),
+
+    [SET_WEED_TIME]        = SETTING("weedTime",        "Weeds", "Time until weeds grow on unplanted soil", "s", 1, 3600, 1, 60),
+    [SET_DANDELION_CHANCE] = SETTING("dandelionChance", "Weeds", "Chance of a dandelion", "%", 0, 100, 1, 50),
+    [SET_DANDELION_COINS]  = SETTING("dandelionCoins",  "Weeds", "Coins for 1 dandelion", "", 0, 999, 1, 3),
 
     [SET_START_COINS] = SETTING("startCoins", "Coins", "Coins on a new farm", "", 0, 9999, 1, 0),
 

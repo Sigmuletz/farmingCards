@@ -14,6 +14,9 @@ typedef enum {
     SET_SUN_CROPS,
     SET_SHOVEL_TIME,
     SET_SHIFT_CARDS,
+    SET_WEED_TIME,
+    SET_DANDELION_CHANCE,
+    SET_DANDELION_COINS,
     SET_START_COINS,
     // Both buildings have the same settings in the same order, see BuildingSetting().
     SET_WAREHOUSE_CORN,

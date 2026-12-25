@@ -14,7 +14,7 @@ bool IsSeedCard(Card card)
 
 bool IsCropCard(Card card)
 {
-    return card >= CARD_WHEAT && card <= CARD_APPLE;
+    return card >= CARD_WHEAT && card <= CARD_DANDELION;
 }
 
 bool IsBuildingCard(Card card)
@@ -62,6 +62,7 @@ int CropSetting(Crop crop, int wheatSetting)
 int CardCoins(Card card)
 {
     if (IsSeedCard(card)) return (int)SettingGet(CropSetting(CardCrop(card), SET_WHEAT_SEED_COINS));
+    if (card == CARD_DANDELION) return (int)SettingGet(SET_DANDELION_COINS);
     if (IsCropCard(card)) return (int)SettingGet(CropSetting(CardCrop(card), SET_WHEAT_COINS));
     return 0;
 }
@@ -141,7 +142,7 @@ void FarmReset(Farm *farm, unsigned int randomSeed)
     *farm = (Farm){ .random = randomSeed ? randomSeed : 1 };
     GainCoins(farm, (int)SettingGet(SET_START_COINS));
 
-    for (int crop = 0; crop < CROP_COUNT; crop++)
+    for (int crop = 0; crop < CROP_PLANTED_COUNT; crop++)
         GainSeeds(farm, crop, (int)SettingGet(CropSetting(crop, SET_WHEAT_START_SEEDS)));
 }
 
@@ -163,6 +164,11 @@ bool StackIsPile(const Stack *stack)
 bool StackIsRipe(const Stack *stack)
 {
     return StackIsPlot(stack) && stack->growth >= 1;
+}
+
+bool StackHasWeeds(const Stack *stack)
+{
+    return StackIsPlot(stack) && isinf(stack->fallow);
 }
 
 bool StackHas(const Stack *stack, Card card)
@@ -220,8 +226,31 @@ static void Grow(Stack *stack, float seconds)
     stack->growth = fminf(stack->growth + seconds*boost/(float)SettingGet(CropSetting(crop, SET_WHEAT_GROW_TIME)), 1);
 }
 
+// Weeds take over finished soil that nothing is planted on. Water and sun don't stop them.
+static void GrowWeeds(Stack *stack, float seconds)
+{
+    if (StackSeed(stack) != CARD_NONE) stack->fallow = 0;
+    else if (stack->applied > 0 && !StackHas(stack, CARD_SHOVEL)) stack->fallow += seconds;
+    if (stack->fallow >= (float)SettingGet(SET_WEED_TIME)) stack->fallow = INFINITY;
+}
+
+// Lets time pass on a plot while no card finishes.
+static void GrowPlot(Stack *stack, float seconds)
+{
+    Grow(stack, seconds);
+    GrowWeeds(stack, seconds);
+}
+
+// The cards above it move down.
+static void RemoveCard(Stack *stack, int index)
+{
+    stack->count--;
+    memmove(&stack->buildings[index], &stack->buildings[index + 1], (stack->count - index)*sizeof stack->buildings[0]);
+    memmove(&stack->cards[index], &stack->cards[index + 1], (stack->count - index)*sizeof stack->cards[0]);
+}
+
 // Applies the cards one after the other. With 0 seconds, cards that take no time still finish.
-static void UpdateStack(Stack *stack, float seconds)
+static void UpdateStack(Farm *farm, Stack *stack, float seconds)
 {
     if (StackIsBuildings(stack)) {
         for (int i = 0; i < stack->count; i++) {
@@ -240,17 +269,23 @@ static void UpdateStack(Stack *stack, float seconds)
             break;
         }
         // Split the step where the card finishes, so growth doesn't depend on the frame rate.
-        Grow(stack, left);
+        GrowPlot(stack, left);
         seconds -= left;
         stack->applied++;
         stack->applyElapsed = 0;
         if (card == CARD_SUN) stack->sunCrops = (int)SettingGet(SET_SUN_CROPS);
         if (card == CARD_SHOVEL) {
-            *stack = (Stack){ 0 };
-            return;
+            if (!StackHasWeeds(stack)) {
+                *stack = (Stack){ 0 };
+                return;
+            }
+            // Only the weeds go. The soil stays, with its water and sun.
+            stack->fallow = 0;
+            RemoveCard(stack, --stack->applied);
+            if (RandomPercent(farm) < (int)SettingGet(SET_DANDELION_CHANCE)) GainCrops(farm, CROP_DANDELION, 1);
         }
     }
-    Grow(stack, seconds);
+    GrowPlot(stack, seconds);
 }
 
 int FarmOnBoard(const Farm *farm, Card card)
@@ -347,14 +382,6 @@ int FarmStore(Farm *farm, int index, int building, Card card, int count)
     return (count > 0) ? MoveStored(farm, index, building, card, count) : 0;
 }
 
-// The cards above it move down.
-static void RemoveCard(Stack *stack, int index)
-{
-    stack->count--;
-    memmove(&stack->buildings[index], &stack->buildings[index + 1], (stack->count - index)*sizeof stack->buildings[0]);
-    memmove(&stack->cards[index], &stack->cards[index + 1], (stack->count - index)*sizeof stack->cards[0]);
-}
-
 // Crops leave the hand first, then the warehouses, then the loose piles.
 static void SpendCrops(Farm *farm, Crop crop, int count)
 {
@@ -382,7 +409,7 @@ void FarmGive(Farm *farm, int coins, int cropsOfEach)
 void FarmUpdate(Farm *farm, float seconds)
 {
     farm->time += seconds;
-    for (int i = 0; i < MAX_STACKS; i++) UpdateStack(&farm->stacks[i], seconds);
+    for (int i = 0; i < MAX_STACKS; i++) UpdateStack(farm, &farm->stacks[i], seconds);
 }
 
 static bool IsFree(const Farm *farm, float x, float y, float height, int ignored)
@@ -462,7 +489,7 @@ const char *FarmCheckHave(const Farm *farm, Card card)
 
 const char *FarmCheckPlace(const Farm *farm, Card card)
 {
-    if (card == CARD_SHOVEL) return "Drop the shovel on empty soil";
+    if (card == CARD_SHOVEL) return "Drop the shovel on weeds or empty soil";
     return FarmCheckHave(farm, card);
 }
 
@@ -490,13 +517,14 @@ const char *FarmCheckStack(const Farm *farm, int index, Card card)
     }
     if (card == CARD_SOIL || IsBuildingCard(card)) return "This card starts its own stack";
     if (StackIsPile(stack)) {
-        if (card == CARD_SHOVEL) return "Drop the shovel on empty soil";
+        if (card == CARD_SHOVEL) return "Drop the shovel on weeds or empty soil";
         return (stack->count < MAX_STACK_CARDS) ? NULL : "This stack is full";
     }
 
     if (IsCropCard(card)) return "Crops don't grow on soil. Plant a seed.";
     if (StackIsRipe(stack)) return "Harvest this crop first";
-    if (StackHas(stack, CARD_SHOVEL)) return "This soil is being removed";
+    if (StackHas(stack, CARD_SHOVEL)) return "The shovel is at work here";
+    if (StackHasWeeds(stack) && card != CARD_SHOVEL) return "Clear the weeds with the shovel first";
     if (IsSeedCard(card)) return (StackSeed(stack) == CARD_NONE) ? NULL : "There is a seed here already";
     if (card == CARD_SHOVEL) return (StackSeed(stack) == CARD_NONE) ? NULL : "Only empty soil can be removed";
     if (!StackHas(stack, card)) return NULL;
@@ -522,7 +550,7 @@ static void PushCard(Farm *farm, int index, Card card)
     }
     farm->cardsUsed[card]++;
     if (IsSeedCard(card)) farm->seeds[CardCrop(card)]--;    // Planted
-    UpdateStack(stack, 0);
+    UpdateStack(farm, stack, 0);
 }
 
 // A building is paid for.
@@ -535,7 +563,7 @@ static void PlayFromHand(Farm *farm, int index, Card card)
     farm->coins -= coins;
     CountTrade(&farm->trades.boughtCards[card], 1, coins);
     SpendCrops(farm, BuildingCrop(card), (int)SettingGet(BuildingSetting(card, SET_WAREHOUSE_CORN)));
-    UpdateStack(&farm->stacks[index], 0);
+    UpdateStack(farm, &farm->stacks[index], 0);
 }
 
 int FarmPlaceCard(Farm *farm, float x, float y, Card card)
