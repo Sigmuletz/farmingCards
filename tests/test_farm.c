@@ -317,6 +317,77 @@ static void TestShovel(void)
     ResetSettings();
 }
 
+static void TestWeeds(void)
+{
+    Farm farm;
+    FarmReset(&farm, 1);
+    const int plot = FarmPlaceCard(&farm, 0, 0, CARD_SOIL);
+    const int planted = AddSoil(&farm, 200, 0);
+    const Stack *stack = &farm.stacks[plot];
+    FarmStackCard(&farm, planted, CARD_WHEAT_SEED);
+    FarmStackCard(&farm, plot, CARD_WATER);
+    Run(&farm, 60.5f);                      // The soil took the first second
+    CHECK(!StackHasWeeds(stack));
+    Run(&farm, 1);
+    CHECK(StackHasWeeds(stack) && !StackHasWeeds(&farm.stacks[planted]));
+
+    // They block everything but the shovel, also for the hoe.
+    CHECK(FarmStackCard(&farm, plot, CARD_CORN_SEED) == 0 && FarmStackCard(&farm, plot, CARD_SUN) == 0);
+    farm.tools[TOOL_HOE] = TOOL_ON;
+    farm.toolPlots[TOOL_HOE] = 9;
+    CHECK(FarmStackCard(&farm, AddSoil(&farm, 400, 0), CARD_CORN_SEED) == 1);
+
+    // The shovel only takes the weeds. Used again, it takes the soil.
+    CHECK(FarmStackCard(&farm, plot, CARD_SHOVEL) == 1);
+    CHECK(!StackHasWeeds(stack) && stack->count == 2 && stack->applied == 2 && StackHas(stack, CARD_WATER));
+    Run(&farm, 59);
+    CHECK(!StackHasWeeds(stack));
+    CHECK(FarmStackCard(&farm, plot, CARD_CORN_SEED) == 1 && stack->fallow == 0);
+    Run(&farm, 11);
+    Harvest harvest;
+    CHECK(FarmHarvest(&farm, plot, &harvest));
+    Run(&farm, 59);
+    CHECK(!StackHasWeeds(stack));           // The minute starts at the harvest
+    CHECK(FarmStackCard(&farm, plot, CARD_SHOVEL) == 1 && stack->count == 0);
+
+    // A slow shovel keeps the weeds until it is done, and none grow under it.
+    SettingSet(SET_SHOVEL_TIME, 5);
+    const int slow = AddSoil(&farm, 0, 0);
+    farm.stacks[slow].fallow = 59;
+    FarmStackCard(&farm, slow, CARD_SHOVEL);
+    Run(&farm, 5.1f);
+    CHECK(farm.stacks[slow].count == 0);
+    const int weedy = AddSoil(&farm, 0, 0);
+    farm.stacks[weedy].fallow = INFINITY;
+    FarmStackCard(&farm, weedy, CARD_SHOVEL);
+    CHECK(StackHasWeeds(&farm.stacks[weedy]) && FarmStackCard(&farm, weedy, CARD_SHOVEL) == 0);
+    Run(&farm, 5.1f);
+    CHECK(!StackHasWeeds(&farm.stacks[weedy]) && farm.stacks[weedy].count == 1);
+    ResetSettings();
+}
+
+static void TestDandelions(void)
+{
+    Farm farm;
+    FarmReset(&farm, 12345);
+    const int plot = AddSoil(&farm, 0, 0);
+    for (int i = 0; i < 3000; i++) {
+        farm.stacks[plot].fallow = INFINITY;
+        CHECK(FarmStackCard(&farm, plot, CARD_SHOVEL) == 1 && farm.stacks[plot].count == 1);
+    }
+    CHECK(abs(farm.crops[CROP_DANDELION] - 1500) < 90);
+    CHECK(farm.gained.crops[CROP_DANDELION] == farm.crops[CROP_DANDELION] && farm.seeds[CROP_DANDELION] == 0);
+
+    // They are crops: they go in the hand, in a warehouse and on the discard pile.
+    farm.crops[CROP_DANDELION] = 4;
+    farm.crops[CROP_CORN] = farm.coins = 10;
+    CHECK(FarmInHand(&farm, CARD_DANDELION) == 4 && FarmStackCard(&farm, plot, CARD_DANDELION) == 0);
+    const int warehouse = FarmPlaceCard(&farm, 200, 0, CARD_WAREHOUSE);
+    Run(&farm, 10.1f);
+    CHECK(FarmStackCard(&farm, warehouse, CARD_DANDELION) == 1 && FarmStored(&farm, CARD_DANDELION) == 1);
+    CHECK(FarmDiscard(&farm, CARD_DANDELION, 2) == 6 && farm.crops[CROP_DANDELION] == 2);
+}
+
 static void TestLastSeed(void)
 {
     Farm farm;
@@ -764,6 +835,8 @@ int main(void)
     TestSeedsPerHarvest();
     TestSettings();
     TestShovel();
+    TestWeeds();
+    TestDandelions();
     TestLastSeed();
     TestDiscard();
     TestWarehouse();

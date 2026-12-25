@@ -40,12 +40,15 @@ top. Stacks never overlap, so a card dropped too close to one lands beside it.
    chance of 3. An apple tree gives 2 to 5 apples and 1 or 2 seeds, and is gone
    after the harvest.
 7. The soil stays for the next crop. Drag the **shovel** onto a plot without a
-   seed to remove it, together with any water and sun on it.
+   seed to remove it, together with any water and sun on it. If nothing is planted
+   for 1 minute, **weeds** grow on the soil and nothing else can go on it. Only the
+   shovel clears them. The soil stays, and there is a 50% chance to find a
+   **dandelion**.
 8. Drag spare seeds and crops onto the **discard pile** for coins. For cards from
    your hand or from storage, the left half takes the ones you drag and the right
    half takes all of that type.
-   Wheat and corn give 2 coins each and their seeds give 1. Apples give 3 and apple
-   seeds give 5. Your last seed of each crop always stays.
+   Wheat and corn give 2 coins each and their seeds give 1. Apples and dandelions
+   give 3 and apple seeds give 5. Your last seed of each crop always stays.
 9. Every seed and every harvested crop is a card in your hand. The hand sorts
    itself by type. You can hold as many cards as you like, but they get squeezed
    together until they are hard to pick out. Let go of a card over the hand to
