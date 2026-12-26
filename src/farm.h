@@ -15,9 +15,14 @@
 #define MAX_STACK_CARDS 20
 #define MAX_STACKS 64       // More than fit on the board
 
+#define MAX_HUMANS 8
+#define MARKET_LEVELS 2     // How often the market can be upgraded
+#define MAX_EVENTS 16
+
 typedef enum {
     CROP_WHEAT,
     CROP_CORN,
+    CROP_CARROT,
     CROP_APPLE,
     CROP_PLANTED_COUNT,     // The crops above grow from seeds. The ones below don't have any.
     CROP_DANDELION = CROP_PLANTED_COUNT,    // Found under weeds
@@ -29,41 +34,48 @@ typedef enum {
     CARD_SOIL,
     CARD_WHEAT_SEED,
     CARD_CORN_SEED,
+    CARD_CARROT_SEED,
     CARD_APPLE_SEED,
-    CARD_WATER,
+    CARD_WATER,         // Fetched from a well
     CARD_SUN,
-    CARD_SHOVEL,    // Clears weeds, or takes empty soil off the board
-    CARD_WHEAT,     // Harvested crops, worth coins on the discard pile
+    CARD_WHEAT,         // Harvested crops, worth coins on the discard pile
     CARD_CORN,
+    CARD_CARROT,
     CARD_APPLE,
     CARD_DANDELION,
-    CARD_WAREHOUSE,     // Buildings, paid for with crops and coins. This one stores crops.
-    CARD_SEED_VAULT,    // Stores spare seeds
+    CARD_WATERING_CAN,  // Tools, in the same order as Tool. A human holds them.
+    CARD_HOE,
+    CARD_SICKLE,
+    CARD_STRAW_HAT,     // Turns a human into a farmer
+    CARD_HUMAN,         // Does all the work
+    CARD_FARMER,        // A human with a straw hat
+    CARD_WAREHOUSE,     // Stores crops
+    CARD_SEED_VAULT,    // Stores seeds
+    CARD_WELL,          // A human fetches water here
+    CARD_HOUSE,         // Brings 1 more human
     CARD_COUNT
 } Card;
 
-// A tool that is on makes its action also cover the nearest plots. It wears out after a number of plots.
-// Buying one that you already own adds to the plots it has left.
+// A tool makes its action also cover the nearest plots. It wears out after a number of plots.
 typedef enum {
     TOOL_NONE = -1,
-    TOOL_WATERING_CAN,  // Water cards
-    TOOL_HOE,           // Seed cards
+    TOOL_WATERING_CAN,  // Watering
+    TOOL_HOE,           // Planting
     TOOL_SICKLE,        // Harvesting
     TOOL_COUNT
 } Tool;
 
-typedef enum { TOOL_FOR_SALE, TOOL_OFF, TOOL_ON } ToolState;
-
 // The state of one building card
 typedef struct {
-    float built;            // Seconds of work on it, or INFINITY if it is finished
     int stored[CROP_COUNT]; // Crops in a warehouse, or seeds in a seed vault
 } Building;
 
 // Cards on top of each other, from the bottom up. What the bottom card is decides what the stack does:
-// - Soil makes it a plot. Seed, water and sun go on it in any order, one of each, and are applied in turn.
-// - A building makes it a stack of buildings, which are all built at the same time.
-// - Anything else makes it a loose pile, which only keeps the cards.
+// - Soil makes it a plot. Seed, water and sun go on it in any order, one of each. A human applies them in turn.
+// - A warehouse or seed vault makes it a stack of buildings.
+// - A well or a house stands alone.
+// - A human stands alone. While he works he is on top of another stack, see Human.on.
+// - Anything else makes it a loose pile, which only keeps the cards. If it matches a recipe, a human makes something of it.
 typedef struct {
     float x, y;         // Top left corner of the bottom card
     Card cards[MAX_STACK_CARDS];
@@ -75,6 +87,18 @@ typedef struct {
     int sunCrops;       // Crops the sun still speeds up, counting the one that is growing
     float fallow;       // Seconds that finished soil has been without a seed, or INFINITY if weeds grow on it
 } Stack;
+
+typedef struct {
+    int stack;                  // His own card on the board, or -1 in the hand
+    int on;                     // The stack he works on, or -1. His card then isn't in the way of others.
+    bool farmer;
+    bool held;                  // The player is dragging him, so he waits
+    int tools[TOOL_COUNT];      // Plots left for the tools he holds, 0 for the others
+    int carried[CARD_COUNT];    // A farmer carries water and seeds
+    float elapsed;              // Seconds of work on what he does now
+    Card making;                // The recipe he works on, or CARD_NONE
+    float hopLeft, hopTime;     // Seconds until he arrives, and of the whole trip. x and y are already there.
+} Human;
 
 // Everything the farm can own
 typedef struct {
@@ -91,19 +115,38 @@ typedef struct {
 // Everything sold and bought since the farm started
 typedef struct {
     Trade sold[CARD_COUNT];
-    Trade boughtCards[CARD_COUNT];
-    Trade boughtTools[TOOL_COUNT];
+    Trade bought[CARD_COUNT];
 } Trades;
 
 typedef struct {
+    Crop crop;
+    int seeds;
+    int yield;
+} Harvest;
+
+// What happened during an update, for the screen
+typedef enum { EVENT_HARVEST, EVENT_WEEDS, EVENT_WATER, EVENT_MADE, EVENT_WORN } EventType;
+
+typedef struct {
+    EventType type;
+    float x, y;         // On the board
+    Harvest harvest;    // For EVENT_HARVEST. For EVENT_WEEDS, yield is the dandelions found.
+    Card card;          // What was made, or the tool that wore out
+} Event;
+
+typedef struct {
     Stack stacks[MAX_STACKS];           // A stack keeps its index for as long as it exists
-    int seeds[CROP_COUNT];              // Not planted yet, in hand, in loose piles and in seed vaults
+    Human humans[MAX_HUMANS];
+    int humanCount;
+    int seeds[CROP_COUNT];              // Not planted yet: in hand, in loose piles, in seed vaults and with farmers
     int crops[CROP_COUNT];              // Harvested and not used yet, in hand, in loose piles and in warehouses
+    int items[CARD_COUNT];              // The same for soil, water, sun, tools and straw hats
     int coins;
-    ToolState tools[TOOL_COUNT];
-    int toolPlots[TOOL_COUNT];          // Plots left, for the tools you own
+    int marketLevel;                    // Upgrades bought
     double time;                        // Game seconds since the farm started
     unsigned int random;
+    Event events[MAX_EVENTS];           // The screen empties this list by setting eventCount to 0
+    int eventCount;
 
     // Totals since the farm started, for the graph. What was used is gained minus owned.
     Goods gained;                       // Counts what the farm started with
@@ -112,25 +155,21 @@ typedef struct {
     Trades trades;
 } Farm;
 
-typedef struct {
-    Crop crop;
-    int seeds;
-    int yield;
-} Harvest;
-
 void FarmReset(Farm *farm, unsigned int randomSeed);
 void FarmUpdate(Farm *farm, float seconds);
 
 bool StackIsPlot(const Stack *stack);
 bool StackIsPile(const Stack *stack);
 bool StackIsBuildings(const Stack *stack);
+bool StackIsHuman(const Stack *stack);
 bool StackIsRipe(const Stack *stack);
-bool StackHasWeeds(const Stack *stack);     // Nothing can be done on this plot until the shovel clears it
+bool StackHasWeeds(const Stack *stack);     // Nothing can be done on this plot until a human clears it
 bool StackHas(const Stack *stack, Card card);
 Card StackSeed(const Stack *stack);         // The seed card on a plot, or CARD_NONE
-Card StackApplying(const Stack *stack);     // The card being applied on a plot, or CARD_NONE
+Card StackApplying(const Stack *stack);     // The next card to apply on a plot, or CARD_NONE
 float StackProgress(const Stack *stack, int index);     // 0 to 1, when that card is finished
 bool StackIsGrowing(const Stack *stack);    // Has a seed and water, and isn't ripe
+Card StackRecipe(const Stack *stack);       // What a human can make of this pile, or CARD_NONE
 float StackHeight(const Stack *stack);      // The room it takes on the board
 
 // The corner of the free place closest to x, y for a stack of that height. One stack can be ignored, or -1.
@@ -138,45 +177,53 @@ float StackHeight(const Stack *stack);      // The room it takes on the board
 bool FarmFindRoom(const Farm *farm, float *x, float *y, float height, int ignored);
 
 // Each check returns NULL if it can be done, otherwise the reason it can't.
-const char *FarmCheckHave(const Farm *farm, Card card);                 // Can you play this card from the hand or shop?
-const char *FarmCheckPlace(const Farm *farm, Card card);                // Can it start a stack? Ignores the room.
+const char *FarmCheckHave(const Farm *farm, Card card);                 // Can you play this card from the hand?
 const char *FarmCheckStack(const Farm *farm, int stack, Card card);     // Can it go on this stack?
 
 int FarmPlaceCard(Farm *farm, float x, float y, Card card);     // Starts a stack near x, y and returns it, or -1
-
-// The stacks an action on this stack covers, itself first and then the nearest plots if the tool is on.
-// The action is stacking a card, or harvesting for CARD_NONE. Returns how many, 0 if it can't be done.
-int FarmTargets(const Farm *farm, int stack, Card card, int targets[MAX_STACKS]);
-int FarmStackCard(Farm *farm, int stack, Card card);            // Returns how many stacks took a card
-bool FarmHarvest(Farm *farm, int stack, Harvest *result);       // Only this plot
-int FarmHarvestAround(Farm *farm, int stack, Harvest results[CROP_COUNT]);  // With the sickle. Totals for each crop.
+bool FarmStackCard(Farm *farm, int stack, Card card);
 
 // Moving what lies on the board. In piles and buildings, first is the lowest card that moves, and the ones above it
-// come along. Plots always move as a whole.
+// come along. Everything else moves as a whole.
 int FarmMoveCards(Farm *farm, int stack, int first, float x, float y);      // Returns the stack they are in now, or -1
 const char *FarmCheckRestack(const Farm *farm, int stack, int first, int target);
 int FarmRestackCards(Farm *farm, int stack, int first, int target);         // Cards that don't fit stay. Returns how many moved.
-void FarmTakeCards(Farm *farm, int stack, int first);                       // Back into the hand
+const char *FarmCheckTake(const Farm *farm, int stack);
+bool FarmTakeCards(Farm *farm, int stack, int first);                       // Back into the hand
 int FarmDiscardCards(Farm *farm, int stack, int first);                     // Returns the coins earned
 
-// Where your seeds and crops are. What isn't on the board or stored is in the hand.
+// Where your cards are. What isn't on the board, stored or with a farmer is in the hand.
 int FarmOnBoard(const Farm *farm, Card card);   // Cards of this type in loose piles
 int FarmStored(const Farm *farm, Card card);    // Cards of this type in all buildings
 int FarmInHand(const Farm *farm, Card card);
 
-const char *FarmCheckBuyTool(const Farm *farm, Tool tool);      // Like FarmCheckHave
-bool FarmBuyTool(Farm *farm, Tool tool);    // A tool you didn't own yet is on
-void FarmToggleTool(Farm *farm, Tool tool); // Does nothing for a tool you don't own
+int FarmHumanOf(const Farm *farm, int stack);           // Whose card this stack is, or -1
+int FarmWorkerOn(const Farm *farm, int stack);          // The human who works on this stack or is on his way, or -1
+int FarmHumanInHand(const Farm *farm, Card card, int index);    // Of the humans or farmers in the hand, or -1
+float FarmWorkProgress(const Farm *farm, int human);    // 0 to 1, for what he does now
+int HumanCarries(const Human *human);                   // All water and seeds
+int HumanToolSlots(const Human *human);
 
-// The market sells apple seeds. Prices are fixed.
-const char *FarmCheckBuyAppleSeed(const Farm *farm);            // Like FarmCheckHave
-bool FarmBuyAppleSeed(Farm *farm);
+// The market. Upgrades unlock more cards.
+int MarketLevel(Card card);                             // The upgrades it takes to buy this card, or -1 if it isn't for sale
+int FarmPrice(const Farm *farm, Card card);             // Free if you couldn't go on without it
+const char *FarmCheckBuy(const Farm *farm, Card card);
+bool FarmBuy(Farm *farm, Card card);
+int FarmUpgradePrice(const Farm *farm);
+const char *FarmCheckUpgrade(const Farm *farm);
+bool FarmUpgrade(Farm *farm);
+
+// Recipes: a pile with exactly these crops
+#define RECIPE_COUNT 5
+extern const Card RECIPES[RECIPE_COUNT];
+int RecipeNeeds(Card makes, Crop crop);
 
 // Warehouses store crops and seed vaults store seeds, but only what you put in. Stacking a crop or seed on buildings
 // stores it in the highest one that has room. Taking it out brings it back into the hand.
 Card StorageBuilding(Card card);                                // The building that stores this card, or CARD_NONE
 int BuildingStored(const Stack *stack, int index);              // Everything in this building
-int FarmCapacity(const Farm *farm, Card building);              // What all finished buildings of this type can hold
+int BuildingStorage(Card building);                             // What one of them can hold
+int FarmCapacity(const Farm *farm, Card building);              // What all buildings of this type can hold
 // These work on one building, or on all of them if stack is -1. They return how many cards moved.
 int FarmTakeStored(Farm *farm, int stack, int index, Card card, int count);
 int FarmStore(Farm *farm, int stack, int index, Card card, int count);      // From the hand
@@ -184,17 +231,15 @@ int FarmStore(Farm *farm, int stack, int index, Card card, int count);      // F
 void FarmGive(Farm *farm, int coins, int cropsOfEach);  // For testing
 
 // The discard pile turns seeds and harvested crops from the hand into coins.
-const char *FarmCheckDiscard(const Farm *farm, Card card);  // Like FarmCheckHave
-int FarmDiscardable(const Farm *farm, Card card);           // How many can go now
+const char *FarmCheckDiscard(const Farm *farm, Card card);
 int FarmDiscard(Farm *farm, Card card, int count);          // Returns the coins earned
 
 bool IsSeedCard(Card card);
 bool IsCropCard(Card card);
-bool IsBuildingCard(Card card);
-Crop BuildingCrop(Card card);           // The crop it is paid with
-int BuildingSetting(Card card, int warehouseSetting);
-Tool CardTool(Card card);               // The tool that spreads this card, or TOOL_NONE
-int ToolCoins(Tool tool);               // Price
+bool IsToolCard(Card card);
+bool IsHumanCard(Card card);
+bool IsBuildingCard(Card card);         // They stack on each other and store cards
+bool IsSiteCard(Card card);             // A well or a house
 Crop CardCrop(Card card);               // Only for the seed and crop cards
 Card CropCard(Crop crop);               // The card of a harvested crop
 int CardCoins(Card card);               // Coins for discarding one
