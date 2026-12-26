@@ -65,6 +65,10 @@ static const Color CARROT = { 240, 138, 44, 255 };
 static const Color WEED = { 152, 178, 48, 255 };
 static const Color WATER = { 70, 150, 214, 255 };
 static const Color SUN = { 255, 196, 40, 255 };
+static const Color FENCE = { 176, 118, 66, 255 };
+static const Color FENCE_LIGHT = { 222, 170, 108, 255 };
+static const Color FENCE_DARK = { 82, 50, 30, 255 };
+static const Color FIELD = { 158, 124, 74, 255 };
 static const Color BAD = { 206, 66, 48, 255 };
 
 typedef enum { SPEED_NORMAL, SPEED_FAST, SPEED_SUPER, SPEED_COUNT } Speed;
@@ -100,6 +104,7 @@ static bool draggedFromStorage = false;     // These are in the hand for the far
 static int storageStack, storageIndex;      // The building they come from, or stack -1 for all buildings
 static int draggedStack = -1;       // The stack on the board that it comes from, or -1
 static int draggedFirst;            // The lowest card of that stack that moves
+static bool draggedPlots[MAX_STACKS];   // The plots that move: a whole field, or one plot of it with Shift
 static HandCard draggedPose;
 static Vector2 dragOffset;          // From the pointer to the middle of the dragged card
 static Vector2 dragStart;
@@ -115,7 +120,7 @@ static int hoveredCard = -1;        // Index in hand, or -1
 static float stackGrown[MAX_STACKS];    // 0 to 1, for the selected cards
 static int stackGrownFirst[MAX_STACKS]; // The lowest selected card
 static Vector2 hopFrom[MAX_HUMANS]; // Where a hopping human was drawn when he left
-static bool hopping[MAX_HUMANS];    // In the last frame
+static float hopBefore[MAX_HUMANS]; // Seconds left in the last frame
 static Popup popups[POPUP_COUNT];   // One per crop, so harvests of several plots stay readable. The last one is for water.
 static CoinPopup coinPopup;
 static Card lastDiscarded = CARD_NONE;     // On top of the discard pile
@@ -396,6 +401,11 @@ static void DragFromBoard(int index, Vector2 mouse)
     draggedStack = index;
     draggedFirst = (StackIsPile(stack) || StackIsBuildings(stack)) ? StackedCardAt(index, mouse) : 0;
     if (StackIsHuman(stack)) farm.humans[FarmHumanOf(&farm, index)].held = true;
+    memset(draggedPlots, 0, sizeof draggedPlots);
+    if (StackIsPlot(stack)) {
+        if (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) draggedPlots[index] = true;
+        else FarmField(&farm, index, draggedPlots);
+    }
     const Rectangle card = StackedCardRect(stackShown[index], draggedFirst);
     StartDrag(stack->cards[draggedFirst], 1, (HandCard){ .position = Middle(card), .scale = DRAGGED_SCALE }, mouse);
 }
@@ -566,6 +576,11 @@ static int DropTarget(void)
     return target;
 }
 
+static bool IsDraggedPlot(int index)
+{
+    return dragged != CARD_NONE && draggedStack >= 0 && draggedPlots[index];
+}
+
 // Humans sit on the stack they work on, and hop from one place to the next.
 static void UpdateHumans(float seconds)
 {
@@ -573,12 +588,12 @@ static void UpdateHumans(float seconds)
         const Human *human = &farm.humans[i];
         const bool hops = human->stack >= 0 && human->hopLeft > 0;
         if (human->stack < 0 || human->held) {
-            hopping[i] = false;
+            hopBefore[i] = 0;
             continue;
         }
         Vector2 *shown = &stackShown[human->stack];
-        if (hops && !hopping[i]) hopFrom[i] = *shown;
-        hopping[i] = hops;
+        if (human->hopLeft > hopBefore[i]) hopFrom[i] = *shown;
+        hopBefore[i] = human->hopLeft;
 
         Vector2 place = { BOARD_X + farm.stacks[human->stack].x, BOARD_Y + farm.stacks[human->stack].y };
         if (human->on >= 0) {
@@ -590,7 +605,8 @@ static void UpdateHumans(float seconds)
             const float hopCount = fmaxf(roundf(Vector2Distance(hopFrom[i], place)/HOP_LENGTH), 1);
             *shown = Vector2Lerp(hopFrom[i], place, done);
             shown->y -= HOP_HEIGHT*fabsf(sinf(PI*hopCount*done));
-        } else {
+        } else if (human->on >= 0 && IsDraggedPlot(human->on)) *shown = place;
+        else {
             shown->x = Ease(shown->x, place.x, 25, seconds);
             shown->y = Ease(shown->y, place.y, 25, seconds);
         }
@@ -601,6 +617,11 @@ static void UpdateBoard(float seconds)
 {
     for (int i = 0; i < MAX_STACKS; i++) {
         if (farm.stacks[i].count == 0 || StackIsHuman(&farm.stacks[i])) continue;
+        if (IsDraggedPlot(i)) {
+            stackShown[i] = Vector2Add(DraggedCorner(), (Vector2){ farm.stacks[i].x - farm.stacks[draggedStack].x,
+                farm.stacks[i].y - farm.stacks[draggedStack].y });
+            continue;
+        }
         stackShown[i].x = Ease(stackShown[i].x, BOARD_X + farm.stacks[i].x, 18, seconds);
         stackShown[i].y = Ease(stackShown[i].y, BOARD_Y + farm.stacks[i].y, 18, seconds);
     }
@@ -742,6 +763,15 @@ static void StackRest(int target, int played)
         if (!FarmStackCard(&farm, target, dragged)) break;
 }
 
+// Lays the other dragged soil next to the first one, so it is a field right away.
+static void PlaceRest(int plot, Vector2 shown)
+{
+    for (int played = 1; played < draggedAmount && plot >= 0; played++) {
+        plot = FarmPlaceCard(&farm, farm.stacks[plot].x + PLOT_WIDTH, farm.stacks[plot].y, CARD_SOIL);
+        if (plot >= 0) stackShown[plot] = shown;
+    }
+}
+
 // Drops cards from the hand, the shop or storage on the board. Returns false if they can't go there.
 static bool PlayDragged(void)
 {
@@ -762,11 +792,12 @@ static bool PlayDragged(void)
         float x = corner.x - BOARD_X;
         float y = corner.y - BOARD_Y;
         // Room for all of them, so the pile doesn't move while it grows
-        FarmFindRoom(&farm, &x, &y, BOARD_CARD_HEIGHT + (draggedAmount - 1)*(float)STACK_STEP, -1);
+        if (dragged != CARD_SOIL) FarmFindRoom(&farm, &x, &y, BOARD_CARD_HEIGHT + (draggedAmount - 1)*(float)STACK_STEP, -1);
         const int placed = FarmPlaceCard(&farm, x, y, dragged);
         if (placed >= 0) {
             stackShown[placed] = shown;
-            StackRest(placed, 1);
+            if (dragged == CARD_SOIL) PlaceRest(placed, shown);
+            else StackRest(placed, 1);
             return true;
         }
         problem = "There is no room on the board";
@@ -808,9 +839,24 @@ static void MoveDragged(void)
         return;
     }
     const Vector2 corner = DraggedCorner();
+    if (draggedPlots[draggedStack]) {
+        if (!FarmMovePlots(&farm, draggedPlots, draggedStack, corner.x - BOARD_X, corner.y - BOARD_Y)) ShowMessage("There is no room on the board");
+        return;
+    }
     const int moved = FarmMoveCards(&farm, draggedStack, draggedFirst, corner.x - BOARD_X, corner.y - BOARD_Y);
     if (moved >= 0) stackShown[moved] = shown;
     else ShowMessage("There is no room on the board");
+}
+
+// Empty soil goes back into the hand, but only if all of it can.
+static void TakeDraggedPlots(void)
+{
+    for (int i = 0; i < MAX_STACKS; i++) {
+        if (!draggedPlots[i] || FarmCheckTake(&farm, i) == NULL) continue;
+        ShowMessage(FarmCheckTake(&farm, i));
+        return;
+    }
+    for (int i = 0; i < MAX_STACKS; i++) if (draggedPlots[i]) FarmTakeCards(&farm, i, 0);
 }
 
 static void DropFromBoard(Vector2 mouse)
@@ -820,7 +866,8 @@ static void DropFromBoard(Vector2 mouse)
         return;
     }
     if (draggedFirst == 0) stackShown[draggedStack] = DraggedShown();
-    if (OverHand(mouse)) {
+    if (OverHand(mouse) && draggedPlots[draggedStack]) TakeDraggedPlots();
+    else if (OverHand(mouse)) {
         const char *problem = FarmCheckTake(&farm, draggedStack);
         if (!FarmTakeCards(&farm, draggedStack, draggedFirst)) ShowMessage(problem);
     } else if (CheckCollisionPointRec(mouse, DiscardRect())) {
@@ -1318,6 +1365,17 @@ static int DraggedCount(void)
     return (draggedStack >= 0) ? farm.stacks[draggedStack].count - draggedFirst : draggedAmount;
 }
 
+// Where a dragged plot goes. It is yellow if that joins it to a field.
+static void DrawPlotOutline(float x, float y, bool moves)
+{
+    bool joins = false;
+    for (int side = 0; side < 4; side++) {
+        const int next = FarmPlotAt(&farm, x + ((side == 0) - (side == 1))*PLOT_WIDTH, y + ((side == 2) - (side == 3))*PLOT_HEIGHT);
+        joins |= next >= 0 && !(moves && draggedPlots[next]);
+    }
+    DrawStackOutline((Vector2){ BOARD_X + x, BOARD_Y + y }, PLOT_CARDS, joins ? SUN : Fade(WHITE, 0.4f));
+}
+
 // Shows where the dragged card goes.
 static void DrawDropPreview(void)
 {
@@ -1328,13 +1386,20 @@ static void DrawDropPreview(void)
         else if (IsStoring(target)) DrawStackOutline(stackShown[target], farm.stacks[target].count, SUN);
         return;
     }
-    
+
     const Vector2 corner = DraggedCorner();
     float x = corner.x - BOARD_X;
     float y = corner.y - BOARD_Y;
     const bool whole = draggedStack >= 0 && draggedFirst == 0;
-    const bool plot = dragged == CARD_SOIL;
-    const float height = BOARD_CARD_HEIGHT + ((plot ? PLOT_CARDS : DraggedCount()) - 1)*(float)STACK_STEP;
+    if (dragged == CARD_SOIL) {
+        const bool moves = draggedStack >= 0;
+        if (!FarmFindPlotRoom(&farm, &x, &y, moves ? draggedPlots : NULL, draggedStack)) return;
+        if (!moves) DrawPlotOutline(x, y, false);
+        for (int i = 0; moves && i < MAX_STACKS; i++)
+            if (draggedPlots[i]) DrawPlotOutline(x + farm.stacks[i].x - farm.stacks[draggedStack].x, y + farm.stacks[i].y - farm.stacks[draggedStack].y, true);
+        return;
+    }
+    const float height = BOARD_CARD_HEIGHT + (DraggedCount() - 1)*(float)STACK_STEP;
     if (FarmFindRoom(&farm, &x, &y, height, whole ? draggedStack : -1))
         DrawStackOutline((Vector2){ BOARD_X + x, BOARD_Y + y }, DraggedCount(), Fade(WHITE, 0.4f));
 }
@@ -1342,7 +1407,7 @@ static void DrawDropPreview(void)
 static void DrawBoardStack(int index)
 {
     const Stack *stack = &farm.stacks[index];
-    const int shown = (index == draggedStack) ? draggedFirst : stack->count;
+    const int shown = (index == draggedStack && !IsDraggedPlot(index)) ? draggedFirst : stack->count;
     if (shown == 0) return;
     const bool parts = StackIsPile(stack) || StackIsBuildings(stack);
     const int grown = (parts && stackGrownFirst[index] < shown) ? stackGrownFirst[index] : 0;
@@ -1354,12 +1419,87 @@ static void DrawBoardStack(int index)
     DrawGrownCards(stack, grown, shown - 1, (Vector2){ card.x, card.y }, stackGrown[index]);
 }
 
+// Is there a plot of the same field on this side? What you drag has left its field.
+static bool HasNeighbor(int index, int right, int down)
+{
+    const Stack *stack = &farm.stacks[index];
+    const int next = FarmPlotAt(&farm, stack->x + right*PLOT_WIDTH, stack->y + down*PLOT_HEIGHT);
+    return next >= 0 && IsDraggedPlot(next) == IsDraggedPlot(index);
+}
+
+static void DrawPost(float x, float y)
+{
+    DrawRectangleRec((Rectangle){ x - 4, y - 8, 8, 14 }, FENCE_DARK);
+    DrawRectangleRec((Rectangle){ x - 2, y - 6, 4, 10 }, FENCE);
+    DrawRectangleRec((Rectangle){ x - 2, y - 6, 4, 2 }, FENCE_LIGHT);
+}
+
+// The fence on one side of a plot. It runs from post to post, 6 pixels outside the cards.
+static void DrawFence(int index, int right, int down, bool posts)
+{
+    const Rectangle card = { roundf(stackShown[index].x), roundf(stackShown[index].y), BOARD_CARD_WIDTH, PLOT_HEIGHT - STACK_GAP };
+    // At its ends it goes around the corner, straight on, or up to the fence of the next plot.
+    float reach[2];     // Past the edge of the card
+    for (int end = 0; end < 2; end++) {
+        const int way = end*2 - 1;
+        const bool next = HasNeighbor(index, down ? way : 0, right ? way : 0);
+        const bool turns = next && HasNeighbor(index, down ? way : right, right ? way : down);
+        reach[end] = turns ? STACK_GAP - 6 : next ? STACK_GAP/2.0f : 6;
+    }
+    if (down != 0) {
+        const float y = (down < 0) ? card.y - 6 : card.y + card.height + 6;
+        const float from = card.x - reach[0];
+        const float to = card.x + card.width + reach[1];
+        if (!posts) {
+            DrawRectangleRec((Rectangle){ from, y - 5, to - from, 9 }, FENCE_DARK);
+            DrawRectangleRec((Rectangle){ from, y - 4, to - from, 2 }, FENCE_LIGHT);
+            DrawRectangleRec((Rectangle){ from, y + 1, to - from, 2 }, FENCE);
+        } else for (int i = 0; i <= 2; i++) DrawPost(roundf(from + (to - from)*i/2), y);
+        return;
+    }
+    const float x = (right < 0) ? card.x - 6 : card.x + card.width + 6;
+    const float from = card.y - reach[0];
+    const float to = card.y + card.height + reach[1];
+    if (!posts) {
+        DrawRectangleRec((Rectangle){ x - 3, from, 6, to - from }, FENCE_DARK);
+        DrawRectangleRec((Rectangle){ x - 1, from, 2, to - from }, FENCE_LIGHT);
+    } else for (int i = 0; i <= 4; i++) DrawPost(x, roundf(from + (to - from)*i/4));
+}
+
+// The ground and the fence of every field: of the ones you drag, or of all others
+static void DrawFields(bool moving)
+{
+    for (int layer = 0; layer < 3; layer++) {
+        for (int i = 0; i < MAX_STACKS; i++) {
+            if (farm.stacks[i].count == 0 || !StackIsPlot(&farm.stacks[i]) || IsDraggedPlot(i) != moving) continue;
+            const bool left = HasNeighbor(i, -1, 0), right = HasNeighbor(i, 1, 0), up = HasNeighbor(i, 0, -1), down = HasNeighbor(i, 0, 1);
+            if (!left && !right && !up && !down) continue;      // A plot on its own
+            if (layer == 0) {
+                DrawRectangleRec((Rectangle){ roundf(stackShown[i].x) - 6, roundf(stackShown[i].y) - 6, BOARD_CARD_WIDTH + 12,
+                    PLOT_HEIGHT - STACK_GAP + 12 }, FIELD);
+                continue;
+            }
+            if (!up) DrawFence(i, 0, -1, layer == 2);
+            if (!left) DrawFence(i, -1, 0, layer == 2);
+            if (!right) DrawFence(i, 1, 0, layer == 2);
+            if (!down) DrawFence(i, 0, 1, layer == 2);
+        }
+    }
+}
+
+// Does this human work on a plot that you drag?
+static bool IsOnDragged(int human)
+{
+    return farm.humans[human].on >= 0 && farm.humans[human].hopLeft <= 0 && IsDraggedPlot(farm.humans[human].on);
+}
+
 static void DrawBoard(void)
 {
     DrawRectangleRounded((Rectangle){ BOARD_X - 6, BOARD_Y - 6, BOARD_WIDTH + 12, BOARD_HEIGHT + 12 }, 0.02f, 6, BORDER);
     DrawSprite(SPRITE_GRASS, BOARD);
-    for (int i = 0; i < MAX_STACKS; i++) if (!StackIsHuman(&farm.stacks[i])) DrawBoardStack(i);
-    for (int i = 0; i < farm.humanCount; i++) if (farm.humans[i].stack >= 0) DrawBoardStack(farm.humans[i].stack);
+    DrawFields(false);
+    for (int i = 0; i < MAX_STACKS; i++) if (!StackIsHuman(&farm.stacks[i]) && !IsDraggedPlot(i)) DrawBoardStack(i);
+    for (int i = 0; i < farm.humanCount; i++) if (farm.humans[i].stack >= 0 && !IsOnDragged(i)) DrawBoardStack(farm.humans[i].stack);
     if (dragged != CARD_NONE) DrawDropPreview();
 }
 
@@ -1610,6 +1750,10 @@ static void DrawStackStatus(int index)
     const Stack *stack = &farm.stacks[index];
     const char *second = "Drag it to move the stack.";
     if (StackIsPlot(stack)) {
+        bool field[MAX_STACKS];
+        const int plots = FarmField(&farm, index, field);
+        if (plots > 1) DrawText(TextFormat("Drag to move all %d plots. Shift-drag takes 1 out.", plots), SIDE_X, STATUS_Y + 48, 20, INK_SOFT);
+        else DrawText("Put soil next to it to make a field.", SIDE_X, STATUS_Y + 48, 20, INK_SOFT);
         DrawText(PlotNote(stack), SIDE_X, STATUS_Y, 20, INK);
         const bool empty = StackSeed(stack) == CARD_NONE;
         if (stack->sunCrops > 0) second = TextFormat("Sun for %d %scrop%s%s.", stack->sunCrops, empty ? "more " : "",
@@ -1704,6 +1848,12 @@ static void DrawDraggedCard(void)
     // The open discard pile shows what will happen, so don't cover it.
     const bool sellable = (draggedStack >= 0) ? DraggedCoins() > 0 : FarmCheckDiscard(&farm, dragged) == NULL;
     if (sellable && CheckCollisionPointRec(mouse, DiscardRect())) return;
+    if (draggedStack >= 0 && draggedPlots[draggedStack]) {
+        DrawFields(true);
+        for (int i = 0; i < MAX_STACKS; i++) if (draggedPlots[i]) DrawBoardStack(i);
+        for (int i = 0; i < farm.humanCount; i++) if (IsOnDragged(i)) DrawBoardStack(farm.humans[i].stack);
+        return;
+    }
     // It looks like a card on the board as soon as it is that small.
     if (draggedPose.scale < DRAGGED_SCALE*1.1f) {
         Stack loose = { .count = draggedAmount, .applied = 1 };
@@ -1758,7 +1908,7 @@ static void NewFarm(void)
     HistoryReset(&history, &farm);
     for (int i = 0; i < POPUP_COUNT; i++) popups[i].age = POPUP_SECONDS;
     coinPopup.age = POPUP_SECONDS;
-    memset(hopping, 0, sizeof hopping);
+    memset(hopBefore, 0, sizeof hopBefore);
     for (int i = 0; i < MAX_STACKS; i++) stackShown[i] = (Vector2){ BOARD_X + farm.stacks[i].x, BOARD_Y + farm.stacks[i].y };
     lastDiscarded = CARD_NONE;
     dragged = CARD_NONE;

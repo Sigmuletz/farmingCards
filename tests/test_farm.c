@@ -188,7 +188,7 @@ static void TestPlacing(void)
     farm.stacks[0].count = 0;
     int plots = 0;
     while (FarmPlaceCard(&farm, 0, 0, CARD_SOIL) >= 0) plots++;
-    CHECK(plots == 32 && farm.items[CARD_SOIL] == 50 - plots);
+    CHECK(plots == 28 && farm.items[CARD_SOIL] == 50 - plots);
     for (int i = 0; i < MAX_STACKS; i++) {
         const Stack *a = &farm.stacks[i];
         if (a->count == 0) continue;
@@ -205,6 +205,57 @@ static void TestPlacing(void)
     CHECK(FarmPlaceCard(&farm, 0, 0, CARD_HUMAN) < 0 && FarmStackCard(&farm, 5, CARD_HUMAN));
     Run(&farm, 1.1f);
     CHECK(farm.crops[CROP_WHEAT] == 51 && FarmInHand(&farm, CARD_HUMAN) == 1);
+}
+
+static void TestFields(void)
+{
+    Farm farm;
+    bool field[MAX_STACKS];
+    Rich(&farm);
+    farm.stacks[0].count = 0;
+
+    // Soil snaps to a side of soil that is near, and stays on its own further away.
+    const int first = AddSoil(&farm, 200, 150);
+    const int right = AddSoil(&farm, 200 + PLOT_WIDTH + 30, 170);
+    const int below = AddSoil(&farm, 190, 150 + PLOT_HEIGHT - 20);
+    const int away = AddSoil(&farm, 400, 300);
+    CHECK(farm.stacks[right].x == 200 + PLOT_WIDTH && farm.stacks[right].y == 150);
+    CHECK(farm.stacks[below].x == 200 && farm.stacks[below].y == 150 + PLOT_HEIGHT);
+    CHECK(farm.stacks[away].x == 400 && farm.stacks[away].y == 300);
+    CHECK(FarmField(&farm, below, field) == 3 && field[first] && field[right] && field[below] && !field[away]);
+    CHECK(FarmField(&farm, away, field) == 1 && FarmPlotAt(&farm, 400, 300) == away && FarmPlotAt(&farm, 401, 300) < 0);
+
+    // Other cards leave room for the fence.
+    const int pile = FarmPlaceCard(&farm, 200 - BOARD_CARD_WIDTH, 150, CARD_WATER);
+    CHECK(farm.stacks[pile].x <= 200 - BOARD_CARD_WIDTH - FENCE_ROOM);
+    FarmTakeCards(&farm, pile, 0);
+
+    // A field moves as one, with whoever works there, and stops at the edge of the board.
+    FarmStackCard(&farm, below, CARD_WATER);
+    FarmStackCard(&farm, below, CARD_HUMAN);
+    FarmField(&farm, first, field);
+    CHECK(FarmMovePlots(&farm, field, first, 100, 100) && farm.humans[0].on == below);
+    CHECK(farm.stacks[first].x == 100 && farm.stacks[first].y == 100 && farm.stacks[below].y == 100 + PLOT_HEIGHT);
+    CHECK(FarmMovePlots(&farm, field, right, -500, -500) && farm.stacks[first].x == FENCE_ROOM && farm.stacks[first].y == FENCE_ROOM);
+    CHECK(FarmField(&farm, first, field) == 3);
+
+    // Two fields become one. Here the right plot ends up above the one that was on its own.
+    CHECK(FarmMovePlots(&farm, field, right, 390, 300 - PLOT_HEIGHT + 10));
+    CHECK(farm.stacks[right].x == 400 && farm.stacks[right].y == 300 - PLOT_HEIGHT && FarmField(&farm, away, field) == 4);
+
+    // One plot can leave the field.
+    CHECK(FarmMoveCards(&farm, right, 0, 100, 20) == right);
+    CHECK(FarmField(&farm, first, field) == 3 && FarmField(&farm, away, field) == 3 && FarmField(&farm, right, field) == 1);
+
+    // Someone who waits in the way steps aside.
+    Run(&farm, 3);
+    Stack *human = &farm.stacks[farm.humans[0].stack];
+    CHECK(farm.humans[0].on < 0);
+    human->x = 100 + PLOT_WIDTH;
+    human->y = 20;
+    const int next = AddSoil(&farm, 100 + PLOT_WIDTH, 20);
+    CHECK(farm.stacks[next].x == 100 + PLOT_WIDTH && farm.stacks[next].y == 20 && farm.humans[0].hopLeft > 0);
+    CHECK(fabsf(human->x - farm.stacks[next].x) >= PLOT_WIDTH || human->y >= 20 + PLOT_HEIGHT);
 }
 
 static void TestPiles(void)
@@ -620,6 +671,7 @@ int main(void)
     TestGrowing();
     TestTakingOver();
     TestPlacing();
+    TestFields();
     TestPiles();
     TestRecipes();
     TestTools();

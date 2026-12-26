@@ -16,7 +16,9 @@ then drag it onto the board. The game runs in real time.
 to stack it. It snaps into place, and every card below keeps peeking out at the
 top. Stacks never overlap, so a card dropped too close to one lands beside it.
 
-- Stacks on **soil** are plots, where crops grow. Drag a plot to move all of it.
+- Stacks on **soil** are plots, where crops grow. Drop soil next to soil and it snaps
+  into place, with a fence around the whole **field**. Dragging a plot moves its
+  field, and **Shift-drag** takes that plot out. Two fields that touch become one.
 - **Humans** do the work. Drag one onto a stack to work there.
 - **Buildings** stack on each other, and you can take a stack of them apart again.
 - All other cards make **loose piles** of up to 20 cards, in any mix. Use them for

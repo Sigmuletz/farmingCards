@@ -12,6 +12,10 @@
 #define STACK_STEP 13       // How much of each card peeks out above the next one
 #define STACK_GAP 4         // Between two stacks
 #define PLOT_CARDS 4        // The most cards on a plot, which always keeps room for them
+#define PLOT_WIDTH (BOARD_CARD_WIDTH + STACK_GAP)   // From one plot of a field to the next one
+#define PLOT_HEIGHT (BOARD_CARD_HEIGHT + (PLOT_CARDS - 1)*STACK_STEP + STACK_GAP)
+#define FENCE_ROOM 12       // Around a plot, for the fence of its field
+#define FIELD_SNAP 44       // How far soil can be from a place in a field and still snap to it
 #define MAX_STACK_CARDS 20
 #define MAX_STACKS 64       // More than fit on the board
 
@@ -172,9 +176,18 @@ bool StackIsGrowing(const Stack *stack);    // Has a seed and water, and isn't r
 Card StackRecipe(const Stack *stack);       // What a human can make of this pile, or CARD_NONE
 float StackHeight(const Stack *stack);      // The room it takes on the board
 
-// The corner of the free place closest to x, y for a stack of that height. One stack can be ignored, or -1.
-// Returns false if the board is full.
+// The corner of the free place closest to x, y for a stack of that height that isn't a plot. One stack can be ignored,
+// or -1. Returns false if the board is full.
 bool FarmFindRoom(const Farm *farm, float *x, float *y, float height, int ignored);
+
+// Plots that lie next to each other are one field.
+int FarmPlotAt(const Farm *farm, float x, float y);             // The plot with exactly this corner, or -1
+int FarmField(const Farm *farm, int plot, bool field[MAX_STACKS]);  // Marks the plots of this field, and counts them
+
+// Like FarmFindRoom, for new soil, or for plots that move together. moving marks them, and x, y is for the plot index.
+// For new soil these are NULL and -1. Close to a field it is a place in that field. Humans who wait there step aside.
+bool FarmFindPlotRoom(const Farm *farm, float *x, float *y, const bool *moving, int index);
+bool FarmMovePlots(Farm *farm, const bool moving[MAX_STACKS], int index, float x, float y);
 
 // Each check returns NULL if it can be done, otherwise the reason it can't.
 const char *FarmCheckHave(const Farm *farm, Card card);                 // Can you play this card from the hand?

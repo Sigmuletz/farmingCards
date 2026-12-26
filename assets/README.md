@@ -23,7 +23,7 @@ file, keep its name, and build the game again.
 - Plants and harvested crops stand 8 pixels above the lower edge, and a ripe plant
   is about 104 pixels high.
 - A pink block in the game means that a file is missing or broken.
-- Text, buttons, the colored strips on cards and the panels are drawn by
+- Text, buttons, the colored strips on cards, the fences and the panels are drawn by
   the code in `src/main.c`.
 
 ## Use one sprite sheet instead

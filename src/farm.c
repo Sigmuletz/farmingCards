@@ -550,14 +550,21 @@ static bool InTheWay(const Farm *farm, int index, int ignored)
     return human < 0 || farm->humans[human].on < 0;
 }
 
+// Room for the fence of a field, next to a plot
+static float GapTo(const Stack *stack)
+{
+    return StackIsPlot(stack) ? FENCE_ROOM : STACK_GAP;
+}
+
 static bool IsFree(const Farm *farm, float x, float y, float height, int ignored)
 {
     if (x < 0 || y < 0 || x > BOARD_WIDTH - BOARD_CARD_WIDTH || y > BOARD_HEIGHT - height) return false;
     for (int i = 0; i < MAX_STACKS; i++) {
         const Stack *stack = &farm->stacks[i];
         if (!InTheWay(farm, i, ignored)) continue;
-        if (fabsf(x - stack->x) < BOARD_CARD_WIDTH + STACK_GAP &&
-            y < stack->y + StackHeight(stack) + STACK_GAP && stack->y < y + height + STACK_GAP) return false;
+        const float gap = GapTo(stack);
+        if (fabsf(x - stack->x) < BOARD_CARD_WIDTH + gap &&
+            y < stack->y + StackHeight(stack) + gap && stack->y < y + height + gap) return false;
     }
     return true;
 }
@@ -575,10 +582,11 @@ bool FarmFindRoom(const Farm *farm, float *x, float *y, float height, int ignore
     for (int i = 0; i < MAX_STACKS; i++) {
         const Stack *stack = &farm->stacks[i];
         if (!InTheWay(farm, i, ignored)) continue;
-        columns[count] = stack->x - BOARD_CARD_WIDTH - STACK_GAP;
-        rows[count++] = stack->y - height - STACK_GAP;
-        columns[count] = stack->x + BOARD_CARD_WIDTH + STACK_GAP;
-        rows[count++] = stack->y + StackHeight(stack) + STACK_GAP;
+        const float gap = GapTo(stack);
+        columns[count] = stack->x - BOARD_CARD_WIDTH - gap;
+        rows[count++] = stack->y - height - gap;
+        columns[count] = stack->x + BOARD_CARD_WIDTH + gap;
+        rows[count++] = stack->y + StackHeight(stack) + gap;
     }
 
     float best = INFINITY;
@@ -617,6 +625,118 @@ static int NewStack(Farm *farm, float x, float y, float height)
     return index;
 }
 
+// ---------------------------------------------------------------- Fields
+
+int FarmPlotAt(const Farm *farm, float x, float y)
+{
+    for (int i = 0; i < MAX_STACKS; i++) {
+        const Stack *stack = &farm->stacks[i];
+        if (stack->count > 0 && StackIsPlot(stack) && stack->x == x && stack->y == y) return i;
+    }
+    return -1;
+}
+
+static const int SIDES[4][2] = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } };
+
+int FarmField(const Farm *farm, int plot, bool field[MAX_STACKS])
+{
+    int found[MAX_STACKS] = { plot };
+    int count = 1;
+    memset(field, 0, MAX_STACKS*sizeof field[0]);
+    field[plot] = true;
+    for (int i = 0; i < count; i++) {
+        const Stack *stack = &farm->stacks[found[i]];
+        for (int side = 0; side < 4; side++) {
+            const int next = FarmPlotAt(farm, stack->x + SIDES[side][0]*PLOT_WIDTH, stack->y + SIDES[side][1]*PLOT_HEIGHT);
+            if (next < 0 || field[next]) continue;
+            field[next] = true;
+            found[count++] = next;
+        }
+    }
+    return count;
+}
+
+// Can a plot lie here? Next to another one it has to line up with it. Humans aren't in the way.
+static bool IsFreeForPlot(const Farm *farm, float x, float y, const bool *moving)
+{
+    if (x < FENCE_ROOM || y < FENCE_ROOM || x > BOARD_WIDTH - BOARD_CARD_WIDTH - FENCE_ROOM ||
+        y > BOARD_HEIGHT - (PLOT_HEIGHT - STACK_GAP) - FENCE_ROOM) return false;
+    for (int i = 0; i < MAX_STACKS; i++) {
+        const Stack *stack = &farm->stacks[i];
+        if (stack->count == 0 || StackIsHuman(stack) || (moving != NULL && moving[i])) continue;
+        const bool plot = StackIsPlot(stack);
+        const float gap = plot ? 2*FENCE_ROOM : FENCE_ROOM;
+        const float right = fabsf(x - stack->x);
+        if (right >= BOARD_CARD_WIDTH + gap || y >= stack->y + StackHeight(stack) + gap ||
+            stack->y >= y + PLOT_HEIGHT - STACK_GAP + gap) continue;
+        const float down = fabsf(y - stack->y);
+        if (!plot || right + down == 0 || fmodf(right, PLOT_WIDTH) != 0 || fmodf(down, PLOT_HEIGHT) != 0) return false;
+    }
+    return true;
+}
+
+typedef struct {
+    float x, y;
+} Offset;
+
+static bool AllFree(const Farm *farm, float x, float y, const Offset *plots, int count, const bool *moving)
+{
+    for (int i = 0; i < count; i++) if (!IsFreeForPlot(farm, x + plots[i].x, y + plots[i].y, moving)) return false;
+    return true;
+}
+
+bool FarmFindPlotRoom(const Farm *farm, float *x, float *y, const bool *moving, int index)
+{
+    Offset plots[MAX_STACKS] = { { 0, 0 } };
+    int count = (moving == NULL) ? 1 : 0;
+    Offset least = { 0, 0 }, most = { 0, 0 };
+    for (int i = 0; moving != NULL && i < MAX_STACKS; i++) {
+        if (!moving[i]) continue;
+        const Offset plot = { farm->stacks[i].x - farm->stacks[index].x, farm->stacks[i].y - farm->stacks[index].y };
+        plots[count++] = plot;
+        least = (Offset){ fminf(least.x, plot.x), fminf(least.y, plot.y) };
+        most = (Offset){ fmaxf(most.x, plot.x), fmaxf(most.y, plot.y) };
+    }
+    const float left = FENCE_ROOM - least.x;
+    const float top = FENCE_ROOM - least.y;
+    const float right = BOARD_WIDTH - BOARD_CARD_WIDTH - FENCE_ROOM - most.x;
+    const float bottom = BOARD_HEIGHT - (PLOT_HEIGHT - STACK_GAP) - FENCE_ROOM - most.y;
+    const float wantedX = roundf(fminf(fmaxf(*x, left), right));
+    const float wantedY = roundf(fminf(fmaxf(*y, top), bottom));
+
+    // Next to a plot that stays
+    float best = INFINITY;
+    for (int i = 0; i < MAX_STACKS; i++) {
+        const Stack *stack = &farm->stacks[i];
+        if (stack->count == 0 || !StackIsPlot(stack) || (moving != NULL && moving[i])) continue;
+        for (int plot = 0; plot < count; plot++) {
+            for (int side = 0; side < 4; side++) {
+                const float placeX = stack->x + SIDES[side][0]*PLOT_WIDTH - plots[plot].x;
+                const float placeY = stack->y + SIDES[side][1]*PLOT_HEIGHT - plots[plot].y;
+                const float distance = hypotf(placeX - wantedX, placeY - wantedY);
+                if (distance >= best || !AllFree(farm, placeX, placeY, plots, count, moving)) continue;
+                best = distance;
+                *x = placeX;
+                *y = placeY;
+            }
+        }
+    }
+    if (best <= FIELD_SNAP) return true;
+
+    // Anywhere else, if that is closer
+    const float step = 4;
+    for (float placeY = wantedY - floorf((wantedY - top)/step)*step; placeY <= bottom; placeY += step) {
+        for (float placeX = wantedX - floorf((wantedX - left)/step)*step; placeX <= right; placeX += step) {
+            const float distance = hypotf(placeX - wantedX, placeY - wantedY);
+            if (distance >= best || !AllFree(farm, placeX, placeY, plots, count, moving)) continue;
+            best = distance;
+            *x = placeX;
+            *y = placeY;
+        }
+    }
+    return best < INFINITY;
+}
+
 // ---------------------------------------------------------------- Humans
 
 static void ToHand(Farm *farm, Human *human)
@@ -647,6 +767,21 @@ static void StepAside(Farm *farm, Human *human)
     float y = stack->y;
     if (FarmFindRoom(farm, &x, &y, BOARD_CARD_HEIGHT, human->stack)) HopTo(human, stack, x, y, -1);
     else ToHand(farm, human);
+}
+
+// Humans who wait where a plot is now make room for it.
+static void ClearHumans(Farm *farm)
+{
+    for (int i = 0; i < farm->humanCount; i++) {
+        Human *human = &farm->humans[i];
+        if (human->stack < 0 || human->on >= 0 || human->held) continue;
+        Stack *stack = &farm->stacks[human->stack];
+        if (IsFree(farm, stack->x, stack->y, BOARD_CARD_HEIGHT, human->stack)) continue;
+        float x = stack->x;
+        float y = stack->y;
+        if (FarmFindRoom(farm, &x, &y, BOARD_CARD_HEIGHT, human->stack)) HopTo(human, stack, x, y, -1);
+        else ToHand(farm, human);
+    }
 }
 
 // Frees the humans whose stack is gone. Everything that takes cards off the board ends with this.
@@ -954,7 +1089,16 @@ static void PushCard(Farm *farm, int index, Card card)
 int FarmPlaceCard(Farm *farm, float x, float y, Card card)
 {
     if (FarmCheckHave(farm, card) != NULL) return -1;
-    const int index = NewStack(farm, x, y, StackHeight(&(Stack){ .cards = { card }, .count = 1 }));
+    int index;
+    if (card == CARD_SOIL) {
+        index = FreeStack(farm);
+        if (index < 0 || !FarmFindPlotRoom(farm, &x, &y, NULL, -1)) return -1;
+        farm->stacks[index] = (Stack){ .x = x, .y = y };
+        PushCard(farm, index, card);
+        ClearHumans(farm);
+        return index;
+    }
+    index = NewStack(farm, x, y, BOARD_CARD_HEIGHT);
     if (index < 0) return -1;
     if (IsHumanCard(card)) {
         farm->humans[FarmHumanInHand(farm, card, 0)].stack = index;
@@ -980,10 +1124,32 @@ bool FarmStackCard(Farm *farm, int index, Card card)
     return true;
 }
 
+bool FarmMovePlots(Farm *farm, const bool moving[MAX_STACKS], int index, float x, float y)
+{
+    if (!FarmFindPlotRoom(farm, &x, &y, moving, index)) return false;
+    const Offset by = { x - farm->stacks[index].x, y - farm->stacks[index].y };
+    for (int i = 0; i < MAX_STACKS; i++) {
+        if (!moving[i]) continue;
+        farm->stacks[i].x += by.x;
+        farm->stacks[i].y += by.y;
+        const int worker = FarmWorkerOn(farm, i);
+        if (worker < 0) continue;
+        farm->stacks[farm->humans[worker].stack].x = farm->stacks[i].x;
+        farm->stacks[farm->humans[worker].stack].y = farm->stacks[i].y;
+    }
+    ClearHumans(farm);
+    return true;
+}
+
 int FarmMoveCards(Farm *farm, int index, int first, float x, float y)
 {
     Stack *stack = &farm->stacks[index];
     if (stack->count == 0) return -1;
+    if (StackIsPlot(stack)) {
+        bool moving[MAX_STACKS] = { false };
+        moving[index] = true;
+        return FarmMovePlots(farm, moving, index, x, y) ? index : -1;
+    }
     if (first == 0 || (!StackIsPile(stack) && !StackIsBuildings(stack))) {
         if (!FarmFindRoom(farm, &x, &y, StackHeight(stack), index)) return -1;
         stack->x = x;
