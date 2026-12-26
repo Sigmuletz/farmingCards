@@ -370,11 +370,23 @@ static void TestFarmer(void)
     Run(&farm, 7);
     for (int i = 0; i < 3; i++) CHECK(StackIsGrowing(&farm.stacks[plots[i]]));
     CHECK(HumanCarries(&farm.humans[0]) == 0 && farm.items[CARD_WATER] == 47 && farm.seeds[CROP_CORN] == 47);
-    Run(&farm, 15);
-    CHECK(farm.humans[0].on < 0 && StackIsRipe(&farm.stacks[plots[0]]));        // Harvesting alone takes a sickle
-    FarmStackCard(&farm, farmer, CARD_SICKLE);
-    Run(&farm, 5);
-    CHECK(farm.crops[CROP_CORN] == 53);
+
+    // When he is free, he harvests what is ripe.
+    Run(&farm, 25);
+    CHECK(farm.crops[CROP_CORN] == 53 && farm.humans[0].on < 0);
+
+    // He leaves weeds alone, even with seeds to plant. You can still put him there.
+    farm.humans[0].held = true;
+    for (int i = 0; i < 3; i++) farm.stacks[plots[i]].fallow = 0;
+    Run(&farm, 60.1f);
+    CHECK(FarmStackCard(&farm, farmer, CARD_CORN_SEED));
+    farm.humans[0].held = false;
+    Run(&farm, 10);
+    for (int i = 0; i < 3; i++) CHECK(StackHasWeeds(&farm.stacks[plots[i]]));
+    CHECK(farm.humans[0].on < 0 && HumanCarries(&farm.humans[0]) == 1);
+    CHECK(FarmRestackCards(&farm, farmer, 0, plots[0]) == 1);
+    Run(&farm, 3.5f);
+    CHECK(!StackHasWeeds(&farm.stacks[plots[0]]) && HumanCarries(&farm.humans[0]) == 0);
 
     // He picks up a pile, and brings back what he didn't use.
     farm.humans[0].held = true;
@@ -383,6 +395,25 @@ static void TestFarmer(void)
     CHECK(FarmRestackCards(&farm, farmer, 0, pile) == 1 && HumanCarries(&farm.humans[0]) == 3 && farm.stacks[pile].count == 1);
     CHECK(farm.humans[0].on < 0 && FarmInHand(&farm, CARD_WATER) == 44);
     CHECK(FarmTakeCards(&farm, farmer, 0) && FarmInHand(&farm, CARD_WATER) == 47 && FarmInHand(&farm, CARD_FARMER) == 1);
+
+    // Planting goes before harvesting, also if the ripe plot is nearer.
+    Rich(&farm);
+    const int near = AddSoil(&farm, 100, 100);
+    FarmStackCard(&farm, near, CARD_CORN_SEED);
+    FarmStackCard(&farm, near, CARD_WATER);
+    FarmStackCard(&farm, near, CARD_HUMAN);
+    Run(&farm, 15);
+    CHECK(StackIsRipe(&farm.stacks[near]));
+    const int far = AddSoil(&farm, 400, 400);
+    const int planter = farm.humans[0].stack;
+    farm.humans[0].held = true;
+    FarmStackCard(&farm, planter, CARD_STRAW_HAT);
+    FarmStackCard(&farm, planter, CARD_CORN_SEED);
+    farm.humans[0].held = false;
+    FarmUpdate(&farm, 0.01f);
+    CHECK(farm.humans[0].on == far);
+    Run(&farm, 10);
+    CHECK(!StackIsRipe(&farm.stacks[near]) && farm.humans[0].on < 0);
 }
 
 static void TestWeeds(void)

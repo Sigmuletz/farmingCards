@@ -673,30 +673,32 @@ static Card CardToAdd(const Human *human, const Stack *stack)
     return (seeded && human->carried[CARD_WATER] > 0 && !StackHas(stack, CARD_WATER)) ? CARD_WATER : CARD_NONE;
 }
 
-// Would a farmer go to this plot by himself?
+// Would a farmer go to this plot by himself? Weeds, and the dandelions under them, are left to you.
 static bool FarmerWants(const Human *human, const Stack *stack)
 {
-    if (!StackIsPlot(stack) || stack->applied == 0) return false;
-    if (StackIsRipe(stack)) return human->tools[TOOL_SICKLE] > 0;
+    if (!StackIsPlot(stack) || stack->applied == 0 || StackHasWeeds(stack)) return false;
+    if (StackIsRipe(stack)) return true;
     if (HumanCarries(human) == 0) return false;
-    if (StackHasWeeds(stack)) return CarriedSeed(human) != CARD_NONE;
     return (StackSeed(stack) != CARD_NONE && StackApplying(stack) != CARD_NONE) || CardToAdd(human, stack) != CARD_NONE;
 }
 
-// Sends a farmer to the nearest plot that needs him. Returns false if there is none.
+// Sends a farmer to the nearest plot that needs him. Planting and watering go before harvesting. Returns false if there is none.
 static bool FindWork(Farm *farm, Human *human)
 {
     if (!human->farmer || human->held || human->stack < 0) return false;
     Stack *stack = &farm->stacks[human->stack];
     int nearest = -1;
     float best = INFINITY;
+    bool harvests = true;
     for (int i = 0; i < MAX_STACKS; i++) {
         const Stack *plot = &farm->stacks[i];
         if (!FarmerWants(human, plot) || FarmWorkerOn(farm, i) >= 0) continue;
         const float distance = hypotf(plot->x - stack->x, plot->y - stack->y);
-        if (distance >= best) continue;
+        const bool ripe = StackIsRipe(plot);
+        if (ripe == harvests ? distance >= best : ripe) continue;
         best = distance;
         nearest = i;
+        harvests = ripe;
     }
     if (nearest < 0) return false;
     HopTo(human, stack, farm->stacks[nearest].x, farm->stacks[nearest].y, nearest);

@@ -1584,7 +1584,7 @@ static const char *CardUse(Card card)
         case CARD_SICKLE: return "For a human. Harvests more plots at once.";
         case CARD_STRAW_HAT: return "Makes a human a farmer, who holds 3 tools.";
         case CARD_HUMAN: return "Drag it onto the well, a plot or a recipe.";
-        case CARD_FARMER: return "Plants without help, once it has water and seeds.";
+        case CARD_FARMER: return "Plants and harvests without help. Give it water and seeds.";
         case CARD_WAREHOUSE: return "Stores crops.";
         case CARD_SEED_VAULT: return "Stores seeds.";
         case CARD_WELL: return "A second place to fetch water.";
@@ -1619,7 +1619,7 @@ static void DrawStackStatus(int index)
         else if (empty) second = "Drag it to your hand to pick up the soil.";
     } else if (StackIsHuman(stack)) {
         DrawText(HumanNote(&farm.humans[FarmHumanOf(&farm, index)]), SIDE_X, STATUS_Y, 20, INK);
-        second = (stack->cards[0] == CARD_FARMER) ? "Give water and seeds to a farmer to start planting." : "Drag it onto a stack to work there.";
+        second = (stack->cards[0] == CARD_FARMER) ? "Harvests when free. Give it water and seeds to plant." : "Drag it onto a stack to work there.";
     } else if (IsSiteCard(stack->cards[0])) {
         const bool well = stack->cards[0] == CARD_WELL;
         DrawText(well ? TextFormat("A human fetches 1 water here every %gs.", SettingGet(SET_WELL_TIME)) : "A human came to live here.", SIDE_X, STATUS_Y, 20, INK);

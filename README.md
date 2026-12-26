@@ -71,8 +71,8 @@ plots.
 
 **Farmers.** Drop a straw hat on a human to make a farmer, who holds 3 tools. Drop
 water and seeds on a farmer to start planting: the farmer plants and waters the
-nearest plot, then hops on to the next one. With a sickle, farmers also harvest by
-themselves.
+nearest plot, then hops on to the next one. A farmer with nothing to plant or water
+harvests what is ripe. Farmers leave weeds and dandelions to you.
 
 **Storage.** Drop crops on a warehouse and seeds on a seed vault. **Shift-drag** the
 building to pull out 5 cards. On its front card you pick the crop by its picture.
