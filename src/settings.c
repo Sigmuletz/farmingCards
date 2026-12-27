@@ -33,10 +33,12 @@ static Setting settings[SET_COUNT] = {
     [SET_WELL_TIME]      = SETTING("wellTime",      "Humans", "Time to fetch 1 water",         "s", 0.1, 600, 0.1, 3),
     [SET_HOP_SPEED]      = SETTING("hopSpeed",      "Humans", "Hopping speed in pixels per second", "", 10, 5000, 10, 160),
     [SET_FARMER_CARRIES] = SETTING("farmerCarries", "Humans", "Cards a human carries", "", 1, 99, 1, 20),
+    [SET_FARMER_IDLE]    = SETTING("farmerIdle",    "Humans", "Idle time before a farmer empties a mule or horse", "s", 0, 3600, 1, 10),
 
     [SET_BUILD_TIME]     = SETTING("buildTime",     "Recipes", "Time to build",             "s", 0, 600, 0.1, 10),
-    [SET_HAT_TIME]       = SETTING("hatTime",       "Recipes", "Time to make a straw hat",  "s", 0, 600, 0.1, 5),
+    [SET_HAT_TIME]       = SETTING("hatTime",       "Recipes", "Time to make a straw hat or bucket", "s", 0, 600, 0.1, 5),
     [SET_HAT_WHEAT]      = SETTING("hatWheat",      "Recipes", "Straw hat, wheat",  "", 0, 20, 1, 10),
+    [SET_BUCKET_WOOD]    = SETTING("bucketWood",    "Recipes", "Bucket, wood",      "", 0, 20, 1, 5),
     [SET_WAREHOUSE_CORN] = SETTING("warehouseCorn", "Recipes", "Warehouse, corn",   "", 0, 20, 1, 10),
     [SET_VAULT_WHEAT]    = SETTING("vaultWheat",    "Recipes", "Seed vault, wheat", "", 0, 20, 1, 10),
     [SET_VAULT_CORN]     = SETTING("vaultCorn",     "Recipes", "Seed vault, corn",  "", 0, 20, 1, 5),
@@ -64,6 +66,7 @@ static Setting settings[SET_COUNT] = {
     [SET_RABBIT_TIME]  = SETTING("rabbitTime",  "Animals", "Time for a rabbit to make fertilizer",   "s", 0.1, 3600, 0.1, 30),
     [SET_RABBIT_HOLDS] = SETTING("rabbitHolds", "Animals", "Meals a rabbit or cow keeps to eat later", "", 1, 99, 1, 5),
     [SET_RABBIT_SPEED] = SETTING("rabbitSpeed", "Animals", "Rabbit speed in pixels per second",      "", 10, 5000, 10, 160),
+    [SET_RABBIT_REST]  = SETTING("rabbitRest",  "Animals", "Rest of a rabbit after eating weeds",   "s", 0, 3600, 1, 60),
     [SET_COW_TIME]       = SETTING("cowTime",       "Animals", "Time for a cow to make fertilizer", "s", 0.1, 3600, 0.1, 30),
     [SET_COW_FERTILIZER] = SETTING("cowFertilizer", "Animals", "Fertilizer from 1 corn",            "", 0, 99, 1, 2),
     [SET_HORSE_CARRIES]  = SETTING("horseCarries",  "Animals", "Cards a horse carries",             "", 1, 99, 1, 30),
@@ -91,7 +94,8 @@ static Setting settings[SET_COUNT] = {
     [SET_HORSE_PRICE]        = SETTING("horsePrice",       "Market", "Horse",        "", 0, 9999, 1, 60),
 
     [SET_TOOL_REACH] = SETTING("toolReach", "Tools", "Plots per action",              "", 1, 64, 1, 4),
-    [SET_TOOL_PLOTS] = SETTING("toolPlots", "Tools", "Plots before a tool wears out", "", 1, 9999, 1, 20),
+    [SET_TOOL_PLOTS] = SETTING("toolPlots", "Tools", "Plots or trips before a tool wears out", "", 1, 9999, 1, 20),
+    [SET_BUCKET_WATER] = SETTING("bucketWater", "Tools", "Water per trip with a bucket", "", 1, 99, 1, 3),
 
     [SET_WHEAT_GROW_TIME]   = SETTING("wheatGrowTime",   "Wheat", "Time to mature",           "s", 0.1, 3600, 0.1, 10),
     [SET_WHEAT_TWO_SEEDS_CHANCE]   = SETTING("wheatTwoSeedsChance",   "Wheat", "Chance of 2 seeds", "%", 0, 100, 1, 33),

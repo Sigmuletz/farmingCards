@@ -30,7 +30,7 @@ ROWS = [
                                        "items/cherry", "items/wood", "items/dandelion", "items/flour"]),
     ("Seeds", (128, 128), ["items/wheat-seed", "items/corn-seed", "items/carrot-seed", "items/apple-seed", "items/cherry-seed", "items/acorn"]),
     ("Other cards and coin", (128, 128), ["items/soil", "items/water", "items/sun", "items/fertilizer", "items/straw-hat", "items/coin"]),
-    ("Tools", (128, 128), ["tools/watering-can", "tools/hoe", "tools/sickle"]),
+    ("Tools", (128, 128), ["tools/watering-can", "tools/hoe", "tools/sickle", "tools/bucket"]),
     ("People", (128, 128), ["people/human", "people/farmer"]),
     ("Animals", (128, 128), ["animals/mule", "animals/rabbit", "animals/cow", "animals/horse"]),
     ("Buildings, finished and half built", (128, 128), ["buildings/market", "buildings/warehouse", "buildings/warehouse-building",

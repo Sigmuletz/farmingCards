@@ -5,8 +5,8 @@
 #include <stdbool.h>
 
 // The board has no grid. Cards lie anywhere on it, in stacks that never overlap. Sizes are in pixels.
-#define BOARD_WIDTH 588
-#define BOARD_HEIGHT 580
+#define BOARD_WIDTH 1600
+#define BOARD_HEIGHT 976
 #define BOARD_CARD_WIDTH 70
 #define BOARD_CARD_HEIGHT 91
 #define STACK_STEP 13       // How much of each card peeks out above the next one
@@ -17,7 +17,7 @@
 #define FENCE_ROOM 12       // Around a plot, for the fence of its field
 #define FIELD_SNAP 44       // How far soil can be from a place in a field and still snap to it
 #define MAX_STACK_CARDS 20
-#define MAX_STACKS 64       // More than fit on the board
+#define MAX_STACKS 160
 
 #define MAX_HUMANS 8
 #define STABLE_PLACES 2     // Cows or horses in the enclosure of one stable, right of its card
@@ -61,6 +61,7 @@ typedef enum {
     CARD_WATERING_CAN,  // Tools, in the same order as Tool. A human holds them.
     CARD_HOE,
     CARD_SICKLE,
+    CARD_BUCKET,
     CARD_STRAW_HAT,     // Turns a human into a farmer
     CARD_HUMAN,         // Does all the work
     CARD_FARMER,        // A human with a straw hat
@@ -83,6 +84,7 @@ typedef enum {
     TOOL_WATERING_CAN,  // Watering
     TOOL_HOE,           // Planting
     TOOL_SICKLE,        // Harvesting
+    TOOL_BUCKET,        // Fetches more water from a well. It wears out after a number of trips.
     TOOL_COUNT
 } Tool;
 
@@ -119,6 +121,7 @@ typedef struct {
     int tools[TOOL_COUNT];      // Plots left for the tools he holds, 0 for the others
     int carried[CARD_COUNT];    // Water, fertilizer, seeds and crops
     float elapsed;              // Seconds of work on what he does now
+    float idle;                 // Seconds that he has had nothing to do
     Card making;                // The recipe he works on, or CARD_NONE
     float hopLeft, hopTime;     // Seconds until he arrives, and of the whole trip. x and y are already there.
 } Human;
@@ -130,6 +133,7 @@ typedef struct {
     float sinceMeal;            // Seconds. It is hungry after SET_HUNGER_TIME, and does nothing until it eats.
     int carried[CARD_COUNT];    // The load of a mule or horse, or what a rabbit or cow keeps to eat later
     float digesting;            // Seconds until a rabbit or cow makes fertilizer of what it ate, or 0
+    float resting;              // Seconds until a rabbit goes for weeds again
     int pen, place;             // The stable that a cow or horse lives in and its place there, or pen -1. It moves along with the stable.
 
     // The trip of a mule or horse to storage, or of a rabbit to weeds. It takes no room on the board until it goes home.
@@ -174,7 +178,7 @@ typedef struct {
     float x, y;         // On the board
     Harvest harvest;    // For EVENT_HARVEST. For EVENT_WEEDS, yield is the dandelions found, and for EVENT_FLOUR the flour.
     Card card;          // What was made, the tool that wore out, the animal that ate, what jumps on or off a mule, or the rabbit that ate the weeds
-    int count;          // How many jump on or off, or the fertilizer that was made
+    int count;          // How many jump on or off, or the water or fertilizer you got
     float toX, toY;     // And where to
 } Event;
 
@@ -286,7 +290,7 @@ const char *FarmCheckUpgrade(const Farm *farm);
 bool FarmUpgrade(Farm *farm);
 
 // Recipes: a pile with exactly these crops
-#define RECIPE_COUNT 9
+#define RECIPE_COUNT 10
 extern const Card RECIPES[RECIPE_COUNT];
 int RecipeNeeds(Card makes, Crop crop);
 

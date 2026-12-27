@@ -186,9 +186,10 @@ static void TestPlacing(void)
     // Fill the board with plots. Nothing overlaps or gets lost.
     Rich(&farm);
     farm.stacks[0].count = 0;
+    farm.items[CARD_SOIL] = 200;
     int plots = 0;
     while (FarmPlaceCard(&farm, 0, 0, CARD_SOIL) >= 0) plots++;
-    CHECK(plots == 28 && farm.items[CARD_SOIL] == 50 - plots);
+    CHECK(plots == 21*7 && farm.items[CARD_SOIL] == 200 - plots);
     for (int i = 0; i < MAX_STACKS; i++) {
         const Stack *a = &farm.stacks[i];
         if (a->count == 0) continue;
@@ -737,6 +738,7 @@ static void TestRabbitWeeds(void)
     Farm farm;
     Rich(&farm);
     SettingSet(SET_DANDELION_CHANCE, 100);
+    SettingSet(SET_RABBIT_REST, 0);
     const int rabbit = MakeAnimal(&farm, 400, 200, CARD_RABBIT);
     Animal *animal = &farm.animals[0];
     const Stack *card = &farm.stacks[rabbit];
@@ -789,6 +791,15 @@ static void TestRabbitWeeds(void)
     Run(&farm, 15);
     CHECK(!StackHasWeeds(&farm.stacks[second]) && !animal->away && card->x == 300 && card->y == 450);
     ResetSettings();
+
+    // It rests for a minute after each plot.
+    farm.stacks[first].fallow = farm.stacks[second].fallow = INFINITY;
+    Run(&farm, 15);
+    CHECK(StackHasWeeds(&farm.stacks[first]) != StackHasWeeds(&farm.stacks[second]) && !animal->away);
+    Run(&farm, 40);
+    CHECK(StackHasWeeds(&farm.stacks[first]) != StackHasWeeds(&farm.stacks[second]) && !animal->away);
+    Run(&farm, 20);
+    CHECK(animal->resting > 0 && StackHasWeeds(&farm.stacks[first]) + StackHasWeeds(&farm.stacks[second]) <= 1);
 }
 
 static void TestMule(void)
@@ -980,7 +991,7 @@ static void TestStable(void)
     CHECK(FarmCheckBuy(&farm, CARD_COW) != NULL && !FarmBuy(&farm, CARD_HORSE));    // They need a stable
 
     // The enclosure is as wide as 2 more cards. Next to the edge it moves over.
-    const int stable = MakeStable(&farm, 518, 200);
+    const int stable = MakeStable(&farm, BOARD_WIDTH, 200);
     const Stack *stack = &farm.stacks[stable];
     CHECK(StackWidth(stack) == 218 && stack->x == BOARD_WIDTH - 218 - FENCE_ROOM);
     CHECK(FarmBuy(&farm, CARD_COW) && FarmBuy(&farm, CARD_HORSE) && farm.coins == 900);
@@ -1009,10 +1020,10 @@ static void TestStable(void)
 
     // Without room for the enclosure nobody starts on it.
     FarmReset(&farm, 1);
-    farm.items[CARD_SOIL] = 40;
+    farm.items[CARD_SOIL] = 200;
     farm.crops[CROP_WOOD] = 10;
     const int pile = Pile(&farm, 0, 0, CARD_WOOD, 10);
-    while (FarmPlaceCard(&farm, 200, 200, CARD_SOIL) >= 0) {}
+    while (FarmPlaceCard(&farm, 0, BOARD_HEIGHT, CARD_SOIL) >= 0) {}
     CHECK(FarmCheckStack(&farm, pile, CARD_HUMAN) != NULL);
 }
 
@@ -1094,6 +1105,8 @@ static void TestHorse(void)
     Rich(&farm);
     farm.animals[0] = (Animal){ .card = CARD_HORSE, .stack = -1, .target = -1, .pen = -1 };
     farm.animalCount = 1;
+    farm.stacks[0].x = 494;
+    farm.stacks[0].y = 24;
     const int field = AddSoil(&farm, 300, 24);
     const int again = FarmPlaceCard(&farm, 410, 24, CARD_HORSE);
     CHECK(FarmStackCard(&farm, 0, CARD_HUMAN));
@@ -1111,6 +1124,46 @@ static void TestHorse(void)
     CHECK(horse->carried[CARD_WATER] == 14 && horse->carried[CARD_CORN_SEED] == 0 && horse->carried[CARD_FERTILIZER] == 0);
     CHECK(HumanCarries(&farm.humans[0]) == 0 && farm.items[CARD_WATER] == 69 && farm.seeds[CROP_CORN] == 49);
     CHECK(FarmInHand(&farm, CARD_WATER) == 55);
+}
+
+// A farmer with nothing to do takes a mule to storage before it is full.
+static void TestIdleFarmer(void)
+{
+    Farm farm;
+    Rich(&farm);
+    const int mule = MakeAnimal(&farm, 200, 200, CARD_MULE);
+    AddBuilding(&farm, 40, 0, CARD_WAREHOUSE, CARD_NONE);
+    CHECK(FarmStackCard(&farm, mule, CARD_CORN));
+    Run(&farm, 12);
+    CHECK(FarmStored(&farm, CARD_CORN) == 0 && farm.humans[0].on < 0);     // Other humans wait for you
+    CHECK(FarmStackCard(&farm, farm.humans[0].stack, CARD_STRAW_HAT));
+    Run(&farm, 9.8f);
+    CHECK(farm.humans[0].on < 0);
+    Run(&farm, 0.4f);
+    CHECK(farm.humans[0].on == mule);
+    Run(&farm, 10);
+    CHECK(FarmStored(&farm, CARD_CORN) == 1 && farm.humans[0].on < 0);
+    Run(&farm, 15);
+    CHECK(farm.humans[0].on < 0 && !farm.animals[0].away);                  // Nothing left to carry
+}
+
+static void TestBucket(void)
+{
+    Farm farm;
+    Rich(&farm);
+    const int pile = Pile(&farm, 200, 200, CARD_WOOD, 5);
+    CHECK(StackRecipe(&farm.stacks[pile]) == CARD_BUCKET && FarmStackCard(&farm, pile, CARD_HUMAN));
+    Run(&farm, 5.1f);
+    CHECK(farm.items[CARD_BUCKET] == 1 && farm.crops[CROP_WOOD] == 45 && farm.stacks[pile].cards[0] == CARD_BUCKET);
+
+    const int human = farm.humans[0].stack;
+    CHECK(FarmRestackCards(&farm, pile, 0, human) == 1 && farm.humans[0].tools[TOOL_BUCKET] == 20);
+    CHECK(FarmRestackCards(&farm, human, 0, 0) == 1);
+    Run(&farm, 3.1f);
+    CHECK(farm.items[CARD_WATER] == 53 && farm.humans[0].tools[TOOL_BUCKET] == 19);
+    farm.humans[0].tools[TOOL_BUCKET] = 1;
+    Run(&farm, 6);
+    CHECK(farm.items[CARD_WATER] == 57 && farm.humans[0].tools[TOOL_BUCKET] == 0);
 }
 
 static void TestSettings(void)
@@ -1207,6 +1260,8 @@ int main(void)
     TestStable();
     TestCow();
     TestHorse();
+    TestIdleFarmer();
+    TestBucket();
     TestSettings();
     TestTotals();
     TestHistoryLength();

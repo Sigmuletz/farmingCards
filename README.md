@@ -16,6 +16,9 @@ then drag it onto the board. The game runs in real time.
 to stack it. It snaps into place, and every card below keeps peeking out at the
 top. Stacks never overlap, so a card dropped too close to one lands beside it.
 
+The board is bigger than the view. **Scroll** to zoom in and out at the pointer. Drag
+empty grass to move the view, or hold a card at the edge of the view.
+
 - Stacks on **soil** are plots, where crops grow. Drop soil next to soil and it snaps
   into place, with a fence around the whole **field**. Dragging a plot moves its
   field, and **Shift-drag** takes that plot out. Two fields that touch become one.
@@ -67,6 +70,7 @@ tools, cherry seeds and acorns. The third costs 60 and adds cows and horses.
 | Makes | From | What it does |
 | --- | --- | --- |
 | Straw hat | 10 wheat | Makes a human a farmer |
+| Bucket | 5 wood | Fetches 3 water at once from the well |
 | Warehouse | 10 corn | Stores up to 50 crops |
 | Seed vault | 10 wheat, 5 corn | Stores up to 50 seeds |
 | Well | 5 wheat, 5 corn | A second place to fetch water |
@@ -84,12 +88,15 @@ plots.
 - **Watering can**: 1 water card waters 4 plots.
 - **Hoe**: plants 4 plots, and uses 4 seeds.
 - **Sickle**: harvests 4 plots.
+- **Bucket**: a human at the well fetches 3 water at once instead of 1. It lasts for 20 trips.
 
 **Farmers.** Drop a straw hat on a human to make a farmer, who holds 3 tools. Drop
 water and seeds on a farmer to start planting: the farmer plants and waters the
 nearest plot, then hops on to the next one. Fertilizer you give a farmer goes on these
 plots too. A farmer with nothing to plant or water
-harvests what is ripe. Farmers leave weeds and dandelions to you.
+harvests what is ripe. Farmers leave weeds and dandelions to you. After 10 seconds
+without work, a farmer rides a mule or horse that carries something to storage, also
+when it isn't full.
 
 **Carrying.** Every human carries up to 20 cards besides the tools: water,
 fertilizer, seeds and crops. Drop them on the human. Put a human with crops on a
@@ -102,7 +109,7 @@ back. Put a human on a mule to go earlier. Taking a human off the well or out of
 other work is up to you.
 
 **Rabbits** hop to weeds anywhere on the board, eat them in 2 seconds and go back to their
-place. Weeds are food for them too, and the dandelions they find go to your hand. They
+place. After that a rabbit rests for 1 minute before it eats weeds again. Weeds are food for them too, and the dandelions they find go to your hand. They
 also turn 1 carrot into 1 fertilizer in 30 seconds, which goes to your hand. A
 rabbit keeps up to 5 more carrots and eats them one after the other. Stack fertilizer on
 soil at any time before the crop is ripe, and put a human on it. Each plot takes 1 per

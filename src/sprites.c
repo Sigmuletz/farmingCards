@@ -47,6 +47,7 @@ static const SpriteFile FILES[SPRITE_COUNT] = {
     [SPRITE_WATERING_CAN] = { "tools/watering-can", 0, 0 },
     [SPRITE_HOE] = { "tools/hoe", 0, 0 },
     [SPRITE_SICKLE] = { "tools/sickle", 0, 0 },
+    [SPRITE_BUCKET] = { "tools/bucket", 0, 0 },
     [SPRITE_STRAW_HAT] = { "items/straw-hat", 0, 0 },
     [SPRITE_HUMAN] = { "people/human", 0, 0 },
     [SPRITE_FARMER] = { "people/farmer", 0, 0 },
