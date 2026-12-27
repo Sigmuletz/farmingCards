@@ -9,6 +9,7 @@ file, keep its name, and build the game again.
 | `items` | Harvested crops, seeds, soil, water, sun, straw hat, coin | 128x128 |
 | `tools` | Watering can, hoe, sickle | 128x128 |
 | `people` | Human and farmer | 128x128 |
+| `animals` | Mule and rabbit | 128x128 |
 | `buildings` | Market, warehouse, seed vault, well and house. `-building` is half built. | 128x128 |
 | `plot` | The sky and the ground behind a plant on a soil card | 186x216 and 186x66 |
 | `cards` | Empty cards in the hand: `seed`, `crop`, and `basic` for all others | 240x312 |

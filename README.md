@@ -61,6 +61,8 @@ A human who is done steps aside and waits for you on the board.
 | Seed vault | 10 wheat, 5 corn | Stores up to 50 seeds |
 | Well | 5 wheat, 5 corn | A second place to fetch water |
 | House | 10 wheat, 5 apples | Brings 1 more human |
+| Mule | 10 dandelions | Carries up to 20 cards to storage |
+| Rabbit | 10 carrots | Eats carrots. It has no other use yet |
 
 **Tools** are cards. Drop one on a human, who then holds it in the lower part of the
 card. A human holds 1 tool. When the human waters, plants or harvests a plot, the
@@ -75,6 +77,19 @@ plots.
 water and seeds on a farmer to start planting: the farmer plants and waters the
 nearest plot, then hops on to the next one. A farmer with nothing to plant or water
 harvests what is ripe. Farmers leave weeds and dandelions to you.
+
+**Carrying.** Every human carries up to 20 cards besides the tools: water, seeds and
+crops. Drop them on the human. Put a human with crops on a warehouse to store them.
+
+**Mules** carry up to 20 crops and seeds. Keep one next to a field, and everything that is
+harvested there jumps onto it. Without a mule the harvest goes to your hand. A
+full mule gets a free human or farmer to ride it to the warehouse and the seed vault, and
+back. Put a human on a mule to go earlier. Taking a human off the well or out of
+other work is up to you.
+
+**Hunger.** Animals get hungry 3 minutes after they ate. A hungry mule stops working
+until you feed it, but it never dies. Drop a carrot on an animal, or put a human
+who carries carrots on it. It eats when the bar on its card is half empty. Humans don't get hungry.
 
 **Storage.** Drop crops on a warehouse and seeds on a seed vault. **Shift-drag** the
 building to pull out 5 cards. On its front card you pick the crop by its picture.

@@ -269,7 +269,7 @@ static void TestPiles(void)
     for (int i = 0; i < 4; i++) CHECK(FarmStackCard(&farm, pile, cards[i]));
     CHECK(farm.stacks[pile].count == 5 && StackIsPile(&farm.stacks[pile]));
     CHECK(farm.crops[CROP_CORN] == 50 && FarmInHand(&farm, CARD_CORN) == 49 && FarmInHand(&farm, CARD_WATER) == 49);
-    CHECK(FarmCheckStack(&farm, pile, CARD_SOIL) != NULL && FarmCheckStack(&farm, pile, CARD_HUMAN) != NULL);
+    CHECK(FarmCheckStack(&farm, pile, CARD_SOIL) != NULL && FarmCheckStack(&farm, pile, CARD_HUMAN) == NULL);
 
     // The upper cards come along.
     const int upper = FarmMoveCards(&farm, pile, 3, 300, 300);
@@ -359,7 +359,7 @@ static void TestTools(void)
     // One tool, unless it is more of the same
     CHECK(FarmStackCard(&farm, human, CARD_HOE) && farm.items[CARD_HOE] == 4 && farm.humans[0].tools[TOOL_HOE] == 20);
     CHECK(!FarmStackCard(&farm, human, CARD_SICKLE) && FarmStackCard(&farm, human, CARD_HOE));
-    CHECK(farm.humans[0].tools[TOOL_HOE] == 40 && !FarmStackCard(&farm, human, CARD_WATER) && !FarmStackCard(&farm, human, CARD_CORN));
+    CHECK(farm.humans[0].tools[TOOL_HOE] == 40 && !FarmStackCard(&farm, human, CARD_SUN));
 
     // The hoe plants the 3 nearest others from the hand.
     FarmStackCard(&farm, plots[0], CARD_WHEAT_SEED);
@@ -402,7 +402,7 @@ static void TestFarmer(void)
     int plots[3];
     for (int i = 0; i < 3; i++) plots[i] = AddSoil(&farm, i*120.0f, 300);
     const int farmer = FarmPlaceCard(&farm, 0, 100, CARD_HUMAN);
-    CHECK(!FarmStackCard(&farm, farmer, CARD_WATER));
+    CHECK(!FarmStackCard(&farm, farmer, CARD_SUN));
     FarmStackCard(&farm, farmer, CARD_STRAW_HAT);
 
     // He carries water and seeds, which still belong to you.
@@ -597,6 +597,163 @@ static void TestHarvests(void)
     for (int i = 2; i <= 5; i++) CHECK(abs(apples[i] - 750) < 100);
 }
 
+// Makes an animal from its recipe, with a human who then waits on the board.
+static int MakeAnimal(Farm *farm, float x, float y, Card card)
+{
+    const int pile = Pile(farm, x, y, (card == CARD_MULE) ? CARD_DANDELION : CARD_CARROT, 10);
+    CHECK(StackRecipe(&farm->stacks[pile]) == card);
+    CHECK((farm->humans[0].stack < 0) ? FarmStackCard(farm, pile, CARD_HUMAN) : FarmRestackCards(farm, farm->humans[0].stack, 0, pile) == 1);
+    Run(farm, 10.1f);
+    CHECK(StackIsAnimal(&farm->stacks[pile]) && !StackIsPile(&farm->stacks[pile]) && farm->humans[0].on < 0);
+    return pile;
+}
+
+static void TestHunger(void)
+{
+    Farm farm;
+    Rich(&farm);
+    const int rabbit = MakeAnimal(&farm, 0, 0, CARD_RABBIT);
+    const int mule = MakeAnimal(&farm, 200, 0, CARD_MULE);
+    CHECK(farm.animalCount == 2 && farm.crops[CROP_CARROT] == 40 && farm.crops[CROP_DANDELION] == 40);
+
+    // Animals eat when they are half hungry. After 3 minutes they need it.
+    CHECK(!FarmStackCard(&farm, rabbit, CARD_CARROT) && !FarmStackCard(&farm, rabbit, CARD_WHEAT));
+    CHECK(FarmStackCard(&farm, mule, CARD_CARROT) && AnimalCarries(&farm.animals[1]) == 1 && farm.crops[CROP_CARROT] == 40);
+    farm.animals[0].sinceMeal = farm.animals[1].sinceMeal = 0;
+    Run(&farm, 179);
+    CHECK(!AnimalIsHungry(&farm.animals[0]));
+    Run(&farm, 2);
+    CHECK(AnimalIsHungry(&farm.animals[0]) && AnimalIsHungry(&farm.animals[1]));
+    CHECK(!FarmStackCard(&farm, mule, CARD_WHEAT));
+    CHECK(FarmStackCard(&farm, mule, CARD_CARROT) && FarmStackCard(&farm, rabbit, CARD_CARROT));
+    CHECK(farm.crops[CROP_CARROT] == 38 && !AnimalIsHungry(&farm.animals[0]) && !AnimalIsHungry(&farm.animals[1]));
+    CHECK(AnimalCarries(&farm.animals[1]) == 1 && FarmStackCard(&farm, mule, CARD_WHEAT));
+
+    // A human can bring the carrot.
+    farm.animals[0].sinceMeal = 1000;
+    const int human = farm.humans[0].stack;
+    CHECK(FarmCheckRestack(&farm, human, 0, rabbit) != NULL);
+    CHECK(FarmStackCard(&farm, human, CARD_CARROT) && FarmRestackCards(&farm, human, 0, rabbit) == 1);
+    CHECK(!AnimalIsHungry(&farm.animals[0]) && farm.crops[CROP_CARROT] == 37 && HumanCarries(&farm.humans[0]) == 0);
+    Run(&farm, 0.1f);
+    CHECK(farm.humans[0].on < 0);
+
+    // In the hand they keep their hunger, and the load is yours again.
+    const int inHand = FarmInHand(&farm, CARD_WHEAT);
+    farm.animals[1].sinceMeal = 1000;
+    CHECK(FarmTakeCards(&farm, mule, 0) && FarmInHand(&farm, CARD_MULE) == 1 && FarmInHand(&farm, CARD_WHEAT) == inHand + 1);
+    CHECK(FarmPlaceCard(&farm, 200, 200, CARD_MULE) >= 0 && AnimalIsHungry(&farm.animals[1]) && FarmInHand(&farm, CARD_MULE) == 0);
+
+    // There is a limit.
+    while (farm.animalCount < MAX_ANIMALS) farm.animals[farm.animalCount++] = (Animal){ .card = CARD_RABBIT, .stack = -1, .target = -1 };
+    const int pile = Pile(&farm, 400, 300, CARD_CARROT, 10);
+    CHECK(FarmCheckRestack(&farm, human, 0, pile) != NULL);
+}
+
+static void TestMule(void)
+{
+    Farm farm;
+    Rich(&farm);
+    const int near = AddSoil(&farm, 100, 200);
+    const int mule = MakeAnimal(&farm, 200, 200, CARD_MULE);
+    const int human = farm.humans[0].stack;
+    Animal *animal = &farm.animals[0];
+
+    // The harvest jumps onto a mule near the field. It still belongs to you.
+    MakeRipe(&farm, near, CROP_WHEAT);
+    farm.eventCount = 0;
+    FarmRestackCards(&farm, human, 0, near);
+    Run(&farm, 1.1f);
+    CHECK(animal->carried[CARD_WHEAT] == 1 && animal->carried[CARD_WHEAT_SEED] >= 1 && farm.crops[CROP_WHEAT] == 51);
+    CHECK(FarmInHand(&farm, CARD_WHEAT) == 50 && FarmInHand(&farm, CARD_WHEAT_SEED) == 50);
+    CHECK(farm.eventCount == 3 && farm.events[1].type == EVENT_LOADED && farm.events[1].card == CARD_WHEAT);
+
+    // Not when it is hungry or far away
+    animal->sinceMeal = 1000;
+    MakeRipe(&farm, near, CROP_WHEAT);
+    FarmRestackCards(&farm, human, 0, near);
+    Run(&farm, 1.1f);
+    CHECK(animal->carried[CARD_WHEAT] == 1 && farm.crops[CROP_WHEAT] == 52);
+    animal->sinceMeal = 0;
+    CHECK(FarmMoveCards(&farm, mule, 0, 500, 480) == mule);
+    MakeRipe(&farm, near, CROP_WHEAT);
+    FarmRestackCards(&farm, human, 0, near);
+    Run(&farm, 1.1f);
+    CHECK(animal->carried[CARD_WHEAT] == 1 && FarmInHand(&farm, CARD_WHEAT) == 52);
+
+    // It needs somewhere to go. Then a human takes it there and back, to every building it needs.
+    CHECK(FarmCheckRestack(&farm, human, 0, mule) != NULL);
+    AddBuilding(&farm, 40, 0, CARD_WAREHOUSE, CARD_NONE);
+    AddBuilding(&farm, 41, 400, CARD_SEED_VAULT, CARD_NONE);
+    CHECK(FarmStackCard(&farm, human, CARD_APPLE) && FarmRestackCards(&farm, human, 0, mule) == 1);
+    CHECK(animal->carried[CARD_APPLE] == 1 && HumanCarries(&farm.humans[0]) == 0);
+    Run(&farm, 0.5f);
+    CHECK(animal->away && farm.humans[0].on == mule);
+    Run(&farm, 15);
+    CHECK(AnimalCarries(animal) == 0 && FarmStored(&farm, CARD_WHEAT) == 1 && FarmStored(&farm, CARD_APPLE) == 1 && FarmStored(&farm, CARD_WHEAT_SEED) >= 1);
+    CHECK(!animal->away && farm.stacks[mule].x == 500 && farm.stacks[mule].y == 480 && farm.humans[0].on < 0);
+    CHECK(FarmInHand(&farm, CARD_WHEAT) == 52 && FarmCheckRestack(&farm, human, 0, mule) != NULL);
+
+    // It holds 20 cards. When it is full, a free human goes there without help.
+    for (int i = 0; i < 19; i++) CHECK(FarmStackCard(&farm, mule, CARD_CORN));
+    Run(&farm, 5);
+    CHECK(farm.humans[0].on < 0 && AnimalCarries(animal) == 19);
+    CHECK(FarmStackCard(&farm, mule, CARD_CORN) && !FarmStackCard(&farm, mule, CARD_CORN));
+    Run(&farm, 0.1f);
+    CHECK(farm.humans[0].on == mule);
+    Run(&farm, 15);
+    CHECK(FarmStored(&farm, CARD_CORN) == 20 && AnimalCarries(animal) == 0 && farm.humans[0].on < 0);
+
+    // Nobody goes if it is hungry, or if nothing fits.
+    for (int i = 0; i < 20; i++) FarmStackCard(&farm, mule, CARD_CORN);
+    animal->sinceMeal = 1000;
+    Run(&farm, 5);
+    CHECK(farm.humans[0].on < 0 && AnimalCarries(animal) == 20);
+    animal->sinceMeal = 0;
+    farm.stacks[40].buildings[0].stored[CROP_CARROT] = 50;
+    Run(&farm, 5);
+    CHECK(farm.humans[0].on < 0 && AnimalCarries(animal) == 20);
+    farm.stacks[40].buildings[0].stored[CROP_CARROT] = 0;
+
+    // The trip goes on if you move the warehouse, and ends at home if you take the human away.
+    Run(&farm, 0.1f);
+    while (!animal->away) FarmUpdate(&farm, 0.02f);
+    CHECK(FarmMoveCards(&farm, 40, 0, 0, 480) == 40);
+    Run(&farm, 15);
+    CHECK(FarmStored(&farm, CARD_CORN) == 40 && !animal->away && farm.stacks[mule].x == 500);
+    for (int i = 0; i < 20; i++) FarmStackCard(&farm, mule, CARD_CORN_SEED);
+    Run(&farm, 0.1f);
+    while (!animal->away) FarmUpdate(&farm, 0.02f);
+    farm.stacks[41].count = 0;
+    CHECK(FarmTakeCards(&farm, human, 0));
+    Run(&farm, 15);
+    CHECK(!animal->away && animal->hopLeft <= 0 && farm.stacks[mule].x == 500 && AnimalCarries(animal) == 20);
+
+    // Only what fits jumps on.
+    farm.stacks[40].count = 0;
+    CHECK(FarmTakeCards(&farm, mule, 0));
+    const int again = FarmPlaceCard(&farm, 200, 200, CARD_MULE);
+    for (int i = 0; i < 19; i++) FarmStackCard(&farm, again, CARD_CORN);
+    MakeRipe(&farm, near, CROP_CARROT);
+    FarmStackCard(&farm, near, CARD_HUMAN);
+    Run(&farm, 1.1f);
+    CHECK(MuleIsFull(animal) && animal->carried[CARD_CARROT] == 1 && farm.crops[CROP_CARROT] == 52);
+}
+
+// Every human carries up to 20 cards.
+static void TestCarrying(void)
+{
+    Farm farm;
+    Rich(&farm);
+    AddBuilding(&farm, 1, 0, CARD_WAREHOUSE, CARD_NONE);
+    const int human = FarmPlaceCard(&farm, 200, 200, CARD_HUMAN);
+    CHECK(FarmStackCard(&farm, human, CARD_HOE));
+    for (int i = 0; i < 20; i++) CHECK(FarmStackCard(&farm, human, (i%2 == 0) ? CARD_WHEAT : CARD_WATER));
+    CHECK(!FarmStackCard(&farm, human, CARD_WHEAT) && FarmInHand(&farm, CARD_WHEAT) == 40);
+    CHECK(FarmRestackCards(&farm, human, 0, 1) == 1 && FarmStored(&farm, CARD_WHEAT) == 10 && HumanCarries(&farm.humans[0]) == 10);
+    CHECK(farm.humans[0].on < 0 && FarmCheckRestack(&farm, human, 0, 1) != NULL);
+}
+
 static void TestSettings(void)
 {
     Farm farm;
@@ -681,6 +838,9 @@ int main(void)
     TestDiscard();
     TestStorage();
     TestHarvests();
+    TestHunger();
+    TestMule();
+    TestCarrying();
     TestSettings();
     TestTotals();
     TestHistoryLength();

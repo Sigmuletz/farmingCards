@@ -30,7 +30,7 @@ static Setting settings[SET_COUNT] = {
 
     [SET_WELL_TIME]      = SETTING("wellTime",      "Humans", "Time to fetch 1 water",         "s", 0.1, 600, 0.1, 3),
     [SET_HOP_SPEED]      = SETTING("hopSpeed",      "Humans", "Hopping speed in pixels per second", "", 10, 5000, 10, 160),
-    [SET_FARMER_CARRIES] = SETTING("farmerCarries", "Humans", "Water and seeds a farmer carries", "", 1, 99, 1, 20),
+    [SET_FARMER_CARRIES] = SETTING("farmerCarries", "Humans", "Cards a human carries", "", 1, 99, 1, 20),
 
     [SET_BUILD_TIME]     = SETTING("buildTime",     "Recipes", "Time to build",             "s", 0, 600, 0.1, 10),
     [SET_HAT_TIME]       = SETTING("hatTime",       "Recipes", "Time to make a straw hat",  "s", 0, 600, 0.1, 5),
@@ -42,6 +42,14 @@ static Setting settings[SET_COUNT] = {
     [SET_WELL_CORN]      = SETTING("wellCorn",      "Recipes", "Well, corn",        "", 0, 20, 1, 5),
     [SET_HOUSE_WHEAT]    = SETTING("houseWheat",    "Recipes", "House, wheat",      "", 0, 20, 1, 10),
     [SET_HOUSE_APPLES]   = SETTING("houseApples",   "Recipes", "House, apples",     "", 0, 20, 1, 5),
+    [SET_MULE_DANDELIONS] = SETTING("muleDandelions", "Recipes", "Mule, dandelions", "", 0, 20, 1, 10),
+    [SET_RABBIT_CARROTS]  = SETTING("rabbitCarrots",  "Recipes", "Rabbit, carrots",  "", 0, 20, 1, 10),
+
+    [SET_HUNGER_TIME]  = SETTING("hungerTime",  "Animals", "Time until an animal is hungry",         "s", 1, 3600, 1, 180),
+    [SET_MULE_CARRIES] = SETTING("muleCarries", "Animals", "Cards a mule carries",                   "", 1, 99, 1, 20),
+    [SET_MULE_REACH]   = SETTING("muleReach",   "Animals", "Pixels from a field to a mule that gets the harvest", "", 0, 600, 10, 80),
+    [SET_MULE_SPEED]   = SETTING("muleSpeed",   "Animals", "Mule speed in pixels per second",        "", 10, 5000, 10, 200),
+    [SET_UNLOAD_TIME]  = SETTING("unloadTime",  "Animals", "Time to unload a mule",                  "s", 0, 600, 0.1, 1),
 
     [SET_WAREHOUSE_STORAGE] = SETTING("warehouseStorage", "Storage", "Crops a warehouse can hold", "",  0, 9999, 1, 50),
     [SET_VAULT_STORAGE]     = SETTING("vaultStorage",     "Storage", "Seeds a seed vault can hold", "", 0, 9999, 1, 50),

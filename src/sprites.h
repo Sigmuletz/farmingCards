@@ -30,6 +30,8 @@ typedef enum {
     SPRITE_STRAW_HAT,
     SPRITE_HUMAN,
     SPRITE_FARMER,
+    SPRITE_MULE,
+    SPRITE_RABBIT,
     SPRITE_MARKET,
     SPRITE_WAREHOUSE,
     SPRITE_WAREHOUSE_BUILDING,                          // Half built
