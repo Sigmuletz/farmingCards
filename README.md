@@ -82,16 +82,14 @@ tools, cherry seeds and acorns. The third costs 60 and adds cows and horses.
 | Stable | 10 wood | An enclosure for 2 cows or horses |
 
 **Tools** are cards. Drop one on a human, who then holds it in the lower part of the
-card. A human holds 1 tool. When the human waters or harvests a plot, a watering can
-or sickle does the same on the 3 nearest others that can take it, and lasts for 20
-plots.
+card. A human holds 1 tool, and a farmer 2. Each lasts for 10 uses.
 
-- **Watering can**: 1 water card waters 4 plots.
 - **Hoe**: for a farmer, who then plants all free soil first and clears weeds after
-  that. It lasts for 10 weeds.
-- **Sickle**: harvests 4 plots.
+  that.
+- **Axe**: gives 1 extra wood from every apple, cherry or oak tree that this human
+  harvests. Other crops don't wear it.
 
-**Farmers.** Drop a straw hat on a human to make a farmer, who holds 3 tools. Drop
+**Farmers.** Drop a straw hat on a human to make a farmer, who holds 2 tools. Drop
 water and seeds on a farmer to start planting: the farmer plants and waters the
 nearest plot, then hops on to the next one. Fertilizer you give a farmer goes on these
 plots too. A farmer with nothing to plant or water

@@ -171,17 +171,17 @@ static Color messageColor;
 static float messageLeft = 0;
 
 static const char *const CARD_NAMES[CARD_COUNT] = { "Soil", "Wheat seed", "Corn seed", "Carrot seed", "Apple seed", "Cherry seed", "Acorn",
-    "Water", "Sun", "Fertilizer", "Wheat", "Corn", "Carrot", "Apple", "Cherry", "Wood", "Dandelion", "Flour", "Watering can", "Hoe", "Sickle", "Straw hat", "Human", "Farmer",
+    "Water", "Sun", "Fertilizer", "Wheat", "Corn", "Carrot", "Apple", "Cherry", "Wood", "Dandelion", "Flour", "Hoe", "Axe", "Straw hat", "Human", "Farmer",
     "Rabbit", "Mule", "Cow", "Horse", "Warehouse", "Seed vault", "Well", "Bucket", "House", "Mill", "Stable" };
 // The hand sorts itself in this order: who works and what they use, what goes on the board, seeds, then harvested crops.
-static const Card HAND_ORDER[] = { CARD_HUMAN, CARD_FARMER, CARD_HORSE, CARD_MULE, CARD_COW, CARD_RABBIT, CARD_STRAW_HAT, CARD_WATERING_CAN, CARD_HOE, CARD_SICKLE,
+static const Card HAND_ORDER[] = { CARD_HUMAN, CARD_FARMER, CARD_HORSE, CARD_MULE, CARD_COW, CARD_RABBIT, CARD_STRAW_HAT, CARD_HOE, CARD_AXE,
     CARD_SOIL, CARD_WATER, CARD_SUN, CARD_FERTILIZER, CARD_WHEAT_SEED, CARD_CORN_SEED, CARD_CARROT_SEED, CARD_APPLE_SEED, CARD_CHERRY_SEED, CARD_ACORN,
     CARD_WHEAT, CARD_CORN, CARD_CARROT, CARD_APPLE, CARD_CHERRY, CARD_DANDELION, CARD_FLOUR, CARD_WOOD };
 #define HAND_TYPES ((int)(sizeof HAND_ORDER/sizeof HAND_ORDER[0]))
 static const Card GOODS[] = { CARD_WHEAT_SEED, CARD_CORN_SEED, CARD_SOIL, CARD_CARROT_SEED, CARD_APPLE_SEED, CARD_SUN,
-    CARD_WATERING_CAN, CARD_HOE, CARD_SICKLE, CARD_CHERRY_SEED, CARD_ACORN, CARD_COW, CARD_HORSE };
+    CARD_HOE, CARD_AXE, CARD_CHERRY_SEED, CARD_ACORN, CARD_COW, CARD_HORSE };
 #define GOODS_COUNT ((int)(sizeof GOODS/sizeof GOODS[0]))
-static const char *const TOOL_NAMES[TOOL_COUNT] = { "Watering can", "Hoe", "Sickle" };
+static const char *const TOOL_NAMES[TOOL_COUNT] = { "Hoe", "Axe" };
 static const char *const CROP_NAMES[CROP_COUNT] = { "Wheat", "Corn", "Carrot", "Apple", "Cherry", "Wood", "Dandelion", "Flour" };
 static const char *const MANY_CROPS[CROP_COUNT] = { "Wheat", "Corn", "Carrots", "Apples", "Cherries", "Wood", "Dandelions", "Flour" };
 static const char *const SEED_NAMES[CROP_PLANTED_COUNT] = { "Wheat", "Corn", "Carrot", "Apple", "Cherry", "Acorn" };
@@ -1372,9 +1372,8 @@ static void DrawCardPicture(Card card, float x, float y, float size)
         case CARD_WATER: DrawIcon(SPRITE_WATER, x, y, size); break;
         case CARD_SUN: DrawIcon(SPRITE_SUN, x, y, size); break;
         case CARD_FERTILIZER: DrawIcon(SPRITE_FERTILIZER, x, y, size); break;
-        case CARD_WATERING_CAN:
         case CARD_HOE:
-        case CARD_SICKLE: DrawIcon((Sprite)(SPRITE_WATERING_CAN + (card - CARD_WATERING_CAN)), x, y, size); break;
+        case CARD_AXE: DrawIcon((Sprite)(SPRITE_HOE + (card - CARD_HOE)), x, y, size); break;
         case CARD_STRAW_HAT: DrawIcon(SPRITE_STRAW_HAT, x, y, size); break;
         case CARD_HUMAN: DrawIcon(SPRITE_HUMAN, x, y, size); break;
         case CARD_FARMER: DrawIcon(SPRITE_FARMER, x, y, size); break;
@@ -1416,7 +1415,7 @@ static const char *CardNote(Card card)
     if (card == CARD_SUN) return TextFormat("%gx, %g crop%s", SettingGet(SET_SUN_BOOST), SettingGet(SET_SUN_CROPS),
         (SettingGet(SET_SUN_CROPS) == 1) ? "" : "s");
     if (card == CARD_FERTILIZER) return TextFormat("+%g crop%s", SettingGet(SET_FERTILIZER_CROPS), (SettingGet(SET_FERTILIZER_CROPS) == 1) ? "" : "s");
-    if (IsToolCard(card)) return TextFormat("%d %s", ToolUses((Tool)(card - CARD_WATERING_CAN)), (card == CARD_HOE) ? "weeds" : "plots");
+    if (IsToolCard(card)) return TextFormat("%d %s", ToolUses((Tool)(card - CARD_HOE)), (card == CARD_HOE) ? "weeds" : "trees");
     if (card == CARD_STRAW_HAT) return "For a human";
     if (IsHumanCard(card)) return "";       // The tools are there
     if (IsAnimalCard(card)) return (FarmAnimalInHand(&farm, card, 0) >= 0 && AnimalIsHungry(&farm.animals[FarmAnimalInHand(&farm, card, 0)])) ? "Hungry" : (card == CARD_COW) ? "Eats corn" : "Eats carrots";
@@ -1497,9 +1496,8 @@ static Color CardEdge(Card card)
         case CARD_RABBIT: return (Color){ 214, 150, 150, 255 };
         case CARD_COW: return (Color){ 232, 160, 160, 255 };
         case CARD_HORSE: return (Color){ 176, 98, 46, 255 };
-        case CARD_WATERING_CAN:
         case CARD_HOE:
-        case CARD_SICKLE: return (Color){ 110, 126, 142, 255 };
+        case CARD_AXE: return (Color){ 110, 126, 142, 255 };
         default: return INK_SOFT;
     }
 }
@@ -1619,7 +1617,7 @@ static void DrawToolSlots(const Human *human, float x, float y, float size)
         DrawRectangleRec(area, holds ? PAPER : Fade(PAPER, 0.7f));
         DrawRectangleLinesEx(area, 1, holds ? INK : INK_SOFT);
         if (!holds) continue;
-        DrawIcon((Sprite)(SPRITE_WATERING_CAN + tool), area.x + size/2, area.y + size/2 - 1, size - 2);
+        DrawIcon((Sprite)(SPRITE_HOE + tool), area.x + size/2, area.y + size/2 - 1, size - 2);
         const float left = fminf(human->tools[tool]/(float)ToolUses((Tool)tool), 1);
         DrawRectangleRec((Rectangle){ area.x + 1, area.y + size - 3, (size - 2)*left, 2 }, LEAF);
         tool++;
@@ -2252,11 +2250,10 @@ static const char *CardUse(Card card)
         case CARD_SOIL: return "Drag it onto the board to start a plot.";
         case CARD_SUN: return "Stack it on soil to make crops grow faster.";
         case CARD_FERTILIZER: return "Stack it on soil for a bigger harvest.";
-        case CARD_WATERING_CAN: return "For a human. 1 water card waters more plots.";
         case CARD_HOE: return "For a farmer, who then also clears weeds.";
-        case CARD_SICKLE: return "For a human. Harvests more plots at once.";
+        case CARD_AXE: return TextFormat("For a human. +%g wood from every tree.", SettingGet(SET_AXE_WOOD));
         case CARD_BUCKET: return TextFormat("Keeps %g water from a well close to it, for farmers.", SettingGet(SET_BUCKET_STORAGE));
-        case CARD_STRAW_HAT: return "Makes a human a farmer, who holds 3 tools.";
+        case CARD_STRAW_HAT: return "Makes a human a farmer, who holds 2 tools.";
         case CARD_HUMAN: return "Drag it onto the well, a plot or a recipe.";
         case CARD_FARMER: return "Plants and harvests without help. Give it water and seeds.";
         case CARD_MULE: return "Carries the harvest of a field next to it.";

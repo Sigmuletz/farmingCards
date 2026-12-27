@@ -32,9 +32,8 @@ typedef enum {
     SPRITE_SUN,
     SPRITE_FERTILIZER,
     SPRITE_COIN,
-    SPRITE_WATERING_CAN,                                // In the same order as Tool in farm.h
-    SPRITE_HOE,
-    SPRITE_SICKLE,
+    SPRITE_HOE,                                         // In the same order as Tool in farm.h
+    SPRITE_AXE,
     SPRITE_BUCKET,
     SPRITE_STRAW_HAT,
     SPRITE_HUMAN,

@@ -80,14 +80,13 @@ typedef enum {
     SET_APPLE_SEED_PRICE,
     SET_CHERRY_SEED_PRICE,
     SET_ACORN_PRICE,
-    SET_WATERING_CAN_COINS,     // In the same order as Tool
-    SET_HOE_COINS,
-    SET_SICKLE_COINS,
+    SET_HOE_COINS,              // In the same order as Tool
+    SET_AXE_COINS,
     SET_COW_PRICE,
     SET_HORSE_PRICE,
-    SET_TOOL_REACH,
-    SET_TOOL_PLOTS,
-    SET_HOE_USES,
+    SET_HOE_USES,               // In the same order as Tool
+    SET_AXE_USES,
+    SET_AXE_WOOD,
     // The settings of each crop are in the same order, see CropSetting().
     SET_WHEAT_GROW_TIME,
     SET_WHEAT_TWO_SEEDS_CHANCE,

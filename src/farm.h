@@ -58,9 +58,8 @@ typedef enum {
     CARD_WOOD,
     CARD_DANDELION,
     CARD_FLOUR,
-    CARD_WATERING_CAN,  // Tools, in the same order as Tool. A human holds them.
-    CARD_HOE,
-    CARD_SICKLE,
+    CARD_HOE,           // Tools, in the same order as Tool. A human holds them.
+    CARD_AXE,
     CARD_STRAW_HAT,     // Turns a human into a farmer
     CARD_HUMAN,         // Does all the work
     CARD_FARMER,        // A human with a straw hat
@@ -81,9 +80,8 @@ typedef enum {
 // A tool makes its action also cover the nearest plots. It wears out after a number of plots.
 typedef enum {
     TOOL_NONE = -1,
-    TOOL_WATERING_CAN,  // Watering
     TOOL_HOE,           // Clearing weeds, for farmers
-    TOOL_SICKLE,        // Harvesting
+    TOOL_AXE,           // Extra wood from trees
     TOOL_COUNT
 } Tool;
 
@@ -119,7 +117,7 @@ typedef struct {
     int on;                     // The stack he works on, or -1. His card then isn't in the way of others.
     bool farmer;
     bool held;                  // The player is dragging him, so he waits
-    int tools[TOOL_COUNT];      // Plots left for the tools he holds, 0 for the others. For a hoe it is weeds.
+    int tools[TOOL_COUNT];      // Uses left for the tools he holds, 0 for the others
     int carried[CARD_COUNT];    // Water, fertilizer, seeds and crops
     float elapsed;              // Seconds of work on what he does now
     float idle;                 // Seconds that he has had nothing to do
@@ -277,7 +275,7 @@ int FarmHumanInHand(const Farm *farm, Card card, int index);    // Of the humans
 float FarmWorkProgress(const Farm *farm, int human);    // 0 to 1, for what he does now
 int HumanCarries(const Human *human);                   // All water, fertilizer, seeds and crops
 int HumanToolSlots(const Human *human);
-int ToolUses(Tool tool);                        // Plots a new one lasts for
+int ToolUses(Tool tool);                        // Weeds or trees that a new one lasts for
 
 int FarmAnimalOf(const Farm *farm, int stack);          // Whose card this stack is, or -1
 int FarmAnimalInHand(const Farm *farm, Card card, int index);   // Of the animals of this type in the hand, or -1

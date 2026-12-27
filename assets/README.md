@@ -7,7 +7,7 @@ file, keep its name, and build the game again.
 | --- | --- | --- |
 | `crops` | Growing wheat, corn, carrots and apple, cherry and oak trees. 1 is a sprout and 5 is ripe. Also the weeds. | 128x128 |
 | `items` | Harvested crops, seeds, soil, water, sun, fertilizer, straw hat, coin | 128x128 |
-| `tools` | Watering can, hoe, sickle, bucket | 128x128 |
+| `tools` | Hoe, axe, bucket | 128x128 |
 | `people` | Human and farmer | 128x128 |
 | `animals` | Mule, rabbit, cow and horse | 128x128 |
 | `buildings` | Market, warehouse, seed vault, well, house, mill and stable. `-building` is half built. | 128x128 |
