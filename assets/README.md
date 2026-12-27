@@ -5,10 +5,11 @@ file, keep its name, and build the game again.
 
 | Folder | What is in it | Size |
 | --- | --- | --- |
-| `crops` | Growing wheat, corn and apple trees. 1 is a sprout and 5 is ripe. Also the weeds. | 128x128 |
-| `items` | Harvested crops, seeds, soil, water, sun, shovel, coin | 128x128 |
+| `crops` | Growing wheat, corn, carrots and apple trees. 1 is a sprout and 5 is ripe. Also the weeds. | 128x128 |
+| `items` | Harvested crops, seeds, soil, water, sun, straw hat, coin | 128x128 |
 | `tools` | Watering can, hoe, sickle | 128x128 |
-| `buildings` | Market, warehouse and seed vault. `-building` is half built. | 128x128 |
+| `people` | Human and farmer | 128x128 |
+| `buildings` | Market, warehouse, seed vault, well and house. `-building` is half built. | 128x128 |
 | `plot` | The sky and the ground behind a plant on a soil card | 186x216 and 186x66 |
 | `cards` | Empty cards in the hand: `seed`, `crop`, and `basic` for all others | 240x312 |
 | `cards` | The same cards on the board, with `small-` in front | 70x91 |
@@ -22,7 +23,7 @@ file, keep its name, and build the game again.
 - Plants and harvested crops stand 8 pixels above the lower edge, and a ripe plant
   is about 104 pixels high.
 - A pink block in the game means that a file is missing or broken.
-- Text, buttons, the colored strips on cards and the panels are drawn by
+- Text, buttons, the colored strips on cards, the fences and the panels are drawn by
   the code in `src/main.c`.
 
 ## Use one sprite sheet instead

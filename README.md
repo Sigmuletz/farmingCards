@@ -16,68 +16,77 @@ then drag it onto the board. The game runs in real time.
 to stack it. It snaps into place, and every card below keeps peeking out at the
 top. Stacks never overlap, so a card dropped too close to one lands beside it.
 
-- Stacks on **soil** are plots, where crops grow. Drag a plot to move all of it.
-- **Buildings** stack on each other. They are all built at the same time, and you
-  can take a stack of them apart again.
-- All other cards make **loose piles** of up to 20 cards, in any mix. Use them to
-  tidy up your hand or to prepare a set of cards. Dragging a card takes the ones
-  on top of it along. Drop a pile on soil to use what fits, on the discard pile to
-  sell it, or on your hand to take it back.
+- Stacks on **soil** are plots, where crops grow. Drop soil next to soil and it snaps
+  into place, with a fence around the whole **field**. Dragging a plot moves its
+  field, and **Shift-drag** takes that plot out. Two fields that touch become one.
+- **Humans** do the work. Drag one onto a stack to work there.
+- **Buildings** stack on each other, and you can take a stack of them apart again.
+- All other cards make **loose piles** of up to 20 cards, in any mix. Use them for
+  recipes, or to tidy up your hand. Dragging a card takes the ones on top of it
+  along. Drop a pile on soil to use what fits, on the discard pile to sell it, or
+  on your hand to take it back.
+
+**Start:** 1 human, 1 soil, a well and 5 coins.
 
 **Farming**
 
-1. **Soil** starts a plot and takes 1 second to apply.
-2. Stack a **wheat seed**, **corn seed** or **apple seed** on it. You start with 3
-   wheat and 3 corn seeds. Click the **market** to buy an apple seed for 15 coins.
-3. Stack **water** on it, which takes 1 second to apply. Then wheat and corn mature
-   in 10 seconds, and an apple tree in 30.
-4. **Sun** is optional. It makes crops on that plot grow twice as fast, and stays
-   for 3 crops. Its card shows how many are left.
-5. A plot takes one seed, one water and one sun, in any order. You don't have to
-   wait in between: the cards are applied one after the other, from the bottom.
-6. Click a ripe crop to harvest it, or hold the button and sweep over several.
-   You get 1 wheat or corn and 1 seed, with a 33% chance of 2 seeds and a 15%
-   chance of 3. An apple tree gives 2 to 5 apples and 1 or 2 seeds, and is gone
-   after the harvest.
-7. The soil stays for the next crop. Drag the **shovel** onto a plot without a
-   seed to remove it, together with any water and sun on it. If nothing is planted
-   for 1 minute, **weeds** grow on the soil and nothing else can go on it. Only the
-   shovel clears them. The soil stays, and there is a 50% chance to find a
-   **dandelion**.
-8. Drag spare seeds and crops onto the **discard pile** for coins. For cards from
+1. Put a human on the **well**. It fetches 1 water every 3 seconds, until you take
+   the human away.
+2. Drag **soil** onto the board to start a plot. This is the only thing that needs
+   no human. Empty soil can go back into your hand.
+3. Buy a **wheat seed** or **corn seed** from the market for 1 coin. Stack it on the
+   soil with a water, then put a human on top. Each card takes 1 second to apply.
+4. Wheat and corn are ripe in 10 seconds, carrots in 15 and an apple tree in 30.
+   Put a human on a ripe plot to harvest it. You get 1 wheat or corn, 2 carrots or
+   2 to 5 apples, and at least 1 seed. The soil stays for the next crop.
+5. **Sun** is optional. It makes crops on that plot grow twice as fast, for 3 crops.
+6. If nothing is planted for 1 minute, **weeds** grow on the soil. A human clears
+   them in 2 seconds, with a 50% chance to find a **dandelion**.
+7. Drag spare seeds and crops onto the **discard pile** for coins. For cards from
    your hand or from storage, the left half takes the ones you drag and the right
-   half takes all of that type.
-   Wheat and corn give 2 coins each and their seeds give 1. Apples and dandelions
-   give 3 and apple seeds give 5. Your last seed of each crop always stays.
-9. Every seed and every harvested crop is a card in your hand. The hand sorts
-   itself by type. You can hold as many cards as you like, but they get squeezed
-   together until they are hard to pick out. Let go of a card over the hand to
-   put it back. Hold **Shift** while you drag to take 5 of the same seed or crop.
-10. Drag a **warehouse** from the shop onto the board to store up to 50 crops. It
-    costs 10 corn and 10 coins. A **seed vault** costs 10 wheat and 10 coins and
-    stores up to 50 seeds. Both take 10 seconds to build and can't be removed.
-    - Nothing goes in by itself. Drop crops or seeds on the building to store
-      them, from your hand or from a pile on the board.
-    - **Shift-drag** the building to pull out 5 cards. On its front card you pick
-      the crop by its picture. Dragging without Shift moves the building.
-    - The boxes in the shop show everything you stored. Drag a crop or seed there
-      to pull out 1, or Shift-drag for 5.
+   half takes all of that type. If you have nothing left to grow or sell, you get a
+   free wheat seed.
 
-    Let go of the cards over your hand, the board or the discard pile. Anywhere
-    else they go back into storage.
-11. Tools cost 10 coins each. Click one to buy it, and click it again to turn it
-    off or on. While it is on, one action covers 4 plots: the one you use it on
-    and the 3 nearest others that can take it.
-    - **Watering can**: a water card waters 4 plots.
-    - **Hoe**: a seed card plants 4 seeds, and uses 4 from your hand.
-    - **Sickle**: a click harvests 4 plots.
+A human who is done steps aside and waits for you on the board.
 
-    A tool lasts for 20 plots, and only the plots it works on count. **Buy** on a
-    tool you own adds 20 more. Tools only spread cards that come from your hand.
+**The market** starts with wheat seeds, corn seeds and soil. The first upgrade costs
+10 coins and adds carrots, apples and sun. The second costs 25 and adds tools.
 
-Space pauses, and 1, 2 and 3 pick normal, fast and super speed. You can place
-cards and harvest while paused. Soil, water, sun and shovel cards never run out,
-so a new one comes back to your hand each time.
+**Recipes.** Pile up the cards on the board, then put a human on the pile.
+
+| Makes | From | What it does |
+| --- | --- | --- |
+| Straw hat | 10 wheat | Makes a human a farmer |
+| Warehouse | 10 corn | Stores up to 50 crops |
+| Seed vault | 10 wheat, 5 corn | Stores up to 50 seeds |
+| Well | 5 wheat, 5 corn | A second place to fetch water |
+| House | 10 wheat, 5 apples | Brings 1 more human |
+
+**Tools** are cards. Drop one on a human, who then holds it in the lower part of the
+card. A human holds 1 tool. When the human waters, plants or harvests a plot, the
+tool does the same on the 3 nearest others that can take it. A tool lasts for 20
+plots.
+
+- **Watering can**: 1 water card waters 4 plots.
+- **Hoe**: plants 4 plots, and uses 4 seeds.
+- **Sickle**: harvests 4 plots.
+
+**Farmers.** Drop a straw hat on a human to make a farmer, who holds 3 tools. Drop
+water and seeds on a farmer to start planting: the farmer plants and waters the
+nearest plot, then hops on to the next one. A farmer with nothing to plant or water
+harvests what is ripe. Farmers leave weeds and dandelions to you.
+
+**Storage.** Drop crops on a warehouse and seeds on a seed vault. **Shift-drag** the
+building to pull out 5 cards. On its front card you pick the crop by its picture.
+The boxes next to the discard pile show everything you stored. Drag a crop or seed
+there to pull out 1, or Shift-drag for 5.
+
+**Your hand** sorts itself by type and holds as many cards as you like, but they get
+squeezed together. Let go of a card over the hand to put it back. Hold **Shift**
+while you drag to take 5 of the same card.
+
+Space pauses, and 1, 2 and 3 pick normal, fast and super speed. You can move cards
+while paused.
 
 ## Tweak the numbers
 
