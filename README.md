@@ -25,7 +25,8 @@ empty grass to move the view, or hold a card at the edge of the view.
 - **Humans** do the work. Drag one onto a stack to work there.
 - **Buildings** stack on each other, and you can take a stack of them apart again.
 - All other cards make **loose piles** of up to 20 cards, in any mix. Use them for
-  recipes, or to tidy up your hand. Dragging a card takes the ones on top of it
+  recipes, or to tidy up your hand. Point at a card to see how many you would take.
+  Dragging a card takes the ones on top of it
   along. Drop a pile on soil to use what fits, on the discard pile to sell it, or
   on your hand to take it back.
 
@@ -45,7 +46,7 @@ empty grass to move the view, or hold a card at the edge of the view.
 5. **Sun** is optional. It makes crops on that plot grow twice as fast, for 3 crops.
    **Fertilizer** from a rabbit or cow adds 2 crops to the next harvest of that plot.
 6. If nothing is planted for 1 minute, **weeds** grow on the soil. A human clears
-   them in 2 seconds, with a 50% chance to find a **dandelion**. A rabbit does it by itself.
+   them in 2 seconds, with a 50% chance to find a **dandelion**. A rabbit, or a farmer with a hoe, does it without help.
 7. Drag spare seeds and crops onto the **discard pile** for coins. For cards from
    your hand or from storage, the left half takes the ones you drag and the right
    half takes all of that type. If you have nothing left to grow or sell, you get a
@@ -59,11 +60,13 @@ empty grass to move the view, or hold a card at the edge of the view.
 | Cherry | 45 seconds | 4 to 8 cherries, and a 33% chance of 1 wood |
 | Oak, from an acorn | 40 seconds | 2 to 4 wood |
 
+**Flax** is ripe in 20 seconds and gives 1 or 2 fiber.
+
 A human who is done steps aside and waits for you on the board.
 
 **The market** starts with wheat seeds, corn seeds and soil. The first upgrade costs
 10 coins and adds carrots, apples and sun. The second costs 25 and adds
-tools, cherry seeds and acorns. The third costs 60 and adds cows and horses.
+tools, cherry seeds, acorns and flax seeds. The third costs 60 and adds cows and horses.
 
 **Recipes.** Pile up the cards on the board, then put a human on the pile.
 
@@ -74,26 +77,36 @@ tools, cherry seeds and acorns. The third costs 60 and adds cows and horses.
 | Warehouse | 10 corn | Stores up to 50 crops |
 | Seed vault | 10 wheat, 5 corn | Stores up to 50 seeds |
 | Well | 5 wheat, 5 corn | A second place to fetch water |
-| House | 10 wheat, 5 apples | Brings 1 more human |
+| House | 10 wheat, 5 apples | Brings 1 more human. Houses stack on each other |
 | Mule | 10 dandelions | Carries up to 20 cards to storage |
 | Rabbit | 10 carrots | Eats weeds, and turns carrots into fertilizer |
 | Mill | 5 wheat, 10 wood | Grinds wheat into flour |
 | Stable | 10 wood | An enclosure for 2 cows or horses |
+| Bakery | 10 wood, 5 corn | A cook bakes flour into bread |
+| Chef's hat | 5 fiber, 3 flour | Makes a human a cook |
+| Cloth | 5 fiber | For the hats below. 10 fiber make 2 cloth at once, and so on |
+| Work cap | 5 wood, 2 cloth | Makes a human a carpenter |
+| Sawmill | 15 wood | A carpenter saws wood into boards |
+| Quarry | 5 boards, 5 wood | Humans dig up stone, and miners also find iron |
+| Miner's hat | 2 cloth, 5 stone | Makes a human a miner |
+| Smithy | 5 boards, 10 stone | A blacksmith makes iron tools |
+| Smith's hat | 2 cloth, 5 iron | Makes a human a blacksmith |
 
 **Tools** are cards. Drop one on a human, who then holds it in the lower part of the
-card. A human holds 1 tool. When the human waters, plants or harvests a plot, the
-tool does the same on the 3 nearest others that can take it. A tool lasts for 20
-plots.
+card. A human holds 1 tool, and a farmer 2. Each lasts for 10 uses.
 
-- **Watering can**: 1 water card waters 4 plots.
-- **Hoe**: plants 4 plots, and uses 4 seeds.
-- **Sickle**: harvests 4 plots.
+- **Hoe**: for a farmer with seeds, who then plants all free soil first and clears weeds
+  after that, to plant there too. Without seeds the farmer leaves weeds alone.
+- **Axe**: gives 1 extra wood from every apple, cherry or oak tree that this human
+  harvests. Other crops don't wear it.
 
-**Farmers.** Drop a straw hat on a human to make a farmer, who holds 3 tools. Drop
+**Farmers.** Drop a straw hat on a human to make a farmer, who holds 2 tools. Drop
 water and seeds on a farmer to start planting: the farmer plants and waters the
 nearest plot, then hops on to the next one. Fertilizer you give a farmer goes on these
 plots too. A farmer with nothing to plant or water
-harvests what is ripe. Farmers leave weeds and dandelions to you. After 10 seconds
+harvests what is ripe. Farmers without a hoe leave weeds and dandelions to you.
+With one, a farmer plants free soil first, then waters, then clears weeds if there are seeds
+left to plant, and harvests last. After 10 seconds
 without work, a farmer rides a mule or horse that carries something to storage, also
 when it isn't full.
 
@@ -111,7 +124,8 @@ back. Put a human on a mule to go earlier. Taking a human off the well or out of
 other work is up to you.
 
 **Rabbits** hop to weeds anywhere on the board, eat them in 2 seconds and go back to their
-place. After that a rabbit rests for 1 minute before it eats weeds again. Weeds are food for them too, and the dandelions they find go to your hand. They
+place. After that a rabbit rests for 1 minute before it eats weeds again. Weeds are food for them too, and the dandelions they find go to your hand. Each
+time there is a 20% chance that the rabbit drops a fertilizer card next to the plot. They
 also turn 1 carrot into 1 fertilizer in 30 seconds, which goes to your hand. A
 rabbit keeps up to 5 more carrots and eats them one after the other. Stack fertilizer on
 soil at any time before the crop is ripe, and put a human on it. Each plot takes 1 per
@@ -119,12 +133,17 @@ harvest.
 
 **A bucket** up to 2 cards away from a well catches the water that is fetched there, up to 10. When a
 planted plot needs water and a farmer has none, the farmer hops to the nearest bucket and
-takes as much as the plots need. Farmers take water from nowhere else by themselves. You
+takes as much as the plots need. Buckets stack on each other, and each holds 10. Farmers take water from nowhere else by themselves. You
 can put the bucket next to a field, drop water on it, or shake it to empty it. A human you
 put on it takes the water, or pours in what the human carries.
 
 **The mill** keeps up to 20 wheat. A human on it grinds 2 wheat into 1 flour in 5
 seconds, until the wheat runs out. Flour gives 7 coins.
+
+**The bakery** keeps up to 20 flour. Drop a chef's hat on a human to make a cook, the only
+one who can bake. A cook goes to a bakery without help when there is flour in it, and bakes
+2 flour into 1 bread in 5 seconds. Bread is worth 20 coins. A human wears 1 hat, so a farmer
+can't be a cook too.
 
 **The stable** has a fenced enclosure with 2 places. A cow costs 40 coins and a horse
 60, and each needs its own place. Drop corn and carrots on the stable, up to 20 of
@@ -135,9 +154,22 @@ each, and the animals inside eat by themselves. Dragging the stable moves them a
   which mules don't, and water and fertilizer. Drop a horse
   on a free place to bring it back.
 
-**Hunger.** Animals get hungry 3 minutes after they ate. A hungry mule or horse stops
-working until you feed it, but it never dies. Hungry animals jump now and then. Drop a carrot on an animal, or put a human
+**Hunger.** Animals get hungry 3 minutes after they ate. A hungry mule or horse still takes
+cards, but it doesn't walk to storage until it eats. A human who carries a carrot feeds it
+before the trip. Animals never die. Hungry animals jump now and then. Drop a carrot on an animal, or put a human
 who carries carrots on it. A mule eats when the bar on its card is half empty. Humans don't get hungry.
+
+**The crafts** come one after the other. Their recipes are on the second page of recipes.
+
+1. A **carpenter** saws 2 wood into 1 board in a sawmill.
+2. Every human can dig up stone in a **quarry**, 1 in 8 seconds. After 10 digs they leave, so
+   drag them back for more. A **miner** needs 4 seconds, and 1 in 3 digs gives iron instead.
+3. A **blacksmith** turns 3 iron and a hoe or axe into an iron hoe or iron axe in a smithy.
+   Iron tools last for 50 uses.
+
+Drop the wood, iron and tools on the sawmill and the smithy yourself. Carpenters and
+blacksmiths then go there without help. Horses carry wood, boards, stone and iron, but mules
+don't.
 
 **Storage.** Drop crops on a warehouse and seeds on a seed vault. **Shift-drag** the
 building to pull out 5 cards. On its front card you pick the crop by its picture.
@@ -157,7 +189,8 @@ In the web version, **Admin** opens a panel with every timing and value. Changes
 apply right away and are saved in your browser. To change the defaults for
 everyone, edit the table in `src/settings.c`. A new row there shows up in the
 panel by itself. For testing, a button at the top of the panel adds 50 coins
-and 10 of each crop.
+and 10 of each crop. While the panel is open, everything in the market is free, also what
+is still locked, and a click on a recipe puts what it makes on the board.
 
 **Farm history** in the same panel draws every crop, its seeds and your coins
 over game time. Pick what you own, what you gained in total or what you used in

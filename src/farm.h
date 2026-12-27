@@ -32,9 +32,15 @@ typedef enum {
     CROP_APPLE,
     CROP_CHERRY,
     CROP_WOOD,              // From oak trees, which grow from acorns. Fruit trees sometimes give some too.
+    CROP_FIBER,             // From flax
     CROP_PLANTED_COUNT,     // The crops above grow from seeds. The ones below don't have any.
     CROP_DANDELION = CROP_PLANTED_COUNT,    // Found under weeds
     CROP_FLOUR,             // Ground from wheat in a mill
+    CROP_BREAD,             // Baked from flour in a bakery
+    CROP_CLOTH,             // Made from fiber, for hats
+    CROP_BOARD,             // Sawn from wood in a sawmill
+    CROP_STONE,             // Dug up in a quarry
+    CROP_IRON,              // Dug up in a quarry too, but only by a miner
     CROP_COUNT
 } Crop;
 
@@ -47,6 +53,7 @@ typedef enum {
     CARD_APPLE_SEED,
     CARD_CHERRY_SEED,
     CARD_ACORN,
+    CARD_FLAX_SEED,
     CARD_WATER,         // Fetched from a well
     CARD_SUN,
     CARD_FERTILIZER,    // Made by rabbits and cows. It goes into the soil, so it isn't a card on the plot once it is applied.
@@ -56,14 +63,29 @@ typedef enum {
     CARD_APPLE,
     CARD_CHERRY,
     CARD_WOOD,
+    CARD_FIBER,
     CARD_DANDELION,
     CARD_FLOUR,
-    CARD_WATERING_CAN,  // Tools, in the same order as Tool. A human holds them.
-    CARD_HOE,
-    CARD_SICKLE,
-    CARD_STRAW_HAT,     // Turns a human into a farmer
+    CARD_BREAD,
+    CARD_CLOTH,
+    CARD_BOARD,
+    CARD_STONE,
+    CARD_IRON,
+    CARD_HOE,           // Tools, in the same order as Tool. A human holds them.
+    CARD_AXE,
+    CARD_IRON_HOE,      // The same tools, but they last longer. A blacksmith makes them.
+    CARD_IRON_AXE,
+    CARD_STRAW_HAT,     // Hats turn a human into a farmer, cook and so on, in the same order as the cards below.
+    CARD_CHEF_HAT,
+    CARD_CARPENTER_HAT,
+    CARD_MINER_HAT,
+    CARD_SMITH_HAT,
     CARD_HUMAN,         // Does all the work
-    CARD_FARMER,        // A human with a straw hat
+    CARD_FARMER,        // Plants and harvests without help
+    CARD_COOK,          // Bakes bread in a bakery
+    CARD_CARPENTER,     // Saws boards in a sawmill
+    CARD_MINER,         // Digs faster in a quarry, and finds iron
+    CARD_BLACKSMITH,    // Makes iron tools in a smithy
     CARD_RABBIT,        // Eats weeds, and turns carrots into fertilizer
     CARD_MULE,          // Carries the harvest to where it is stored
     CARD_COW,           // Lives in the enclosure of a stable, and turns corn into fertilizer
@@ -74,6 +96,10 @@ typedef enum {
     CARD_BUCKET,        // Keeps the water of a well next to it. Farmers take what they need out of it.
     CARD_HOUSE,         // Brings 1 more human
     CARD_MILL,          // A human grinds wheat into flour here
+    CARD_BAKERY,        // A cook bakes flour into bread here
+    CARD_SAWMILL,       // A carpenter saws wood into boards here
+    CARD_QUARRY,        // Humans dig up stone here
+    CARD_SMITHY,        // A blacksmith turns a tool and iron into an iron tool here
     CARD_STABLE,        // Has an enclosure for cows and horses, and keeps their food
     CARD_COUNT
 } Card;
@@ -81,21 +107,21 @@ typedef enum {
 // A tool makes its action also cover the nearest plots. It wears out after a number of plots.
 typedef enum {
     TOOL_NONE = -1,
-    TOOL_WATERING_CAN,  // Watering
-    TOOL_HOE,           // Planting
-    TOOL_SICKLE,        // Harvesting
+    TOOL_HOE,           // Clearing weeds, for farmers
+    TOOL_AXE,           // Extra wood from trees
     TOOL_COUNT
 } Tool;
 
 // The state of one building card
 typedef struct {
-    int stored[CROP_COUNT]; // Crops in a warehouse or for a mill or stable, or seeds in a seed vault. The water of a bucket is the first one.
+    int stored[CROP_COUNT]; // Crops in a warehouse or for a workshop or stable, or seeds in a seed vault. The water of a bucket is the first one.
 } Building;
 
 // Cards on top of each other, from the bottom up. What the bottom card is decides what the stack does:
 // - Soil makes it a plot. Seed, water, sun and fertilizer go on it in any order, one of each. A human applies them in turn.
 // - A warehouse or seed vault makes it a stack of buildings.
-// - A well, a bucket, a house, a mill or a stable stands alone. A bucket keeps water, a mill wheat, and a stable corn and carrots.
+// - A well, a bucket, a house, a stable or a workshop such as a mill stands alone. A bucket keeps water, a workshop what is used there, and a stable corn and carrots.
+//   Only buckets go on buckets, and houses on houses.
 // - A human stands alone. While he works he is on top of another stack, see Human.on.
 // - An animal stands alone too, or in the enclosure of a stable. A human on a mule or horse rides it.
 // - Anything else makes it a loose pile, which only keeps the cards. If it matches a recipe, a human makes something of it.
@@ -105,7 +131,7 @@ typedef struct {
     int count;          // 0 if this place in Farm.stacks is free
     int applied;        // Cards that are finished, from the bottom. The next one is being applied. Only used on a plot.
     float applyElapsed;
-    Building buildings[MAX_STACK_CARDS];    // One for each card of a stack of buildings. A bucket, mill or stable uses the first.
+    Building buildings[MAX_STACK_CARDS];    // One for each card of a stack of buildings or buckets. The others use the first.
     float growth;       // 0 to 1, when the crop is ripe
     int sunCrops;       // Crops the sun still speeds up, counting the one that is growing
     bool fertilized;    // The next harvest is bigger
@@ -114,11 +140,11 @@ typedef struct {
 
 typedef struct {
     int stack;                  // His own card on the board, or -1 in the hand
-    int fetched;                // Water since he came to the well
+    int fetched;                // Water or stone since he came to the well or quarry
     int on;                     // The stack he works on, or -1. His card then isn't in the way of others.
-    bool farmer;
+    Card job;                   // CARD_HUMAN, or what his hat makes him. A human has 1 hat at most.
     bool held;                  // The player is dragging him, so he waits
-    int tools[TOOL_COUNT];      // Plots left for the tools he holds, 0 for the others
+    int tools[TOOL_COUNT];      // Uses left for the tools he holds, 0 for the others
     int carried[CARD_COUNT];    // Water, fertilizer, seeds and crops
     float elapsed;              // Seconds of work on what he does now
     float idle;                 // Seconds that he has had nothing to do
@@ -171,12 +197,12 @@ typedef struct {
 } Harvest;
 
 // What happened during an update, for the screen
-typedef enum { EVENT_HARVEST, EVENT_WEEDS, EVENT_WATER, EVENT_MADE, EVENT_WORN, EVENT_LOADED, EVENT_UNLOADED, EVENT_ATE, EVENT_FERTILIZER, EVENT_FLOUR } EventType;
+typedef enum { EVENT_HARVEST, EVENT_WEEDS, EVENT_WATER, EVENT_MADE, EVENT_WORN, EVENT_LOADED, EVENT_UNLOADED, EVENT_ATE, EVENT_FERTILIZER, EVENT_GOODS } EventType;
 
 typedef struct {
     EventType type;
     float x, y;         // On the board
-    Harvest harvest;    // For EVENT_HARVEST. For EVENT_WEEDS, yield is the dandelions found, and for EVENT_FLOUR the flour.
+    Harvest harvest;    // For EVENT_HARVEST. For EVENT_WEEDS, yield is the dandelions found, and for EVENT_GOODS what a workshop made.
     Card card;          // What was made, the tool that wore out, the animal that ate, what jumps on or off a mule, or the rabbit that ate the weeds
     int count;          // How many jump on or off, or the water or fertilizer you got
     float toX, toY;     // And where to
@@ -193,6 +219,7 @@ typedef struct {
     int items[CARD_COUNT];              // The same for soil, water, sun, fertilizer, tools and straw hats
     int coins;
     int marketLevel;                    // Upgrades bought
+    bool allFree;                       // For testing: the market sells everything for nothing, and FarmGetFree works
     double time;                        // Game seconds since the farm started
     unsigned int random;
     Event events[MAX_EVENTS];           // The screen empties this list by setting eventCount to 0
@@ -211,6 +238,11 @@ void FarmUpdate(Farm *farm, float seconds);
 bool StackIsPlot(const Stack *stack);
 bool StackIsPile(const Stack *stack);
 bool StackIsBuildings(const Stack *stack);
+bool StackIsBuckets(const Stack *stack);
+bool StacksOnItself(Card card);                 // Buckets and houses only go on their own kind
+bool StackSplits(const Stack *stack);            // You can take the upper cards off: a pile, buildings, buckets or houses
+int FarmSiteHolds(const Stack *stack, Card card);   // Water, food, tools and so on in a bucket, workshop or stable
+int StackWater(const Stack *stack);             // In all its buckets
 bool StackIsHuman(const Stack *stack);
 bool StackIsAnimal(const Stack *stack);
 bool StackIsRipe(const Stack *stack);
@@ -242,8 +274,8 @@ bool FarmFindPlotRoom(const Farm *farm, float *x, float *y, const bool *moving, 
 bool FarmMovePlots(Farm *farm, const bool moving[MAX_STACKS], int index, float x, float y);
 
 // A human, an animal or a bucket drops all the cards that it carries in piles near this place. What doesn't fit on the board goes
-// to the hand. Returns how many cards.
-int FarmDropCarried(Farm *farm, int index, float x, float y);
+// to the hand. first is the lowest bucket of a stack that does it, or 0. Returns how many cards.
+int FarmDropCarried(Farm *farm, int index, int first, float x, float y);
 
 // Each check returns NULL if it can be done, otherwise the reason it can't.
 const char *FarmCheckHave(const Farm *farm, Card card);                 // Can you play this card from the hand?
@@ -272,6 +304,9 @@ int FarmHumanInHand(const Farm *farm, Card card, int index);    // Of the humans
 float FarmWorkProgress(const Farm *farm, int human);    // 0 to 1, for what he does now
 int HumanCarries(const Human *human);                   // All water, fertilizer, seeds and crops
 int HumanToolSlots(const Human *human);
+int ToolUses(Tool tool);                        // Weeds or trees that a new one lasts for
+Tool CardTool(Card card);                       // What this tool card does
+int ToolCardUses(Card card);                    // Like ToolUses, but iron tools last longer
 
 int FarmAnimalOf(const Farm *farm, int stack);          // Whose card this stack is, or -1
 int FarmAnimalInHand(const Farm *farm, Card card, int index);   // Of the animals of this type in the hand, or -1
@@ -294,9 +329,13 @@ const char *FarmCheckUpgrade(const Farm *farm);
 bool FarmUpgrade(Farm *farm);
 
 // Recipes: a pile with exactly these crops
-#define RECIPE_COUNT 10
+#define RECIPE_COUNT 19
 extern const Card RECIPES[RECIPE_COUNT];
 int RecipeNeeds(Card makes, Crop crop);
+
+// While allFree is on: what a recipe makes, without the crops and the human. It goes on the board near this place.
+const char *FarmCheckGetFree(const Farm *farm, Card makes);
+int FarmGetFree(Farm *farm, Card makes, float x, float y);      // Returns the new stack, or -1
 
 // Warehouses store crops and seed vaults store seeds, but only what you put in. Stacking a crop or seed on buildings
 // stores it in the highest one that has room. Taking it out brings it back into the hand.
@@ -318,6 +357,7 @@ bool IsSeedCard(Card card);
 bool IsCropCard(Card card);
 bool IsToolCard(Card card);
 bool IsHumanCard(Card card);
+bool IsHatCard(Card card);
 bool IsAnimalCard(Card card);
 bool IsBuildingCard(Card card);         // They stack on each other and store cards
 bool IsSiteCard(Card card);             // It stands alone: a well, a bucket, a house, a mill or a stable

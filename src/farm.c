@@ -7,27 +7,57 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define TOO_MANY_ANIMALS "You have all the animals that fit on a farm"
+#define TOO_MANY_HUMANS "You have all the humans that fit on a farm"
+
 const Card RECIPES[RECIPE_COUNT] = { CARD_STRAW_HAT, CARD_BUCKET, CARD_WAREHOUSE, CARD_SEED_VAULT, CARD_WELL, CARD_HOUSE,
-    CARD_MULE, CARD_RABBIT, CARD_MILL, CARD_STABLE };
+    CARD_MULE, CARD_RABBIT, CARD_MILL, CARD_STABLE, CARD_BAKERY, CARD_CHEF_HAT, CARD_CLOTH,
+    CARD_CARPENTER_HAT, CARD_SAWMILL, CARD_QUARRY, CARD_MINER_HAT, CARD_SMITHY, CARD_SMITH_HAT };
+
+// What humans make in workshops out of what you put there
+typedef struct {
+    Card site;
+    Card worker;        // Who can do it, or CARD_HUMAN for everyone
+    Crop from, to;      // A smithy makes a tool instead, see Produce
+    int needs, time;    // Settings
+} Craft;
+
+static const Craft CRAFTS[] = {
+    { CARD_MILL, CARD_HUMAN, CROP_WHEAT, CROP_FLOUR, SET_FLOUR_WHEAT, SET_FLOUR_TIME },
+    { CARD_BAKERY, CARD_COOK, CROP_FLOUR, CROP_BREAD, SET_BREAD_FLOUR, SET_BREAD_TIME },
+    { CARD_SAWMILL, CARD_CARPENTER, CROP_WOOD, CROP_BOARD, SET_BOARD_WOOD, SET_BOARD_TIME },
+    { CARD_SMITHY, CARD_BLACKSMITH, CROP_IRON, CROP_IRON, SET_FORGE_IRON, SET_FORGE_TIME },
+};
+
+static const Craft *CraftAt(Card site)
+{
+    for (int i = 0; i < (int)(sizeof CRAFTS/sizeof CRAFTS[0]); i++) if (CRAFTS[i].site == site) return &CRAFTS[i];
+    return NULL;
+}
 
 bool IsSeedCard(Card card)
 {
-    return card >= CARD_WHEAT_SEED && card <= CARD_ACORN;
+    return card >= CARD_WHEAT_SEED && card <= CARD_FLAX_SEED;
 }
 
 bool IsCropCard(Card card)
 {
-    return card >= CARD_WHEAT && card <= CARD_FLOUR;
+    return card >= CARD_WHEAT && card <= CARD_IRON;
 }
 
 bool IsToolCard(Card card)
 {
-    return card >= CARD_WATERING_CAN && card <= CARD_SICKLE;
+    return card >= CARD_HOE && card <= CARD_IRON_AXE;
 }
 
 bool IsHumanCard(Card card)
 {
-    return card == CARD_HUMAN || card == CARD_FARMER;
+    return card >= CARD_HUMAN && card <= CARD_BLACKSMITH;
+}
+
+bool IsHatCard(Card card)
+{
+    return card >= CARD_STRAW_HAT && card <= CARD_SMITH_HAT;
 }
 
 bool IsAnimalCard(Card card)
@@ -66,6 +96,11 @@ int CardCoins(Card card)
     if (IsSeedCard(card)) return (int)SettingGet(CropSetting(CardCrop(card), SET_WHEAT_SEED_COINS));
     if (card == CARD_DANDELION) return (int)SettingGet(SET_DANDELION_COINS);
     if (card == CARD_FLOUR) return (int)SettingGet(SET_FLOUR_COINS);
+    if (card == CARD_BREAD) return (int)SettingGet(SET_BREAD_COINS);
+    if (card == CARD_CLOTH) return (int)SettingGet(SET_CLOTH_COINS);
+    if (card == CARD_BOARD) return (int)SettingGet(SET_BOARD_COINS);
+    if (card == CARD_STONE) return (int)SettingGet(SET_STONE_COINS);
+    if (card == CARD_IRON) return (int)SettingGet(SET_IRON_COINS);
     if (IsCropCard(card)) return (int)SettingGet(CropSetting(CardCrop(card), SET_WHEAT_COINS));
     return 0;
 }
@@ -108,6 +143,36 @@ int RecipeNeeds(Card makes, Crop crop)
             if (crop == CROP_WHEAT) setting = SET_MILL_WHEAT;
             break;
         case CARD_STABLE: if (crop == CROP_WOOD) setting = SET_STABLE_WOOD; break;
+        case CARD_BAKERY:
+            if (crop == CROP_WOOD) setting = SET_BAKERY_WOOD;
+            if (crop == CROP_CORN) setting = SET_BAKERY_CORN;
+            break;
+        case CARD_CHEF_HAT:
+            if (crop == CROP_FIBER) setting = SET_CHEF_FIBER;
+            if (crop == CROP_FLOUR) setting = SET_CHEF_FLOUR;
+            break;
+        case CARD_CLOTH: if (crop == CROP_FIBER) setting = SET_CLOTH_FIBER; break;
+        case CARD_SAWMILL: if (crop == CROP_WOOD) setting = SET_SAWMILL_WOOD; break;
+        case CARD_CARPENTER_HAT:
+            if (crop == CROP_CLOTH) setting = SET_CARPENTER_CLOTH;
+            if (crop == CROP_WOOD) setting = SET_CARPENTER_WOOD;
+            break;
+        case CARD_QUARRY:
+            if (crop == CROP_BOARD) setting = SET_QUARRY_BOARDS;
+            if (crop == CROP_WOOD) setting = SET_QUARRY_WOOD;
+            break;
+        case CARD_MINER_HAT:
+            if (crop == CROP_CLOTH) setting = SET_MINER_CLOTH;
+            if (crop == CROP_STONE) setting = SET_MINER_STONE;
+            break;
+        case CARD_SMITHY:
+            if (crop == CROP_BOARD) setting = SET_SMITHY_BOARDS;
+            if (crop == CROP_STONE) setting = SET_SMITHY_STONE;
+            break;
+        case CARD_SMITH_HAT:
+            if (crop == CROP_CLOTH) setting = SET_SMITH_CLOTH;
+            if (crop == CROP_IRON) setting = SET_SMITH_IRON;
+            break;
         default: break;
     }
     return (setting < 0) ? 0 : (int)SettingGet(setting);
@@ -175,7 +240,7 @@ static void AddEvent(Farm *farm, Event event)
 // The new human is in the hand.
 static int AddHuman(Farm *farm)
 {
-    farm->humans[farm->humanCount] = (Human){ .stack = -1, .on = -1, .making = CARD_NONE };
+    farm->humans[farm->humanCount] = (Human){ .stack = -1, .on = -1, .job = CARD_HUMAN, .making = CARD_NONE };
     return farm->humanCount++;
 }
 
@@ -200,6 +265,21 @@ bool StackIsPlot(const Stack *stack)
 bool StackIsBuildings(const Stack *stack)
 {
     return stack->count > 0 && IsBuildingCard(stack->cards[0]);
+}
+
+bool StackIsBuckets(const Stack *stack)
+{
+    return stack->count > 0 && stack->cards[0] == CARD_BUCKET;
+}
+
+bool StacksOnItself(Card card)
+{
+    return card == CARD_BUCKET || card == CARD_HOUSE;
+}
+
+bool StackSplits(const Stack *stack)
+{
+    return StackIsPile(stack) || StackIsBuildings(stack) || (stack->count > 0 && StacksOnItself(stack->cards[0]));
 }
 
 bool StackIsHuman(const Stack *stack)
@@ -280,7 +360,9 @@ Card StackRecipe(const Stack *stack)
         for (int crop = 0; crop < CROP_COUNT; crop++) same &= crops[crop] == RecipeNeeds(RECIPES[i], crop);
         if (same) return RECIPES[i];
     }
-    return CARD_NONE;
+    // More fiber makes more cloth at once.
+    const bool fiber = stack->count == crops[CROP_FIBER] && stack->count % RecipeNeeds(CARD_CLOTH, CROP_FIBER) == 0;
+    return fiber ? CARD_CLOTH : CARD_NONE;
 }
 
 float StackHeight(const Stack *stack)
@@ -340,7 +422,7 @@ int FarmWorkerOn(const Farm *farm, int stack)
 int FarmHumanInHand(const Farm *farm, Card card, int index)
 {
     for (int i = 0; i < farm->humanCount; i++)
-        if (farm->humans[i].stack < 0 && farm->humans[i].farmer == (card == CARD_FARMER) && index-- == 0) return i;
+        if (farm->humans[i].stack < 0 && farm->humans[i].job == card && index-- == 0) return i;
     return -1;
 }
 
@@ -400,11 +482,16 @@ bool MuleIsFull(const Animal *mule)
     return AnimalCarries(mule) >= AnimalHolds(mule);
 }
 
-// Mules only carry what goes in a warehouse or seed vault, and leave the heavy wood to horses.
+static bool IsHeavy(Card card)
+{
+    return card == CARD_WOOD || card == CARD_BOARD || card == CARD_STONE || card == CARD_IRON;
+}
+
+// Mules only carry what goes in a warehouse or seed vault, and leave wood, stone and iron to horses.
 static bool Carries(const Animal *animal, Card card)
 {
-    if (animal->card == CARD_HORSE && (card == CARD_WOOD || card == CARD_WATER || card == CARD_FERTILIZER)) return true;
-    return IsCarrier(animal) && card != CARD_WOOD && (IsSeedCard(card) || IsCropCard(card));
+    if (animal->card == CARD_HORSE && (IsHeavy(card) || card == CARD_WATER || card == CARD_FERTILIZER)) return true;
+    return IsCarrier(animal) && !IsHeavy(card) && (IsSeedCard(card) || IsCropCard(card));
 }
 
 Card AnimalEats(Card animal)
@@ -453,7 +540,22 @@ static void Feed(Farm *farm, Animal *animal)
 
 int HumanToolSlots(const Human *human)
 {
-    return human->farmer ? 3 : 1;
+    return human->job == CARD_FARMER ? 2 : 1;
+}
+
+int ToolUses(Tool tool)
+{
+    return (int)SettingGet(SET_HOE_USES + (int)tool);
+}
+
+Tool CardTool(Card card)
+{
+    return (Tool)((card - CARD_HOE)%TOOL_COUNT);
+}
+
+int ToolCardUses(Card card)
+{
+    return (card >= CARD_IRON_HOE) ? (int)SettingGet(SET_IRON_USES) : ToolUses(CardTool(card));
 }
 
 static bool AtWork(const Human *human)
@@ -471,59 +573,12 @@ static bool TakeForPlot(Farm *farm, Human *human, Card card)
     return true;
 }
 
-static void WearTool(Farm *farm, Human *human, Tool tool, int plots)
+static void WearTool(Farm *farm, Human *human, Tool tool)
 {
-    human->tools[tool] -= plots;
-    farm->toolPlotsUsed[tool] += plots;
-    if (human->tools[tool] > 0) return;
-    human->tools[tool] = 0;
+    farm->toolPlotsUsed[tool]++;
+    if (--human->tools[tool] > 0) return;
     const Stack *stack = &farm->stacks[human->stack];
-    AddEvent(farm, (Event){ .type = EVENT_WORN, .x = stack->x, .y = stack->y, .card = (Card)(CARD_WATERING_CAN + (int)tool) });
-}
-
-// Can the tool do on this plot what it just did on another one? card is what is applied, or CARD_NONE for a harvest.
-static bool ToolReaches(const Stack *stack, Card card)
-{
-    if (card == CARD_NONE) return StackIsRipe(stack);
-    if (!StackIsPlot(stack) || StackIsRipe(stack) || StackHasWeeds(stack) || stack->applied == 0) return false;
-    return (card == CARD_WATER) ? !StackHas(stack, CARD_WATER) : StackSeed(stack) == CARD_NONE;
-}
-
-static void HarvestPlot(Farm *farm, Stack *stack);
-
-// Repeats an action that just ended on the nearest other plots, if the human has the tool for it.
-static void UseTool(Farm *farm, Human *human, int index, Card card)
-{
-    const Tool tool = (card == CARD_NONE) ? TOOL_SICKLE : (card == CARD_WATER) ? TOOL_WATERING_CAN : IsSeedCard(card) ? TOOL_HOE : TOOL_NONE;
-    if (tool == TOOL_NONE || human->tools[tool] <= 0) return;
-    const int reach = (int)SettingGet(SET_TOOL_REACH);
-    const int most = (reach < human->tools[tool]) ? reach : human->tools[tool];
-    int count = 1;
-    while (count < most) {
-        int nearest = -1;
-        float best = INFINITY;
-        for (int i = 0; i < MAX_STACKS; i++) {
-            const Stack *stack = &farm->stacks[i];
-            if (i == index || !ToolReaches(stack, card)) continue;
-            const float distance = hypotf(stack->x - farm->stacks[index].x, stack->y - farm->stacks[index].y);
-            if (distance >= best) continue;
-            best = distance;
-            nearest = i;
-        }
-        if (nearest < 0) break;
-        Stack *stack = &farm->stacks[nearest];
-        if (card == CARD_NONE) HarvestPlot(farm, stack);
-        else {
-            // One water card is enough for all of them, but every plot needs its own seed.
-            if (IsSeedCard(card) && !TakeForPlot(farm, human, card)) break;
-            if (IsSeedCard(card)) farm->cardsUsed[card]++;
-            // It is finished right away, so it goes below the cards that aren't.
-            for (int i = stack->count++; i > stack->applied; i--) stack->cards[i] = stack->cards[i - 1];
-            stack->cards[stack->applied++] = card;
-        }
-        count++;
-    }
-    WearTool(farm, human, tool, count);
+    AddEvent(farm, (Event){ .type = EVENT_WORN, .x = stack->x, .y = stack->y, .card = (Card)(CARD_HOE + (int)tool) });
 }
 
 // Applies the cards one after the other. Soil lies down by itself, and a human does the rest.
@@ -550,7 +605,6 @@ static void UpdatePlot(Farm *farm, int index, float seconds)
             RemoveCard(stack, --stack->applied);
             stack->fertilized = true;
         }
-        if (working) UseTool(farm, &farm->humans[worker], index, card);
     }
     GrowPlot(stack, seconds);
 }
@@ -584,25 +638,60 @@ int BuildingStorage(Card building)
     return (int)SettingGet((building == CARD_SEED_VAULT) ? SET_VAULT_STORAGE : SET_WAREHOUSE_STORAGE);
 }
 
-// A bucket keeps water, a mill wheat to grind, and a stable food for its animals.
+// A bucket keeps water, a workshop what is used there, and a stable food for its animals.
 static bool SiteTakes(Card site, Card card)
 {
     if (site == CARD_BUCKET) return card == CARD_WATER;
-    if (site == CARD_MILL) return card == CARD_WHEAT;
+    if (site == CARD_SMITHY && (card == CARD_HOE || card == CARD_AXE)) return true;
+    if (CraftAt(site) != NULL) return card == CropCard(CraftAt(site)->from);
     return site == CARD_STABLE && (card == CARD_CORN || card == CARD_CARROT);
 }
 
-// Where a bucket, mill or stable keeps cards of this type
+// Where a bucket, workshop or stable keeps cards of this type. Water and tools take the places of crops that don't go there.
 static int SitePlace(Card card)
 {
+    if (IsToolCard(card)) return (int)CardTool(card);
     return (card == CARD_WATER) ? 0 : (int)CardCrop(card);
+}
+
+// Cards of this type in it. A stack of buckets counts all of them.
+int FarmSiteHolds(const Stack *stack, Card card)
+{
+    int count = 0;
+    for (int i = 0; i < stack->count; i++) count += stack->buildings[i].stored[SitePlace(card)];
+    return count;
+}
+
+int StackWater(const Stack *stack)
+{
+    return StackIsBuckets(stack) ? FarmSiteHolds(stack, CARD_WATER) : 0;
 }
 
 static int SiteRoom(const Stack *stack, Card card)
 {
     if (stack->count == 0 || !SiteTakes(stack->cards[0], card)) return 0;
-    const int room = (int)SettingGet((card == CARD_WATER) ? SET_BUCKET_STORAGE : SET_SITE_STORAGE) - stack->buildings[0].stored[SitePlace(card)];
-    return (room > 0) ? room : 0;
+    int room = 0;
+    for (int i = 0; i < stack->count; i++) {
+        const int left = (int)SettingGet((card == CARD_WATER) ? SET_BUCKET_STORAGE : SET_SITE_STORAGE) - stack->buildings[i].stored[SitePlace(card)];
+        if (left > 0) room += left;
+    }
+    return room;
+}
+
+// The caller has checked that there is room. The highest bucket goes first.
+static void AddToSite(Stack *stack, Card card, int count)
+{
+    if (!StackIsBuckets(stack)) {
+        stack->buildings[0].stored[SitePlace(card)] += count;
+        return;
+    }
+    for (int i = stack->count - 1; i >= 0; i--) {
+        const int room = (int)SettingGet(SET_BUCKET_STORAGE) - stack->buildings[i].stored[0];
+        const int part = (count < room) ? count : room;
+        if (part <= 0) continue;
+        stack->buildings[i].stored[0] += part;
+        count -= part;
+    }
 }
 
 // Cards of this type in all buckets, mills and stables
@@ -611,7 +700,7 @@ static int InSites(const Farm *farm, Card card)
     int count = 0;
     for (int i = 0; i < MAX_STACKS; i++) {
         const Stack *stack = &farm->stacks[i];
-        if (stack->count > 0 && SiteTakes(stack->cards[0], card)) count += stack->buildings[0].stored[SitePlace(card)];
+        if (stack->count > 0 && SiteTakes(stack->cards[0], card)) count += FarmSiteHolds(stack, card);
     }
     return count;
 }
@@ -911,7 +1000,7 @@ static const char *CheckStables(const Farm *farm)
     if (places == 0) return "Make a stable from 10 wood first";
     for (int i = 0; i < farm->animalCount; i++) places -= LivesInStable(farm->animals[i].card);
     if (places <= 0) return "Your stables are full. Make one more";
-    return (farm->animalCount < MAX_ANIMALS) ? NULL : "You have all the animals that fit on a farm";
+    return (farm->animalCount < MAX_ANIMALS) ? NULL : TOO_MANY_ANIMALS;
 }
 
 // ---------------------------------------------------------------- Fields
@@ -1090,7 +1179,7 @@ static void FreeHumans(Farm *farm)
 
 static Card CarriedSeed(const Human *human)
 {
-    for (Card card = CARD_WHEAT_SEED; card <= CARD_ACORN; card++) if (human->carried[card] > 0) return card;
+    for (Card card = CARD_WHEAT_SEED; card <= CARD_FLAX_SEED; card++) if (human->carried[card] > 0) return card;
     return CARD_NONE;
 }
 
@@ -1117,10 +1206,17 @@ static Card CardToAdd(const Human *human, const Stack *stack)
     return (human->carried[CARD_FERTILIZER] > 0 && !IsFertilized(stack)) ? CARD_FERTILIZER : CARD_NONE;
 }
 
-// Would a farmer go to this plot by himself? Weeds, and the dandelions under them, are left to you.
+// He clears weeds with a hoe to plant there, so not without a seed.
+static bool UsesHoe(const Human *human)
+{
+    return human->job == CARD_FARMER && human->tools[TOOL_HOE] > 0 && CarriedSeed(human) != CARD_NONE;
+}
+
+// Would a farmer go to this plot by himself?
 static bool FarmerWants(const Human *human, const Stack *stack)
 {
-    if (!StackIsPlot(stack) || stack->applied == 0 || StackHasWeeds(stack)) return false;
+    if (!StackIsPlot(stack) || stack->applied == 0) return false;
+    if (StackHasWeeds(stack)) return UsesHoe(human);
     if (StackIsRipe(stack)) return true;
     if (HumanCarries(human) == 0) return false;
     return (StackSeed(stack) != CARD_NONE && StackApplying(stack) != CARD_NONE) || CardToAdd(human, stack) != CARD_NONE;
@@ -1153,10 +1249,16 @@ static int FindStorage(const Farm *farm, const Animal *mule, const Human *rider)
     return nearest;
 }
 
-// Can cards jump onto this mule or horse, or off it?
+// Can cards jump onto this mule or horse? Also when it is hungry.
 static bool CanLoad(const Animal *animal)
 {
-    return IsCarrier(animal) && animal->stack >= 0 && !animal->held && !animal->away && animal->hopLeft <= 0 && !AnimalIsHungry(animal);
+    return IsCarrier(animal) && animal->stack >= 0 && !animal->held && !animal->away && animal->hopLeft <= 0;
+}
+
+// Can this human ride it now? If it is hungry, he needs food for it.
+static bool CanRide(const Human *human, const Animal *mule)
+{
+    return !AnimalIsHungry(mule) || human->carried[AnimalEats(mule->card)] > 0;
 }
 
 // Sends the nearest free human to a full mule or horse that has somewhere to go. If he is bored, it doesn't have to be
@@ -1169,7 +1271,7 @@ static bool FindMule(Farm *farm, Human *human, bool bored)
     float best = INFINITY;
     for (int i = 0; i < farm->animalCount; i++) {
         const Animal *mule = &farm->animals[i];
-        if (!CanLoad(mule) || (!MuleIsFull(mule) && !bored) || FarmWorkerOn(farm, mule->stack) >= 0 || FindStorage(farm, mule, NULL) < 0) continue;
+        if (!CanLoad(mule) || !CanRide(human, mule) || (!MuleIsFull(mule) && !bored) || FarmWorkerOn(farm, mule->stack) >= 0 || FindStorage(farm, mule, NULL) < 0) continue;
         const float distance = hypotf(farm->stacks[mule->stack].x - stack->x, farm->stacks[mule->stack].y - stack->y);
         if (distance >= best) continue;
         best = distance;
@@ -1202,12 +1304,14 @@ static bool IsNearPlots(const Farm *farm, const Animal *animal, const bool plots
 static void TakeWater(Human *human, Stack *bucket, int count)
 {
     const int room = (int)SettingGet(SET_FARMER_CARRIES) - HumanCarries(human);
-    int *water = &bucket->buildings[0].stored[0];
-    if (count > *water) count = *water;
     if (count > room) count = room;
-    if (count <= 0) return;
-    *water -= count;
-    human->carried[CARD_WATER] += count;
+    for (int i = bucket->count - 1; i >= 0 && count > 0; i--) {
+        int *water = &bucket->buildings[i].stored[0];
+        const int part = (count < *water) ? count : *water;
+        *water -= part;
+        human->carried[CARD_WATER] += part;
+        count -= part;
+    }
 }
 
 // The planted plots that only wait for water
@@ -1228,7 +1332,7 @@ static bool FindWater(Farm *farm, Human *human)
     float best = INFINITY;
     for (int i = 0; i < MAX_STACKS; i++) {
         const Stack *bucket = &farm->stacks[i];
-        if (bucket->count == 0 || bucket->cards[0] != CARD_BUCKET || bucket->buildings[0].stored[0] == 0 || FarmWorkerOn(farm, i) >= 0) continue;
+        if (StackWater(bucket) == 0 || FarmWorkerOn(farm, i) >= 0) continue;
         const float distance = hypotf(bucket->x - stack->x, bucket->y - stack->y);
         if (distance >= best) continue;
         best = distance;
@@ -1248,7 +1352,8 @@ static void FillBucket(Farm *farm, const Stack *well)
         const Stack *bucket = &farm->stacks[i];
         if (bucket->count == 0 || SiteRoom(bucket, CARD_WATER) == 0) continue;
         const float right = fmaxf(fabsf(bucket->x - well->x)/(BOARD_CARD_WIDTH + STACK_GAP) - 1, 0);
-        const float down = fmaxf(fabsf(bucket->y - well->y)/(BOARD_CARD_HEIGHT + STACK_GAP) - 1, 0);
+        const float between = fmaxf(well->y - bucket->y - StackHeight(bucket), bucket->y - well->y - BOARD_CARD_HEIGHT);
+        const float down = fmaxf((between - STACK_GAP)/(BOARD_CARD_HEIGHT + STACK_GAP), 0);
         const float distance = hypotf(right, down);
         if (distance > best) continue;
         best = distance;
@@ -1256,30 +1361,97 @@ static void FillBucket(Farm *farm, const Stack *well)
     }
     if (nearest < 0) return;
     Stack *bucket = &farm->stacks[nearest];
-    bucket->buildings[0].stored[0]++;
+    AddToSite(bucket, CARD_WATER, 1);
     AddEvent(farm, (Event){ .type = EVENT_LOADED, .x = well->x, .y = well->y, .card = CARD_WATER, .count = 1, .toX = bucket->x, .toY = bucket->y });
 }
 
-// Sends a farmer to the nearest plot that needs him. Planting and watering go before harvesting. Returns false if there is none.
-static bool FindWork(Farm *farm, Human *human)
+// Is there enough in this workshop to go on?
+static bool IsSupplied(const Stack *stack)
 {
-    if (FindMule(farm, human, false)) return true;
-    if (!human->farmer || human->held || human->stack < 0) return false;
+    const Craft *craft = CraftAt(stack->cards[0]);
+    const int *stored = stack->buildings[0].stored;
+    if (craft == NULL || stored[craft->from] < (int)SettingGet(craft->needs)) return false;
+    return craft->site != CARD_SMITHY || stored[SitePlace(CARD_HOE)] + stored[SitePlace(CARD_AXE)] > 0;
+}
+
+// Can he make something in this workshop now, or dig in this quarry?
+static bool CanProduce(const Human *human, const Stack *stack)
+{
+    if (stack->cards[0] == CARD_QUARRY) return true;
+    if (!IsSupplied(stack)) return false;
+    const Card worker = CraftAt(stack->cards[0])->worker;
+    return worker == CARD_HUMAN || worker == human->job;
+}
+
+static const char *WhyNoCraft(const Human *human, Card site)
+{
+    const bool can = human->job == CraftAt(site)->worker;
+    switch (site) {
+        case CARD_BAKERY: return can ? "Put flour in the bakery first" : "Only a cook can bake. Make a chef's hat.";
+        case CARD_SAWMILL: return can ? "Put wood in the sawmill first" : "Only a carpenter can saw. Make a carpenter cap.";
+        case CARD_SMITHY: return can ? "Put iron and a hoe or axe in the smithy first" : "Only a blacksmith can work here. Make a smith's hat.";
+        default: return "Put wheat in the mill first";
+    }
+}
+
+// Sends a human with a job to the nearest workshop that has work for him. Returns false if there is none.
+static bool FindWorkshop(Farm *farm, Human *human)
+{
+    if (human->job == CARD_HUMAN || human->held || human->stack < 0) return false;
     Stack *stack = &farm->stacks[human->stack];
     int nearest = -1;
     float best = INFINITY;
-    bool harvests = true;
     for (int i = 0; i < MAX_STACKS; i++) {
-        const Stack *plot = &farm->stacks[i];
-        if (!FarmerWants(human, plot) || FarmWorkerOn(farm, i) >= 0) continue;
-        const float distance = hypotf(plot->x - stack->x, plot->y - stack->y);
-        const bool ripe = StackIsRipe(plot);
-        if (ripe == harvests ? distance >= best : ripe) continue;
+        const Stack *site = &farm->stacks[i];
+        const Craft *craft = (site->count > 0) ? CraftAt(site->cards[0]) : NULL;
+        if (craft == NULL || craft->worker != human->job || !IsSupplied(site) || FarmWorkerOn(farm, i) >= 0) continue;
+        const float distance = hypotf(site->x - stack->x, site->y - stack->y);
+        if (distance >= best) continue;
         best = distance;
         nearest = i;
-        harvests = ripe;
     }
-    if (harvests && FindWater(farm, human)) return true;
+    if (nearest < 0) return false;
+    HopTo(human, stack, farm->stacks[nearest].x, farm->stacks[nearest].y, nearest);
+    return true;
+}
+
+// What a farmer does first, from low to high. With a hoe he fills the free soil before he waters the other plots.
+typedef enum { WORK_PLANT, WORK_TEND, WORK_WEEDS, WORK_HARVEST, WORK_NONE } Work;
+
+static Work WorkOn(const Human *human, const Stack *plot)
+{
+    if (StackHasWeeds(plot)) return WORK_WEEDS;
+    if (StackIsRipe(plot)) return WORK_HARVEST;
+    return (human->tools[TOOL_HOE] > 0 && StackSeed(plot) == CARD_NONE) ? WORK_PLANT : WORK_TEND;
+}
+
+// Is a rabbit on its way to these weeds, or eating them?
+static bool AnimalGoesTo(const Farm *farm, int plot)
+{
+    for (int i = 0; i < farm->animalCount; i++) if (farm->animals[i].target == plot) return true;
+    return false;
+}
+
+// Sends a cook, carpenter or blacksmith to a workshop, or a farmer to the nearest plot with the work that goes first. Returns false if there is none.
+static bool FindWork(Farm *farm, Human *human)
+{
+    if (FindMule(farm, human, false) || FindWorkshop(farm, human)) return true;
+    if (human->job != CARD_FARMER || human->held || human->stack < 0) return false;
+    Stack *stack = &farm->stacks[human->stack];
+    int nearest = -1;
+    float best = INFINITY;
+    Work first = WORK_NONE;
+    for (int i = 0; i < MAX_STACKS; i++) {
+        const Stack *plot = &farm->stacks[i];
+        if (!FarmerWants(human, plot) || FarmWorkerOn(farm, i) >= 0 || AnimalGoesTo(farm, i)) continue;
+        const float distance = hypotf(plot->x - stack->x, plot->y - stack->y);
+        const Work work = WorkOn(human, plot);
+        if (work > first || (work == first && distance >= best)) continue;
+        best = distance;
+        nearest = i;
+        first = work;
+    }
+    if (first >= WORK_WEEDS && FindWater(farm, human)) return true;
     if (nearest < 0) return false;
     HopTo(human, stack, farm->stacks[nearest].x, farm->stacks[nearest].y, nearest);
     return true;
@@ -1293,17 +1465,12 @@ static bool CarriesFor(const Human *human, const Stack *buildings)
     return false;
 }
 
-// Can he bring water to this bucket, wheat to this mill, or food to this stable?
+// Can he bring water to this bucket, what this workshop uses, or food to this stable?
 static bool BringsTo(const Human *human, const Stack *site)
 {
-    for (Card card = CARD_WATER; card <= CARD_FLOUR; card++)
+    for (Card card = CARD_WATER; card <= CARD_IRON; card++)
         if (human->carried[card] > 0 && SiteRoom(site, card) > 0) return true;
     return false;
-}
-
-static bool CanGrind(const Stack *stack)
-{
-    return stack->cards[0] == CARD_MILL && stack->buildings[0].stored[CROP_WHEAT] >= (int)SettingGet(SET_FLOUR_WHEAT);
 }
 
 static const char *CheckAnimal(const Farm *farm, const Human *human, const Animal *animal)
@@ -1314,11 +1481,13 @@ static const char *CheckAnimal(const Farm *farm, const Human *human, const Anima
         if (animal->card == CARD_COW) return TakesFood(animal) ? "Give the human corn to feed this cow" : "This cow has enough corn";
         return TakesFood(animal) ? "Give the human a carrot to feed this rabbit" : "This rabbit has enough carrots";
     }
-    if (AnimalIsHungry(animal) && !feeds) return "It is hungry. Give it a carrot.";
-    if (feeds || FindStorage(farm, animal, human) >= 0) return NULL;
-    int load = AnimalCarries(animal);
-    for (Card card = CARD_WHEAT; card <= CARD_FLOUR; card++) if (Carries(animal, card)) load += human->carried[card];
-    return (load == 0) ? "It has nothing to carry" : "There is no warehouse or seed vault with room";
+    if (feeds) return NULL;
+    int brings = 0;
+    for (Card card = CARD_WHEAT; card <= CARD_IRON; card++) if (Carries(animal, card)) brings += human->carried[card];
+    // He can hand over his crops, but the trip has to wait.
+    if (AnimalIsHungry(animal)) return (brings > 0 && !MuleIsFull(animal)) ? NULL : "It is hungry. Give it a carrot.";
+    if (FindStorage(farm, animal, human) >= 0) return NULL;
+    return (AnimalCarries(animal) + brings == 0) ? "It has nothing to carry" : "There is no warehouse or seed vault with room";
 }
 
 // Is there room if this pile becomes that card? It can be bigger than the pile.
@@ -1342,18 +1511,19 @@ static const char *CheckWork(const Farm *farm, const Human *human, int index)
     if (stack->cards[0] == CARD_HOUSE) return "Everyone here has moved in";
     if (stack->cards[0] == CARD_BUCKET) {
         if (BringsTo(human, stack)) return NULL;
-        if (stack->buildings[0].stored[0] == 0) return "The bucket is empty";
+        if (StackWater(stack) == 0) return "The bucket is empty";
         return CanCarryMore(human) ? NULL : "This human can't carry more";
     }
-    if (stack->cards[0] == CARD_MILL) return (CanGrind(stack) || BringsTo(human, stack)) ? NULL : "Put wheat in the mill first";
+    if (stack->cards[0] == CARD_QUARRY) return NULL;
+    if (CraftAt(stack->cards[0]) != NULL) return (BringsTo(human, stack) || CanProduce(human, stack)) ? NULL : WhyNoCraft(human, stack->cards[0]);
     if (stack->cards[0] == CARD_STABLE) return BringsTo(human, stack) ? NULL : "Nobody has to work here";
     if (StackIsPlot(stack)) {
         if (StackIsRipe(stack) || StackHasWeeds(stack) || StackApplying(stack) != CARD_NONE || CardToAdd(human, stack) != CARD_NONE) return NULL;
         return (StackIsGrowing(stack)) ? "It is still growing" : "Stack a seed and water here first";
     }
     const Card makes = StackRecipe(stack);
-    if (makes == CARD_HOUSE && farm->humanCount >= MAX_HUMANS) return "You have all the humans that fit on a farm";
-    if (IsAnimalCard(makes) && farm->animalCount >= MAX_ANIMALS) return "You have all the animals that fit on a farm";
+    if (makes == CARD_HOUSE && farm->humanCount >= MAX_HUMANS) return TOO_MANY_HUMANS;
+    if (IsAnimalCard(makes) && farm->animalCount >= MAX_ANIMALS) return TOO_MANY_ANIMALS;
     if (makes == CARD_STABLE && !HasRoomFor(farm, index, makes)) return "A stable needs more room on the board";
     if (makes != CARD_NONE) return NULL;
     for (int i = 0; i < stack->count; i++)
@@ -1392,17 +1562,23 @@ static int LoadMule(Farm *farm, Animal *mule, Card card, int count, float x, flo
     return count;
 }
 
-// He feeds the animal, a rabbit or cow as much as it takes, and hands the crops he carries to a mule or horse. See UpdateMule for the trip.
-static void Mount(Farm *farm, Human *human, Animal *animal)
+// He feeds the animal from the cards he carries, a rabbit or cow as much as it takes.
+static void FeedCarried(Farm *farm, Human *human, Animal *animal)
 {
     const Card food = AnimalEats(animal->card);
     while (TakesFood(animal) && human->carried[food] > 0) {
         human->carried[food]--;
         Feed(farm, animal);
     }
+}
+
+// He feeds the animal, and hands the crops he carries to a mule or horse. See UpdateMule for the trip.
+static void Mount(Farm *farm, Human *human, Animal *animal)
+{
+    FeedCarried(farm, human, animal);
     if (!IsCarrier(animal)) return;
     const Stack *stack = &farm->stacks[animal->stack];
-    for (Card card = CARD_WHEAT; card <= CARD_FLOUR; card++)
+    for (Card card = CARD_WHEAT; card <= CARD_IRON; card++)
         human->carried[card] -= LoadMule(farm, animal, card, human->carried[card], stack->x, stack->y);
 }
 
@@ -1427,15 +1603,15 @@ static void SendTo(Farm *farm, Human *human, int index)
     }
     if (IsSiteCard(target->cards[0])) {
         const bool brings = BringsTo(human, target);
-        for (Card card = CARD_WATER; card <= CARD_FLOUR; card++) {
+        for (Card card = CARD_WATER; card <= CARD_IRON; card++) {
             const int room = SiteRoom(target, card);
             const int part = (room < human->carried[card]) ? room : human->carried[card];
             if (part == 0) continue;
-            target->buildings[0].stored[SitePlace(card)] += part;
+            AddToSite(target, card, part);
             human->carried[card] -= part;
         }
-        if (target->cards[0] == CARD_BUCKET && !brings) TakeWater(human, target, (int)SettingGet(SET_BUCKET_STORAGE));
-        if (target->cards[0] != CARD_WELL && !CanGrind(target)) StepAside(farm, human);
+        if (target->cards[0] == CARD_BUCKET && !brings) TakeWater(human, target, StackWater(target));
+        if (target->cards[0] != CARD_WELL && !CanProduce(human, target)) StepAside(farm, human);
         return;
     }
     if (!StackIsPile(target) || StackRecipe(target) != CARD_NONE) return;
@@ -1457,8 +1633,10 @@ static float WorkTime(const Human *human, const Stack *stack)
     if (StackHasWeeds(stack)) return (float)SettingGet(SET_WEEDING_TIME);
     if (StackIsRipe(stack)) return (float)SettingGet(SET_HARVEST_TIME);
     if (stack->cards[0] == CARD_WELL) return (float)SettingGet(SET_WELL_TIME);
-    if (stack->cards[0] == CARD_MILL) return (float)SettingGet(SET_FLOUR_TIME);
-    if (human->making == CARD_STRAW_HAT || human->making == CARD_BUCKET) return (float)SettingGet(SET_HAT_TIME);
+    if (CraftAt(stack->cards[0]) != NULL) return (float)SettingGet(CraftAt(stack->cards[0])->time);
+    if (stack->cards[0] == CARD_QUARRY) return (float)SettingGet((human->job == CARD_MINER) ? SET_MINER_TIME : SET_STONE_TIME);
+    if (human->making == CARD_CLOTH) return (float)SettingGet(SET_CLOTH_TIME)*stack->count/RecipeNeeds(CARD_CLOTH, CROP_FIBER);
+    if (IsHatCard(human->making) || human->making == CARD_BUCKET) return (float)SettingGet(SET_HAT_TIME);
     return (human->making != CARD_NONE) ? (float)SettingGet(SET_BUILD_TIME) : 0;
 }
 
@@ -1472,13 +1650,14 @@ float FarmWorkProgress(const Farm *farm, int index)
     return (StackApplying(stack) != CARD_NONE) ? StackProgress(stack, stack->applied) : 0;
 }
 
-// Turns a pile into what the recipe makes, in the same place.
-static void Make(Farm *farm, int index, Card card)
+// Turns a pile into what the recipe makes, in the same place. Only cloth can be more than 1.
+static void PutMade(Farm *farm, int index, Card card, int count)
 {
     Stack *stack = &farm->stacks[index];
-    for (int i = 0; i < stack->count; i++) farm->crops[CardCrop(stack->cards[i])]--;
-    *stack = (Stack){ .x = stack->x, .y = stack->y, .cards = { card }, .count = 1 };
-    if (card == CARD_STRAW_HAT) farm->items[card]++;
+    *stack = (Stack){ .x = stack->x, .y = stack->y, .count = count };
+    for (int i = 0; i < count; i++) stack->cards[i] = card;
+    if (IsCropCard(card)) GainCrops(farm, CardCrop(card), count);
+    if (IsHatCard(card)) farm->items[card]++;
     if (IsAnimalCard(card)) farm->animals[farm->animalCount++] = (Animal){ .card = card, .stack = index, .target = -1, .pen = -1 };
     Settle(farm, index);        // A stable is wider than the pile
     AddEvent(farm, (Event){ .type = EVENT_MADE, .x = stack->x, .y = stack->y, .card = card });
@@ -1486,6 +1665,14 @@ static void Make(Farm *farm, int index, Card card)
     farm->cardsUsed[card]++;
     AddHuman(farm);
     FarmPlaceCard(farm, stack->x, stack->y + BOARD_CARD_HEIGHT + STACK_GAP, CARD_HUMAN);
+}
+
+static void Make(Farm *farm, int index, Card card)
+{
+    const Stack *stack = &farm->stacks[index];
+    const int count = (card == CARD_CLOTH) ? stack->count/RecipeNeeds(CARD_CLOTH, CROP_FIBER) : 1;
+    for (int i = 0; i < stack->count; i++) farm->crops[CardCrop(stack->cards[i])]--;
+    PutMade(farm, index, card, count);
 }
 
 // Only the weeds go. The soil stays, with its water and sun. card is the rabbit that ate them, or CARD_HUMAN.
@@ -1497,14 +1684,41 @@ static void ClearWeeds(Farm *farm, Stack *stack, Card card)
     AddEvent(farm, (Event){ .type = EVENT_WEEDS, .x = stack->x, .y = stack->y, .harvest = { .crop = CROP_DANDELION, .yield = found }, .card = card });
 }
 
-static void Grind(Farm *farm, Stack *mill)
+static void GiveGoods(Farm *farm, const Stack *site, Crop crop)
 {
-    const int wheat = (int)SettingGet(SET_FLOUR_WHEAT);
-    mill->buildings[0].stored[CROP_WHEAT] -= wheat;
-    farm->crops[CROP_WHEAT] -= wheat;
-    GainCrops(farm, CROP_FLOUR, 1);
-    AddEvent(farm, (Event){ .type = EVENT_FLOUR, .x = mill->x, .y = mill->y, .harvest = { .crop = CROP_FLOUR, .yield = 1 } });
+    GainCrops(farm, crop, 1);
+    AddEvent(farm, (Event){ .type = EVENT_GOODS, .x = site->x, .y = site->y, .harvest = { .crop = crop, .yield = 1 } });
 }
+
+// Makes one thing in a workshop. The caller has checked that there is enough for it.
+static void Produce(Farm *farm, Stack *site)
+{
+    const Craft *craft = CraftAt(site->cards[0]);
+    int *stored = site->buildings[0].stored;
+    const int needs = (int)SettingGet(craft->needs);
+    stored[craft->from] -= needs;
+    farm->crops[craft->from] -= needs;
+    if (craft->site != CARD_SMITHY) {
+        GiveGoods(farm, site, craft->to);
+        return;
+    }
+    const Card tool = (stored[SitePlace(CARD_HOE)] > 0) ? CARD_HOE : CARD_AXE;
+    const Card iron = (Card)(CARD_IRON_HOE + (int)CardTool(tool));
+    stored[SitePlace(tool)]--;
+    farm->items[tool]--;
+    farm->cardsUsed[tool]++;
+    farm->items[iron]++;
+    AddEvent(farm, (Event){ .type = EVENT_MADE, .x = site->x, .y = site->y, .card = iron });
+}
+
+// Everyone finds stone in a quarry. A miner sometimes finds iron instead.
+static void Dig(Farm *farm, const Human *human, const Stack *quarry)
+{
+    const bool iron = human->job == CARD_MINER && RandomPercent(farm) < (int)SettingGet(SET_IRON_CHANCE);
+    GiveGoods(farm, quarry, iron ? CROP_IRON : CROP_STONE);
+}
+
+static void HarvestPlot(Farm *farm, Stack *stack, Human *human);
 
 static void UpdateHuman(Farm *farm, Human *human, float seconds)
 {
@@ -1514,7 +1728,7 @@ static void UpdateHuman(Farm *farm, Human *human, float seconds)
         return;
     }
     if (human->on < 0) {
-        if (FindWork(farm, human) || !human->farmer) return;
+        if (FindWork(farm, human) || human->job != CARD_FARMER) return;
         human->idle += seconds;
         if (human->idle >= (float)SettingGet(SET_FARMER_IDLE)) FindMule(farm, human, true);
         return;
@@ -1534,7 +1748,7 @@ static void UpdateHuman(Farm *farm, Human *human, float seconds)
 
     const bool plot = StackIsPlot(stack);
     if (plot && !StackHasWeeds(stack) && StackApplying(stack) != CARD_NONE) return;     // See UpdatePlot
-    if ((plot && (StackHasWeeds(stack) || StackIsRipe(stack))) || stack->cards[0] == CARD_WELL || CanGrind(stack) || recipe != CARD_NONE) {
+    if ((plot && (StackHasWeeds(stack) || StackIsRipe(stack))) || stack->cards[0] == CARD_WELL || CanProduce(human, stack) || recipe != CARD_NONE) {
         human->elapsed += seconds;
         const float time = WorkTime(human, stack);
         if (human->elapsed < time) return;
@@ -1544,20 +1758,23 @@ static void UpdateHuman(Farm *farm, Human *human, float seconds)
         }
         human->elapsed -= time;
         if (recipe != CARD_NONE) Make(farm, index, recipe);
-        else if (stack->cards[0] == CARD_MILL) {
-            Grind(farm, stack);
-            if (CanGrind(stack)) return;
+        else if (stack->cards[0] == CARD_QUARRY) {
+            Dig(farm, human, stack);
+            if (++human->fetched >= (int)SettingGet(SET_QUARRY_DIGS)) StepAside(farm, human);
+            return;
+        } else if (CraftAt(stack->cards[0]) != NULL) {
+            Produce(farm, stack);
+            if (CanProduce(human, stack)) return;
         } else if (!plot) {
             farm->items[CARD_WATER]++;
             AddEvent(farm, (Event){ .type = EVENT_WATER, .x = stack->x, .y = stack->y, .count = 1 });
             FillBucket(farm, stack);
             if (++human->fetched >= (int)SettingGet(SET_WELL_WATER)) StepAside(farm, human);
             return;
-        } else if (StackHasWeeds(stack)) ClearWeeds(farm, stack, CARD_HUMAN);
-        else {
-            HarvestPlot(farm, stack);
-            UseTool(farm, human, index, CARD_NONE);
-        }
+        } else if (StackHasWeeds(stack)) {
+            ClearWeeds(farm, stack, CARD_HUMAN);
+            if (UsesHoe(human)) WearTool(farm, human, TOOL_HOE);
+        } else HarvestPlot(farm, stack, human);
         human->elapsed = 0;
     }
 
@@ -1658,6 +1875,7 @@ static void UpdateMule(Farm *farm, Animal *mule, float seconds)
         }
         mule->target = -1;      // Otherwise you moved them, so look again
     }
+    if (rider != NULL && AnimalIsHungry(mule)) FeedCarried(farm, rider, mule);
     if (rider != NULL && (mule->away || !AnimalIsHungry(mule))) {
         const int next = FindStorage(farm, mule, NULL);
         if (next >= 0) {
@@ -1709,14 +1927,22 @@ static int FindWeeds(const Farm *farm, const Animal *rabbit)
     for (int i = 0; i < MAX_STACKS; i++) {
         const Stack *plot = &farm->stacks[i];
         if (!StackHasWeeds(plot) || FarmWorkerOn(farm, i) >= 0) continue;
-        bool taken = false;
-        for (int j = 0; j < farm->animalCount; j++) taken |= farm->animals[j].target == i;
         const float distance = hypotf(plot->x - stack->x, plot->y - stack->y);
-        if (taken || distance >= best) continue;
+        if (AnimalGoesTo(farm, i) || distance >= best) continue;
         best = distance;
         nearest = i;
     }
     return nearest;
+}
+
+// Sometimes a rabbit leaves a fertilizer card next to the plot where it ate weeds. On a full board it goes to the hand.
+static void DropFertilizer(Farm *farm, const Stack *plot)
+{
+    if (RandomPercent(farm) >= (int)SettingGet(SET_RABBIT_FERTILIZER)) return;
+    farm->items[CARD_FERTILIZER]++;
+    const int index = FarmPlaceCard(farm, plot->x, plot->y, CARD_FERTILIZER);
+    const Stack *place = (index >= 0) ? &farm->stacks[index] : plot;
+    AddEvent(farm, (Event){ .type = EVENT_FERTILIZER, .x = place->x, .y = place->y, .count = 1 });
 }
 
 // Hops to weeds and eats them, also when it is hungry or busy with a carrot. Then it goes home and rests for a while.
@@ -1728,6 +1954,7 @@ static void UpdateRabbit(Farm *farm, Animal *rabbit, float seconds)
             rabbit->elapsed += seconds;
             if (rabbit->elapsed < (float)SettingGet(SET_WEEDING_TIME)) return;
             ClearWeeds(farm, plot, CARD_RABBIT);
+            DropFertilizer(farm, plot);
             rabbit->sinceMeal = 0;
             rabbit->resting = (float)SettingGet(SET_RABBIT_REST);
         }
@@ -1785,7 +2012,7 @@ static const char *CheckStore(const Stack *stack, Card card)
     return problem;
 }
 
-// Can this crop go into a mill or stable?
+// Can this card go into a workshop or stable?
 static const char *CheckSite(const Stack *stack, Card card)
 {
     if (SiteTakes(stack->cards[0], card)) return (SiteRoom(stack, card) > 0) ? NULL : "It is full";
@@ -1793,6 +2020,10 @@ static const char *CheckSite(const Stack *stack, Card card)
         case CARD_WELL: return "A well needs a human";
         case CARD_BUCKET: return "A bucket only takes water";
         case CARD_MILL: return "A mill only takes wheat, and a human to grind it";
+        case CARD_BAKERY: return "A bakery only takes flour, and a cook to bake it";
+        case CARD_SAWMILL: return "A sawmill only takes wood, and a carpenter to saw it";
+        case CARD_QUARRY: return "A quarry only takes a human, who digs there";
+        case CARD_SMITHY: return "A smithy takes iron, a hoe or an axe, and a blacksmith";
         case CARD_STABLE: return "A stable only takes corn and carrots, to feed its animals";
         default: return "A house takes no cards";
     }
@@ -1800,12 +2031,12 @@ static const char *CheckSite(const Stack *stack, Card card)
 
 static const char *CheckGive(const Human *human, Card card)
 {
-    if (card == CARD_STRAW_HAT) return human->farmer ? "This is a farmer already" : NULL;
+    if (IsHatCard(card)) return (human->job == CARD_HUMAN) ? NULL : "This human already has a hat";
     if (IsToolCard(card)) {
         int held = 0;
         for (int tool = 0; tool < TOOL_COUNT; tool++) held += human->tools[tool] > 0;
-        if (human->tools[card - CARD_WATERING_CAN] > 0 || held < HumanToolSlots(human)) return NULL;
-        return "A human holds 1 tool. A straw hat makes it 3.";
+        if (human->tools[CardTool(card)] > 0 || held < HumanToolSlots(human)) return NULL;
+        return "A human holds 1 tool. A straw hat makes it 2.";
     }
     if (IsSupply(card) || IsCropCard(card)) return CanCarryMore(human) ? NULL : "This human can't carry more";
     return "A human can't use this";
@@ -1817,10 +2048,9 @@ static const char *CheckFeed(const Animal *animal, Card card)
     if (animal->card == CARD_COW) return (card == CARD_CORN) ? "This cow has enough corn" : "Cows only eat corn";
     if (animal->card == CARD_RABBIT) return (card == CARD_CARROT) ? "This rabbit has enough carrots" : "Rabbits only eat carrots";
     if (!Carries(animal, card)) {
-        if (animal->card == CARD_HORSE) return "Horses carry crops, seeds, wood, water and fertilizer";
-        return (card == CARD_WOOD) ? "Wood is too heavy for a mule. Use a horse." : "Mules carry crops and seeds";
+        if (animal->card == CARD_HORSE) return "Horses carry crops, seeds, materials, water and fertilizer";
+        return IsHeavy(card) ? "This is too heavy for a mule. Use a horse." : "Mules carry crops and seeds";
     }
-    if (AnimalIsHungry(animal)) return "It is hungry. Give it a carrot.";
     return MuleIsFull(animal) ? "It can't carry more" : NULL;
 }
 
@@ -1841,12 +2071,13 @@ const char *FarmCheckStack(const Farm *farm, int index, Card card)
         if (!IsBuildingCard(card)) return "Buildings only take crops, seeds and other buildings";
         return (stack->count < MAX_STACK_CARDS) ? NULL : "This stack is full";
     }
+    if (StacksOnItself(card) && stack->cards[0] == card) return (stack->count < MAX_STACK_CARDS) ? NULL : "This stack is full";
     if (IsSiteCard(stack->cards[0])) return CheckSite(stack, card);
     if (card == CARD_SOIL || IsBuildingCard(card) || IsSiteCard(card)) return "This card starts its own stack";
     if (StackIsPile(stack)) return (stack->count < MAX_STACK_CARDS) ? NULL : "This stack is full";
 
     if (IsCropCard(card)) return "Crops don't grow on soil. Plant a seed.";
-    if (IsToolCard(card) || card == CARD_STRAW_HAT) return "Give this to a human";
+    if (IsToolCard(card) || IsHatCard(card)) return "Give this to a human";
     if (StackIsRipe(stack)) return "Harvest this crop first, with a human";
     if (StackHasWeeds(stack)) return "Put a human here to clear the weeds first";
     if (IsSeedCard(card)) return (StackSeed(stack) == CARD_NONE) ? NULL : "There is a seed here already";
@@ -1867,10 +2098,10 @@ static void PushCard(Farm *farm, int index, Card card)
         }
         farm->items[card]--;
         farm->cardsUsed[card]++;
-        if (IsToolCard(card)) human->tools[card - CARD_WATERING_CAN] += (int)SettingGet(SET_TOOL_PLOTS);
+        if (IsToolCard(card)) human->tools[CardTool(card)] += ToolCardUses(card);
         else {
-            human->farmer = true;
-            stack->cards[0] = CARD_FARMER;
+            human->job = (Card)(CARD_FARMER + (card - CARD_STRAW_HAT));
+            stack->cards[0] = human->job;
         }
         return;
     }
@@ -1880,8 +2111,8 @@ static void PushCard(Farm *farm, int index, Card card)
         else animal->carried[card]++;
         return;
     }
-    if (IsSiteCard(stack->cards[0]) && stack->count > 0) {
-        stack->buildings[0].stored[SitePlace(card)]++;
+    if (stack->count > 0 && IsSiteCard(stack->cards[0]) && card != stack->cards[0]) {
+        AddToSite(stack, card, 1);
         return;
     }
     if (StackIsBuildings(stack) && !IsBuildingCard(card)) {
@@ -1949,7 +2180,7 @@ bool FarmStackCard(Farm *farm, int index, Card card)
     return true;
 }
 
-int FarmDropCarried(Farm *farm, int index, float x, float y)
+int FarmDropCarried(Farm *farm, int index, int first, float x, float y)
 {
     if (index < 0 || index >= MAX_STACKS) return 0;
     const int human = FarmHumanOf(farm, index);
@@ -1958,9 +2189,11 @@ int FarmDropCarried(Farm *farm, int index, float x, float y)
     int *carried = water;
     if (human >= 0) carried = farm->humans[human].carried;
     else if (animal >= 0) carried = farm->animals[animal].carried;
-    else if (farm->stacks[index].count > 0 && farm->stacks[index].cards[0] == CARD_BUCKET) {
-        water[CARD_WATER] = farm->stacks[index].buildings[0].stored[0];
-        farm->stacks[index].buildings[0].stored[0] = 0;
+    else if (StackIsBuckets(&farm->stacks[index])) {
+        for (int i = first; i < farm->stacks[index].count; i++) {
+            water[CARD_WATER] += farm->stacks[index].buildings[i].stored[0];
+            farm->stacks[index].buildings[i].stored[0] = 0;
+        }
     }
     const int total = CountCards(carried);
 
@@ -2005,7 +2238,7 @@ int FarmMoveCards(Farm *farm, int index, int first, float x, float y)
         moving[index] = true;
         return FarmMovePlots(farm, moving, index, x, y) ? index : -1;
     }
-    if (first == 0 || (!StackIsPile(stack) && !StackIsBuildings(stack))) {
+    if (first == 0 || !StackSplits(stack)) {
         if (StackIsAnimal(stack)) {
             // This is its new home. Whoever rides it stays on.
             Animal *animal = &farm->animals[FarmAnimalOf(farm, index)];
@@ -2046,7 +2279,7 @@ const char *FarmCheckRestack(const Farm *farm, int index, int first, int target)
     const Stack *stack = &farm->stacks[index];
     if (index == target) return NULL;
     if (StackIsHuman(stack)) return CheckWork(farm, &farm->humans[FarmHumanOf(farm, index)], target);
-    if (!StackIsPile(stack) && !StackIsBuildings(stack)) return "This stack stays on its own";
+    if (!StackSplits(stack)) return "This stack stays on its own";
 
     // One card that fits is enough. Otherwise the lowest card gives the reason.
     for (int i = first; i < stack->count; i++)
@@ -2073,7 +2306,7 @@ int FarmRestackCards(Farm *farm, int index, int first, int target)
         const Building building = stack->buildings[i];
         RemoveCard(stack, i);
         PushCard(farm, target, card);
-        if (IsBuildingCard(card)) farm->stacks[target].buildings[farm->stacks[target].count - 1] = building;
+        if (IsBuildingCard(card) || StacksOnItself(card)) farm->stacks[target].buildings[farm->stacks[target].count - 1] = building;
         moved++;
     }
     FreeHumans(farm);
@@ -2121,10 +2354,10 @@ int MarketLevel(Card card)
         case CARD_CARROT_SEED:
         case CARD_APPLE_SEED:
         case CARD_SUN: return 1;
-        case CARD_WATERING_CAN:
         case CARD_HOE:
-        case CARD_SICKLE:
+        case CARD_AXE:
         case CARD_ACORN:
+        case CARD_FLAX_SEED:
         case CARD_CHERRY_SEED: return 2;
         case CARD_COW:
         case CARD_HORSE: return 3;
@@ -2143,10 +2376,11 @@ static bool IsStuck(const Farm *farm)
 int FarmPrice(const Farm *farm, Card card)
 {
     int price = 0;
+    if (farm->allFree) return 0;
     if (card == CARD_SOIL) price = (int)SettingGet(SET_SOIL_PRICE);
     else if (card == CARD_SUN) price = (int)SettingGet(SET_SUN_PRICE);
     else if (IsSeedCard(card)) price = (int)SettingGet(SET_WHEAT_SEED_PRICE + (int)CardCrop(card));
-    else if (IsToolCard(card)) price = (int)SettingGet(SET_WATERING_CAN_COINS + (card - CARD_WATERING_CAN));
+    else if (IsToolCard(card)) price = (int)SettingGet(SET_HOE_COINS + (card - CARD_HOE));
     else if (card == CARD_COW) price = (int)SettingGet(SET_COW_PRICE);
     else if (card == CARD_HORSE) price = (int)SettingGet(SET_HORSE_PRICE);
     return (card == CARD_WHEAT_SEED && farm->coins < price && IsStuck(farm)) ? 0 : price;
@@ -2155,6 +2389,7 @@ int FarmPrice(const Farm *farm, Card card)
 const char *FarmCheckBuy(const Farm *farm, Card card)
 {
     if (MarketLevel(card) < 0) return "The market doesn't sell this";
+    if (farm->allFree) return (IsAnimalCard(card) && farm->animalCount >= MAX_ANIMALS) ? TOO_MANY_ANIMALS : NULL;
     if (MarketLevel(card) > farm->marketLevel) return "Upgrade the market to unlock this";
     if (IsAnimalCard(card) && CheckStables(farm) != NULL) return CheckStables(farm);
     return (farm->coins >= FarmPrice(farm, card)) ? NULL : "Not enough coins";
@@ -2184,7 +2419,28 @@ bool FarmBuy(Farm *farm, Card card)
 
 int FarmUpgradePrice(const Farm *farm)
 {
-    return (farm->marketLevel < MARKET_LEVELS) ? (int)SettingGet(SET_UPGRADE_1 + farm->marketLevel) : 0;
+    return (farm->marketLevel < MARKET_LEVELS && !farm->allFree) ? (int)SettingGet(SET_UPGRADE_1 + farm->marketLevel) : 0;
+}
+
+const char *FarmCheckGetFree(const Farm *farm, Card makes)
+{
+    if (!farm->allFree) return "Pile up the crops for it";
+    if (makes == CARD_HOUSE && farm->humanCount >= MAX_HUMANS) return TOO_MANY_HUMANS;
+    if (IsAnimalCard(makes) && farm->animalCount >= MAX_ANIMALS) return TOO_MANY_ANIMALS;
+    const Size size = SizeOf(&(Stack){ .cards = { makes }, .count = 1 });
+    float x = 0;
+    float y = 0;
+    return (FreeStack(farm) >= 0 && FindRoom(farm, &x, &y, size, -1)) ? NULL : "There is no room on the board";
+}
+
+int FarmGetFree(Farm *farm, Card makes, float x, float y)
+{
+    if (FarmCheckGetFree(farm, makes) != NULL) return -1;
+    FindRoom(farm, &x, &y, SizeOf(&(Stack){ .cards = { makes }, .count = 1 }), -1);
+    const int index = FreeStack(farm);
+    farm->stacks[index] = (Stack){ .x = x, .y = y };
+    PutMade(farm, index, makes, 1);
+    return index;
 }
 
 const char *FarmCheckUpgrade(const Farm *farm)
@@ -2222,12 +2478,21 @@ static int RollWood(Farm *farm, Crop crop)
     return RandomPercent(farm) < (int)SettingGet((crop == CROP_APPLE) ? SET_APPLE_WOOD_CHANCE : SET_CHERRY_WOOD_CHANCE);
 }
 
-static void HarvestPlot(Farm *farm, Stack *stack)
+static bool IsTree(Crop crop)
+{
+    return crop == CROP_APPLE || crop == CROP_CHERRY || crop == CROP_WOOD;
+}
+
+static void HarvestPlot(Farm *farm, Stack *stack, Human *human)
 {
     const Crop crop = CardCrop(StackSeed(stack));
     Harvest harvest = { .crop = crop, .seeds = RollSeeds(farm, crop), .yield = RollYield(farm, crop), .wood = RollWood(farm, crop) };
     if (stack->fertilized) harvest.yield += (int)SettingGet(SET_FERTILIZER_CROPS);
     stack->fertilized = false;
+    if (IsTree(crop) && human->tools[TOOL_AXE] > 0) {
+        *((crop == CROP_WOOD) ? &harvest.yield : &harvest.wood) += (int)SettingGet(SET_AXE_WOOD);
+        WearTool(farm, human, TOOL_AXE);
+    }
     GainSeeds(farm, crop, harvest.seeds);
     GainCrops(farm, crop, harvest.yield);
     GainCrops(farm, CROP_WOOD, harvest.wood);
