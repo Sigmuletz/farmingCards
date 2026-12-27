@@ -1153,10 +1153,16 @@ static int FindStorage(const Farm *farm, const Animal *mule, const Human *rider)
     return nearest;
 }
 
-// Can cards jump onto this mule or horse, or off it?
+// Can cards jump onto this mule or horse? Also when it is hungry.
 static bool CanLoad(const Animal *animal)
 {
-    return IsCarrier(animal) && animal->stack >= 0 && !animal->held && !animal->away && animal->hopLeft <= 0 && !AnimalIsHungry(animal);
+    return IsCarrier(animal) && animal->stack >= 0 && !animal->held && !animal->away && animal->hopLeft <= 0;
+}
+
+// Can this human ride it now? If it is hungry, he needs food for it.
+static bool CanRide(const Human *human, const Animal *mule)
+{
+    return !AnimalIsHungry(mule) || human->carried[AnimalEats(mule->card)] > 0;
 }
 
 // Sends the nearest free human to a full mule or horse that has somewhere to go. If he is bored, it doesn't have to be
@@ -1169,7 +1175,7 @@ static bool FindMule(Farm *farm, Human *human, bool bored)
     float best = INFINITY;
     for (int i = 0; i < farm->animalCount; i++) {
         const Animal *mule = &farm->animals[i];
-        if (!CanLoad(mule) || (!MuleIsFull(mule) && !bored) || FarmWorkerOn(farm, mule->stack) >= 0 || FindStorage(farm, mule, NULL) < 0) continue;
+        if (!CanLoad(mule) || !CanRide(human, mule) || (!MuleIsFull(mule) && !bored) || FarmWorkerOn(farm, mule->stack) >= 0 || FindStorage(farm, mule, NULL) < 0) continue;
         const float distance = hypotf(farm->stacks[mule->stack].x - stack->x, farm->stacks[mule->stack].y - stack->y);
         if (distance >= best) continue;
         best = distance;
@@ -1314,11 +1320,13 @@ static const char *CheckAnimal(const Farm *farm, const Human *human, const Anima
         if (animal->card == CARD_COW) return TakesFood(animal) ? "Give the human corn to feed this cow" : "This cow has enough corn";
         return TakesFood(animal) ? "Give the human a carrot to feed this rabbit" : "This rabbit has enough carrots";
     }
-    if (AnimalIsHungry(animal) && !feeds) return "It is hungry. Give it a carrot.";
-    if (feeds || FindStorage(farm, animal, human) >= 0) return NULL;
-    int load = AnimalCarries(animal);
-    for (Card card = CARD_WHEAT; card <= CARD_FLOUR; card++) if (Carries(animal, card)) load += human->carried[card];
-    return (load == 0) ? "It has nothing to carry" : "There is no warehouse or seed vault with room";
+    if (feeds) return NULL;
+    int brings = 0;
+    for (Card card = CARD_WHEAT; card <= CARD_FLOUR; card++) if (Carries(animal, card)) brings += human->carried[card];
+    // He can hand over his crops, but the trip has to wait.
+    if (AnimalIsHungry(animal)) return (brings > 0 && !MuleIsFull(animal)) ? NULL : "It is hungry. Give it a carrot.";
+    if (FindStorage(farm, animal, human) >= 0) return NULL;
+    return (AnimalCarries(animal) + brings == 0) ? "It has nothing to carry" : "There is no warehouse or seed vault with room";
 }
 
 // Is there room if this pile becomes that card? It can be bigger than the pile.
@@ -1392,14 +1400,20 @@ static int LoadMule(Farm *farm, Animal *mule, Card card, int count, float x, flo
     return count;
 }
 
-// He feeds the animal, a rabbit or cow as much as it takes, and hands the crops he carries to a mule or horse. See UpdateMule for the trip.
-static void Mount(Farm *farm, Human *human, Animal *animal)
+// He feeds the animal from the cards he carries, a rabbit or cow as much as it takes.
+static void FeedCarried(Farm *farm, Human *human, Animal *animal)
 {
     const Card food = AnimalEats(animal->card);
     while (TakesFood(animal) && human->carried[food] > 0) {
         human->carried[food]--;
         Feed(farm, animal);
     }
+}
+
+// He feeds the animal, and hands the crops he carries to a mule or horse. See UpdateMule for the trip.
+static void Mount(Farm *farm, Human *human, Animal *animal)
+{
+    FeedCarried(farm, human, animal);
     if (!IsCarrier(animal)) return;
     const Stack *stack = &farm->stacks[animal->stack];
     for (Card card = CARD_WHEAT; card <= CARD_FLOUR; card++)
@@ -1658,6 +1672,7 @@ static void UpdateMule(Farm *farm, Animal *mule, float seconds)
         }
         mule->target = -1;      // Otherwise you moved them, so look again
     }
+    if (rider != NULL && AnimalIsHungry(mule)) FeedCarried(farm, rider, mule);
     if (rider != NULL && (mule->away || !AnimalIsHungry(mule))) {
         const int next = FindStorage(farm, mule, NULL);
         if (next >= 0) {
@@ -1820,7 +1835,6 @@ static const char *CheckFeed(const Animal *animal, Card card)
         if (animal->card == CARD_HORSE) return "Horses carry crops, seeds, wood, water and fertilizer";
         return (card == CARD_WOOD) ? "Wood is too heavy for a mule. Use a horse." : "Mules carry crops and seeds";
     }
-    if (AnimalIsHungry(animal)) return "It is hungry. Give it a carrot.";
     return MuleIsFull(animal) ? "It can't carry more" : NULL;
 }
 

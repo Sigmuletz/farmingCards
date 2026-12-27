@@ -135,8 +135,9 @@ each, and the animals inside eat by themselves. Dragging the stable moves them a
   which mules don't, and water and fertilizer. Drop a horse
   on a free place to bring it back.
 
-**Hunger.** Animals get hungry 3 minutes after they ate. A hungry mule or horse stops
-working until you feed it, but it never dies. Hungry animals jump now and then. Drop a carrot on an animal, or put a human
+**Hunger.** Animals get hungry 3 minutes after they ate. A hungry mule or horse still takes
+cards, but it doesn't walk to storage until it eats. A human who carries a carrot feeds it
+before the trip. Animals never die. Hungry animals jump now and then. Drop a carrot on an animal, or put a human
 who carries carrots on it. A mule eats when the bar on its card is half empty. Humans don't get hungry.
 
 **Storage.** Drop crops on a warehouse and seeds on a seed vault. **Shift-drag** the

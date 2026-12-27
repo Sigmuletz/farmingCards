@@ -626,11 +626,11 @@ static void TestHunger(void)
     CHECK(!AnimalIsHungry(&farm.animals[0]));
     Run(&farm, 2);
     CHECK(AnimalIsHungry(&farm.animals[0]) && AnimalIsHungry(&farm.animals[1]));
-    CHECK(!FarmStackCard(&farm, mule, CARD_WHEAT));
+    CHECK(FarmStackCard(&farm, mule, CARD_WHEAT) && AnimalIsHungry(&farm.animals[1]));     // It still takes cards
     CHECK(FarmStackCard(&farm, mule, CARD_CARROT) && FarmStackCard(&farm, rabbit, CARD_CARROT));
     Run(&farm, 0.1f);
     CHECK(farm.crops[CROP_CARROT] == 38 && !AnimalIsHungry(&farm.animals[0]) && !AnimalIsHungry(&farm.animals[1]));
-    CHECK(AnimalCarries(&farm.animals[1]) == 1 && FarmStackCard(&farm, mule, CARD_WHEAT));
+    CHECK(AnimalCarries(&farm.animals[1]) == 2);
 
     // A human can bring the carrot.
     farm.animals[0].sinceMeal = 1000;
@@ -820,18 +820,18 @@ static void TestMule(void)
     CHECK(FarmInHand(&farm, CARD_WHEAT) == 50 && FarmInHand(&farm, CARD_WHEAT_SEED) == 50);
     CHECK(farm.eventCount == 3 && farm.events[1].type == EVENT_LOADED && farm.events[1].card == CARD_WHEAT);
 
-    // Not when it is hungry or far away
+    // Also when it is hungry, but not when it is far away
     animal->sinceMeal = 1000;
     MakeRipe(&farm, near, CROP_WHEAT);
     FarmRestackCards(&farm, human, 0, near);
     Run(&farm, 1.1f);
-    CHECK(animal->carried[CARD_WHEAT] == 1 && farm.crops[CROP_WHEAT] == 52);
+    CHECK(animal->carried[CARD_WHEAT] == 2 && farm.crops[CROP_WHEAT] == 52);
     animal->sinceMeal = 0;
     CHECK(FarmMoveCards(&farm, mule, 0, 500, 480) == mule);
     MakeRipe(&farm, near, CROP_WHEAT);
     FarmRestackCards(&farm, human, 0, near);
     Run(&farm, 1.1f);
-    CHECK(animal->carried[CARD_WHEAT] == 1 && FarmInHand(&farm, CARD_WHEAT) == 52);
+    CHECK(animal->carried[CARD_WHEAT] == 2 && FarmInHand(&farm, CARD_WHEAT) == 51);
 
     // It needs somewhere to go. Then a human takes it there and back, to every building it needs.
     CHECK(FarmCheckRestack(&farm, human, 0, mule) != NULL);
@@ -842,9 +842,9 @@ static void TestMule(void)
     Run(&farm, 0.5f);
     CHECK(animal->away && farm.humans[0].on == mule);
     Run(&farm, 15);
-    CHECK(AnimalCarries(animal) == 0 && FarmStored(&farm, CARD_WHEAT) == 1 && FarmStored(&farm, CARD_APPLE) == 1 && FarmStored(&farm, CARD_WHEAT_SEED) >= 1);
+    CHECK(AnimalCarries(animal) == 0 && FarmStored(&farm, CARD_WHEAT) == 2 && FarmStored(&farm, CARD_APPLE) == 1 && FarmStored(&farm, CARD_WHEAT_SEED) >= 1);
     CHECK(!animal->away && farm.stacks[mule].x == 500 && farm.stacks[mule].y == 480 && farm.humans[0].on < 0);
-    CHECK(FarmInHand(&farm, CARD_WHEAT) == 52 && FarmCheckRestack(&farm, human, 0, mule) != NULL);
+    CHECK(FarmInHand(&farm, CARD_WHEAT) == 51 && FarmCheckRestack(&farm, human, 0, mule) != NULL);
 
     // It holds 20 cards. When it is full, a free human goes there without help.
     for (int i = 0; i < 19; i++) CHECK(FarmStackCard(&farm, mule, CARD_CORN));
@@ -1160,6 +1160,34 @@ static void TestDropCarried(void)
     CHECK(FarmDropCarried(&farm, human, 600, 200) == 4 && FarmInHand(&farm, CARD_WATER) == water);
 }
 
+// A human with a carrot feeds a hungry mule before the trip. Without one he can only hand over his crops.
+static void TestHungryMule(void)
+{
+    Farm farm;
+    Rich(&farm);
+    const int mule = MakeAnimal(&farm, 200, 200, CARD_MULE);
+    AddBuilding(&farm, 40, 0, CARD_WAREHOUSE, CARD_NONE);
+    Animal *animal = &farm.animals[0];
+    const int human = farm.humans[0].stack;
+    for (int i = 0; i < 18; i++) FarmStackCard(&farm, mule, CARD_CORN);
+    animal->sinceMeal = 1000;
+    CHECK(FarmCheckRestack(&farm, human, 0, mule) != NULL);
+    CHECK(FarmStackCard(&farm, human, CARD_APPLE) && FarmRestackCards(&farm, human, 0, mule) == 1);
+    CHECK(animal->carried[CARD_APPLE] == 1 && HumanCarries(&farm.humans[0]) == 0);
+    Run(&farm, 5);
+    CHECK(AnimalIsHungry(animal) && AnimalCarries(animal) == 19 && farm.humans[0].on < 0);
+
+    // It is full now, but nobody can feed it until the human gets a carrot.
+    CHECK(FarmStackCard(&farm, mule, CARD_CORN));
+    Run(&farm, 5);
+    CHECK(farm.humans[0].on < 0);
+    const int carrots = farm.crops[CROP_CARROT];
+    CHECK(FarmStackCard(&farm, human, CARD_CARROT));
+    Run(&farm, 15);
+    CHECK(farm.crops[CROP_CARROT] == carrots - 1 && HumanCarries(&farm.humans[0]) == 0 && !AnimalIsHungry(animal));
+    CHECK(FarmStored(&farm, CARD_CORN) == 19 && AnimalCarries(animal) == 0 && farm.humans[0].on < 0);
+}
+
 // A farmer with nothing to do takes a mule to storage before it is full.
 static void TestIdleFarmer(void)
 {
@@ -1333,6 +1361,7 @@ int main(void)
     TestCow();
     TestHorse();
     TestDropCarried();
+    TestHungryMule();
     TestIdleFarmer();
     TestBucket();
     TestSettings();
