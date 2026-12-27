@@ -1140,24 +1140,24 @@ static void TestDropCarried(void)
     farm.animals[0].sinceMeal = 1000;
     const int human = farm.humans[0].stack;
     const int corn = FarmInHand(&farm, CARD_CORN);
-    CHECK(CardsInPiles(&farm) == 0 && FarmDropCarried(&farm, mule, 200, 200) == 16);
+    CHECK(CardsInPiles(&farm) == 0 && FarmDropCarried(&farm, mule, 0, 200, 200) == 16);
     CHECK(AnimalCarries(&farm.animals[0]) == 0 && CardsInPiles(&farm) == 16 && FarmInHand(&farm, CARD_CORN) == corn);
-    CHECK(farm.crops[CROP_CORN] == 50 && FarmDropCarried(&farm, mule, 200, 200) == 0);
+    CHECK(farm.crops[CROP_CORN] == 50 && FarmDropCarried(&farm, mule, 0, 200, 200) == 0);
 
     // More than 20 cards need a second pile, and a human keeps the tools.
     const int count = CardsInPiles(&farm);
     farm.humans[0].carried[CARD_WATER] = 25;
     farm.humans[0].tools[TOOL_HOE] = 5;
-    CHECK(FarmDropCarried(&farm, human, 600, 200) == 25 && CardsInPiles(&farm) == count + 25);
+    CHECK(FarmDropCarried(&farm, human, 0, 600, 200) == 25 && CardsInPiles(&farm) == count + 25);
     CHECK(HumanCarries(&farm.humans[0]) == 0 && farm.humans[0].tools[TOOL_HOE] == 5);
-    CHECK(FarmDropCarried(&farm, 0, 0, 0) == 0);      // A well
+    CHECK(FarmDropCarried(&farm, 0, 0, 0, 0) == 0);      // A well
 
     // On a full board they go to the hand.
     for (int i = 0; i < MAX_STACKS; i++) if (farm.stacks[i].count == 0) farm.stacks[i] = (Stack){ .cards = { CARD_SUN }, .count = 1, .x = 1000, .y = 800 };
     const int water = FarmInHand(&farm, CARD_WATER);
     farm.humans[0].carried[CARD_WATER] = 4;
     CHECK(FarmInHand(&farm, CARD_WATER) == water - 4);
-    CHECK(FarmDropCarried(&farm, human, 600, 200) == 4 && FarmInHand(&farm, CARD_WATER) == water);
+    CHECK(FarmDropCarried(&farm, human, 0, 600, 200) == 4 && FarmInHand(&farm, CARD_WATER) == water);
 }
 
 // A human with a carrot feeds a hungry mule before the trip. Without one he can only hand over his crops.
@@ -1267,7 +1267,7 @@ static void TestBucket(void)
     // Shaking empties it, and you can put water in it yourself.
     CHECK(FarmCheckStack(&farm, bucket, CARD_WATER) != NULL && FarmCheckStack(&farm, bucket, CARD_CORN) != NULL);
     FarmTakeCards(&farm, human, 0);
-    CHECK(FarmDropCarried(&farm, bucket, 100, 400) == 10 && *water == 0 && FarmOnBoard(&farm, CARD_WATER) == 10);
+    CHECK(FarmDropCarried(&farm, bucket, 0, 100, 400) == 10 && *water == 0 && FarmOnBoard(&farm, CARD_WATER) == 10);
     for (int i = 0; i < 3; i++) CHECK(FarmStackCard(&farm, bucket, CARD_WATER));
     CHECK(*water == 3);
 
@@ -1288,6 +1288,40 @@ static void TestBucket(void)
     for (int i = 0; i < 300 && !(StackIsGrowing(&farm.stacks[plots[0]]) && StackIsGrowing(&farm.stacks[plots[1]])); i++) Run(&farm, 0.1f);
     CHECK(StackIsGrowing(&farm.stacks[plots[0]]) && StackIsGrowing(&farm.stacks[plots[1]]));
     CHECK(*water == 1 && farm.items[CARD_WATER] == left - 2 && HumanCarries(&farm.humans[0]) == 0);
+}
+
+// Buckets go on each other, and each keeps its own water.
+static void TestBucketStack(void)
+{
+    Farm farm;
+    Rich(&farm);
+    farm.allFree = true;
+    const float card = BOARD_CARD_WIDTH + STACK_GAP;
+    const int stack = FarmGetFree(&farm, CARD_BUCKET, farm.stacks[0].x - card, farm.stacks[0].y);
+    const int other = FarmGetFree(&farm, CARD_BUCKET, 200, 500);
+    for (int i = 0; i < 4; i++) CHECK(FarmStackCard(&farm, other, CARD_WATER));
+    CHECK(FarmRestackCards(&farm, other, 0, stack) == 1 && farm.stacks[other].count == 0 && farm.stacks[stack].count == 2);
+    CHECK(StackWater(&farm.stacks[stack]) == 4 && farm.stacks[stack].buildings[1].stored[0] == 4 && FarmInHand(&farm, CARD_WATER) == 46);
+    CHECK(FarmCheckStack(&farm, stack, CARD_WAREHOUSE) != NULL && FarmCheckStack(&farm, 0, CARD_BUCKET) != NULL);
+
+    // The well fills all of them.
+    for (int i = 0; i < 2; i++) {
+        FarmStackCard(&farm, 0, CARD_HUMAN);
+        if (i > 0) FarmRestackCards(&farm, farm.humans[0].stack, 0, 0);
+        Run(&farm, 32);
+    }
+    CHECK(StackWater(&farm.stacks[stack]) == 20 && FarmInHand(&farm, CARD_WATER) == 50 && FarmCheckStack(&farm, stack, CARD_WATER) != NULL);
+
+    // Take one off, with its water, and shake only that one.
+    const int top = FarmMoveCards(&farm, stack, 1, 200, 500);
+    CHECK(top >= 0 && top != stack && StackWater(&farm.stacks[stack]) == 10 && StackWater(&farm.stacks[top]) == 10);
+    CHECK(FarmRestackCards(&farm, top, 0, stack) == 1 && FarmDropCarried(&farm, stack, 1, 200, 500) == 10 && StackWater(&farm.stacks[stack]) == 10);
+
+    // A human takes the water of all of them.
+    farm.stacks[stack].buildings[1].stored[0] = 5;
+    farm.items[CARD_WATER] += 5;
+    CHECK(FarmRestackCards(&farm, farm.humans[0].stack, 0, stack) == 1);
+    CHECK(farm.humans[0].carried[CARD_WATER] == 15 && StackWater(&farm.stacks[stack]) == 0);
 }
 
 static void TestSettings(void)
@@ -1389,6 +1423,7 @@ int main(void)
     TestAllFree();
     TestIdleFarmer();
     TestBucket();
+    TestBucketStack();
     TestSettings();
     TestTotals();
     TestHistoryLength();

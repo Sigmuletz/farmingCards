@@ -493,7 +493,7 @@ static void DragFromBoard(int index, Vector2 mouse)
 {
     const Stack *stack = &farm.stacks[index];
     draggedStack = index;
-    draggedFirst = (StackIsPile(stack) || StackIsBuildings(stack)) ? StackedCardAt(index, ToBoard(mouse)) : 0;
+    draggedFirst = StackSplits(stack) ? StackedCardAt(index, ToBoard(mouse)) : 0;
     if (StackIsHuman(stack)) farm.humans[FarmHumanOf(&farm, index)].held = true;
     if (StackIsAnimal(stack)) farm.animals[FarmAnimalOf(&farm, index)].held = true;
     memset(draggedPlots, 0, sizeof draggedPlots);
@@ -632,7 +632,7 @@ static bool IsStoring(int target)
 {
     const Stack *stack = &farm.stacks[target];
     if (StackIsAnimal(stack)) return !IsHumanCard(dragged);     // He sits on it
-    if (IsSiteCard(stack->cards[0])) return !IsHumanCard(dragged);
+    if (IsSiteCard(stack->cards[0])) return !IsHumanCard(dragged) && dragged != CARD_BUCKET;
     return StackIsHuman(stack) || (StackIsBuildings(stack) && !IsBuildingCard(dragged));
 }
 
@@ -647,7 +647,7 @@ static const char *CheckDrop(int target)
 static int DropTarget(void)
 {
     // Soil, whole plots and animals never go on a stack. They move beside it.
-    if (dragged == CARD_NONE || dragged == CARD_SOIL || IsSiteCard(dragged) || IsAnimalCard(dragged) || !OnBoard(GetMousePosition())) return -1;
+    if (dragged == CARD_NONE || dragged == CARD_SOIL || (IsSiteCard(dragged) && dragged != CARD_BUCKET) || IsAnimalCard(dragged) || !OnBoard(GetMousePosition())) return -1;
 
     const Vector2 corner = DraggedCorner();
     int target = -1;
@@ -656,6 +656,7 @@ static int DropTarget(void)
         if (farm.stacks[i].count == 0 || shakenOff[i] || (i == draggedStack && draggedFirst == 0)) continue;
         // So do buildings, except on each other.
         if (IsBuildingCard(dragged) && !StackIsBuildings(&farm.stacks[i])) continue;
+        if (dragged == CARD_BUCKET && !StackIsBuckets(&farm.stacks[i])) continue;
         // Anywhere from the first card of the stack to the place for the next one
         const Rectangle area = StackRect(i);
         const int next = (i == draggedStack) ? draggedFirst : farm.stacks[i].count;
@@ -788,7 +789,7 @@ static void UpdateBoard(float seconds)
     const int hovered = (dragged == CARD_NONE && !panning && OnBoard(GetMousePosition())) ? StackAt(mouse) : -1;
     if (hovered >= 0) {
         selected[hovered] = true;
-        const bool parts = StackIsPile(&farm.stacks[hovered]) || StackIsBuildings(&farm.stacks[hovered]);
+        const bool parts = StackSplits(&farm.stacks[hovered]);
         stackGrownFirst[hovered] = parts ? StackedCardAt(hovered, mouse) : 0;
     }
     for (int i = 0; i < MAX_STACKS; i++) stackGrown[i] = Ease(stackGrown[i], selected[i] ? 1 : 0, 20, seconds);
@@ -1225,7 +1226,7 @@ static void ShakeDragged(Vector2 mouse, float seconds)
     bool taken[MAX_STACKS];
     for (int i = 0; i < MAX_STACKS; i++) taken[i] = farm.stacks[i].count > 0;
     const Vector2 corner = DraggedCorner();
-    const int count = FarmDropCarried(&farm, draggedStack, corner.x, corner.y);
+    const int count = FarmDropCarried(&farm, draggedStack, draggedFirst, corner.x, corner.y);
     if (count == 0) return;
     for (int i = 0; i < MAX_STACKS; i++) {
         if (taken[i] || farm.stacks[i].count == 0) continue;
@@ -1744,7 +1745,7 @@ static void DrawStackCards(const Stack *stack, int first, int last, Vector2 corn
                 (double)BuildingStorage(card));
         if (IsAnimalCard(card) && ShownAnimal(stack)->card == card)
             label = TextFormat("%s %d/%d", CARD_NAMES[card], AnimalCarries(ShownAnimal(stack)), AnimalHolds(ShownAnimal(stack)));
-        if (card == CARD_BUCKET) label = TextFormat("Bucket %d/%g", stack->buildings[0].stored[0], SettingGet(SET_BUCKET_STORAGE));
+        if (card == CARD_BUCKET) label = TextFormat("Bucket %d/%g", stack->buildings[i].stored[0], SettingGet(SET_BUCKET_STORAGE));
         DrawRibbon(area, card, done, label);
         if (i == last) {
             const Rectangle picture = { area.x + 4, area.y + STACK_STEP + 2, area.width - 8, area.height - STACK_STEP - 6 };
@@ -1862,7 +1863,7 @@ static void DrawBoardStack(int index)
     const Stack *stack = &farm.stacks[index];
     const int shown = (index == draggedStack && !IsDraggedPlot(index)) ? draggedFirst : stack->count;
     if (shown == 0) return;
-    const bool parts = StackIsPile(stack) || StackIsBuildings(stack);
+    const bool parts = StackSplits(stack);
     const int grown = (parts && stackGrownFirst[index] < shown) ? stackGrownFirst[index] : 0;
     if (grown > 0) DrawStackCards(stack, 0, grown - 1, stackShown[index]);
     // These wait for a human.
@@ -2311,7 +2312,8 @@ static const char *SiteNote(int index)
     const int *stored = stack->buildings[0].stored;
     switch (stack->cards[0]) {
         case CARD_WELL: return TextFormat("A human fetches %g water here, 1 every %gs.", SettingGet(SET_WELL_WATER), SettingGet(SET_WELL_TIME));
-        case CARD_BUCKET: return TextFormat("Bucket with %d of %g water.", stored[0], SettingGet(SET_BUCKET_STORAGE));
+        case CARD_BUCKET: return TextFormat("%s with %d of %g water.", (stack->count == 1) ? "Bucket" : TextFormat("%d buckets", stack->count),
+            StackWater(stack), stack->count*SettingGet(SET_BUCKET_STORAGE));
         case CARD_MILL: return TextFormat("Mill with %d of %g wheat. %g make 1 flour.", stored[CROP_WHEAT], SettingGet(SET_SITE_STORAGE), SettingGet(SET_FLOUR_WHEAT));
         case CARD_STABLE: return TextFormat("Stable with %d corn and %d carrots.", stored[CROP_CORN], stored[CROP_CARROT]);
         default: return "A human came to live here.";
@@ -2357,7 +2359,7 @@ static void DrawStackStatus(int index)
     } else if (IsSiteCard(stack->cards[0])) {
         DrawStatusLine(0, SiteNote(index), INK);
         second = SiteHint(index);
-        if (stack->cards[0] == CARD_BUCKET && stack->buildings[0].stored[0] > 0) DrawStatusNote("Drag and shake it to empty it.");
+        if (StackWater(stack) > 0) DrawStatusNote("Drag and shake it to empty it.");
     } else if (StackIsPile(stack)) {
         const Card makes = StackRecipe(stack);
         DrawStatusLine(0, (makes == CARD_NONE || FarmWorkerOn(&farm, index) >= 0) ? TextFormat("%d loose card%s.", stack->count, (stack->count == 1) ? "" : "s")
@@ -2449,7 +2451,7 @@ static void DrawStackCount(void)
     const int index = (dragged == CARD_NONE) ? StackAt(ToBoard(mouse)) : draggedStack;
     if (index < 0 || farm.stacks[index].count < 2) return;
     const Stack *stack = &farm.stacks[index];
-    if (!StackIsPile(stack) && !StackIsBuildings(stack)) return;
+    if (!StackSplits(stack)) return;
     if (dragged != CARD_NONE) {
         DrawCardCount(DraggedShown(), TextFormat("%d", stack->count - draggedFirst));
         return;

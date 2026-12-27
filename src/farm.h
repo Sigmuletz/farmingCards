@@ -96,6 +96,7 @@ typedef struct {
 // - Soil makes it a plot. Seed, water, sun and fertilizer go on it in any order, one of each. A human applies them in turn.
 // - A warehouse or seed vault makes it a stack of buildings.
 // - A well, a bucket, a house, a mill or a stable stands alone. A bucket keeps water, a mill wheat, and a stable corn and carrots.
+//   Only buckets go on each other.
 // - A human stands alone. While he works he is on top of another stack, see Human.on.
 // - An animal stands alone too, or in the enclosure of a stable. A human on a mule or horse rides it.
 // - Anything else makes it a loose pile, which only keeps the cards. If it matches a recipe, a human makes something of it.
@@ -105,7 +106,7 @@ typedef struct {
     int count;          // 0 if this place in Farm.stacks is free
     int applied;        // Cards that are finished, from the bottom. The next one is being applied. Only used on a plot.
     float applyElapsed;
-    Building buildings[MAX_STACK_CARDS];    // One for each card of a stack of buildings. A bucket, mill or stable uses the first.
+    Building buildings[MAX_STACK_CARDS];    // One for each card of a stack of buildings or buckets. A mill or stable uses the first.
     float growth;       // 0 to 1, when the crop is ripe
     int sunCrops;       // Crops the sun still speeds up, counting the one that is growing
     bool fertilized;    // The next harvest is bigger
@@ -212,6 +213,9 @@ void FarmUpdate(Farm *farm, float seconds);
 bool StackIsPlot(const Stack *stack);
 bool StackIsPile(const Stack *stack);
 bool StackIsBuildings(const Stack *stack);
+bool StackIsBuckets(const Stack *stack);
+bool StackSplits(const Stack *stack);            // You can take the upper cards off: a pile, buildings or buckets
+int StackWater(const Stack *stack);             // In all its buckets
 bool StackIsHuman(const Stack *stack);
 bool StackIsAnimal(const Stack *stack);
 bool StackIsRipe(const Stack *stack);
@@ -243,8 +247,8 @@ bool FarmFindPlotRoom(const Farm *farm, float *x, float *y, const bool *moving, 
 bool FarmMovePlots(Farm *farm, const bool moving[MAX_STACKS], int index, float x, float y);
 
 // A human, an animal or a bucket drops all the cards that it carries in piles near this place. What doesn't fit on the board goes
-// to the hand. Returns how many cards.
-int FarmDropCarried(Farm *farm, int index, float x, float y);
+// to the hand. first is the lowest bucket of a stack that does it, or 0. Returns how many cards.
+int FarmDropCarried(Farm *farm, int index, int first, float x, float y);
 
 // Each check returns NULL if it can be done, otherwise the reason it can't.
 const char *FarmCheckHave(const Farm *farm, Card card);                 // Can you play this card from the hand?

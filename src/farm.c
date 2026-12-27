@@ -205,6 +205,16 @@ bool StackIsBuildings(const Stack *stack)
     return stack->count > 0 && IsBuildingCard(stack->cards[0]);
 }
 
+bool StackIsBuckets(const Stack *stack)
+{
+    return stack->count > 0 && stack->cards[0] == CARD_BUCKET;
+}
+
+bool StackSplits(const Stack *stack)
+{
+    return StackIsPile(stack) || StackIsBuildings(stack) || StackIsBuckets(stack);
+}
+
 bool StackIsHuman(const Stack *stack)
 {
     return stack->count > 0 && IsHumanCard(stack->cards[0]);
@@ -601,11 +611,44 @@ static int SitePlace(Card card)
     return (card == CARD_WATER) ? 0 : (int)CardCrop(card);
 }
 
+// Cards of this type in it. A stack of buckets counts all of them.
+static int SiteHolds(const Stack *stack, Card card)
+{
+    int count = 0;
+    for (int i = 0; i < stack->count; i++) count += stack->buildings[i].stored[SitePlace(card)];
+    return count;
+}
+
+int StackWater(const Stack *stack)
+{
+    return StackIsBuckets(stack) ? SiteHolds(stack, CARD_WATER) : 0;
+}
+
 static int SiteRoom(const Stack *stack, Card card)
 {
     if (stack->count == 0 || !SiteTakes(stack->cards[0], card)) return 0;
-    const int room = (int)SettingGet((card == CARD_WATER) ? SET_BUCKET_STORAGE : SET_SITE_STORAGE) - stack->buildings[0].stored[SitePlace(card)];
-    return (room > 0) ? room : 0;
+    int room = 0;
+    for (int i = 0; i < stack->count; i++) {
+        const int left = (int)SettingGet((card == CARD_WATER) ? SET_BUCKET_STORAGE : SET_SITE_STORAGE) - stack->buildings[i].stored[SitePlace(card)];
+        if (left > 0) room += left;
+    }
+    return room;
+}
+
+// The caller has checked that there is room. The highest bucket goes first.
+static void AddToSite(Stack *stack, Card card, int count)
+{
+    if (!StackIsBuckets(stack)) {
+        stack->buildings[0].stored[SitePlace(card)] += count;
+        return;
+    }
+    for (int i = stack->count - 1; i >= 0; i--) {
+        const int room = (int)SettingGet(SET_BUCKET_STORAGE) - stack->buildings[i].stored[0];
+        const int part = (count < room) ? count : room;
+        if (part <= 0) continue;
+        stack->buildings[i].stored[0] += part;
+        count -= part;
+    }
 }
 
 // Cards of this type in all buckets, mills and stables
@@ -614,7 +657,7 @@ static int InSites(const Farm *farm, Card card)
     int count = 0;
     for (int i = 0; i < MAX_STACKS; i++) {
         const Stack *stack = &farm->stacks[i];
-        if (stack->count > 0 && SiteTakes(stack->cards[0], card)) count += stack->buildings[0].stored[SitePlace(card)];
+        if (stack->count > 0 && SiteTakes(stack->cards[0], card)) count += SiteHolds(stack, card);
     }
     return count;
 }
@@ -1211,12 +1254,14 @@ static bool IsNearPlots(const Farm *farm, const Animal *animal, const bool plots
 static void TakeWater(Human *human, Stack *bucket, int count)
 {
     const int room = (int)SettingGet(SET_FARMER_CARRIES) - HumanCarries(human);
-    int *water = &bucket->buildings[0].stored[0];
-    if (count > *water) count = *water;
     if (count > room) count = room;
-    if (count <= 0) return;
-    *water -= count;
-    human->carried[CARD_WATER] += count;
+    for (int i = bucket->count - 1; i >= 0 && count > 0; i--) {
+        int *water = &bucket->buildings[i].stored[0];
+        const int part = (count < *water) ? count : *water;
+        *water -= part;
+        human->carried[CARD_WATER] += part;
+        count -= part;
+    }
 }
 
 // The planted plots that only wait for water
@@ -1237,7 +1282,7 @@ static bool FindWater(Farm *farm, Human *human)
     float best = INFINITY;
     for (int i = 0; i < MAX_STACKS; i++) {
         const Stack *bucket = &farm->stacks[i];
-        if (bucket->count == 0 || bucket->cards[0] != CARD_BUCKET || bucket->buildings[0].stored[0] == 0 || FarmWorkerOn(farm, i) >= 0) continue;
+        if (StackWater(bucket) == 0 || FarmWorkerOn(farm, i) >= 0) continue;
         const float distance = hypotf(bucket->x - stack->x, bucket->y - stack->y);
         if (distance >= best) continue;
         best = distance;
@@ -1257,7 +1302,8 @@ static void FillBucket(Farm *farm, const Stack *well)
         const Stack *bucket = &farm->stacks[i];
         if (bucket->count == 0 || SiteRoom(bucket, CARD_WATER) == 0) continue;
         const float right = fmaxf(fabsf(bucket->x - well->x)/(BOARD_CARD_WIDTH + STACK_GAP) - 1, 0);
-        const float down = fmaxf(fabsf(bucket->y - well->y)/(BOARD_CARD_HEIGHT + STACK_GAP) - 1, 0);
+        const float between = fmaxf(well->y - bucket->y - StackHeight(bucket), bucket->y - well->y - BOARD_CARD_HEIGHT);
+        const float down = fmaxf((between - STACK_GAP)/(BOARD_CARD_HEIGHT + STACK_GAP), 0);
         const float distance = hypotf(right, down);
         if (distance > best) continue;
         best = distance;
@@ -1265,7 +1311,7 @@ static void FillBucket(Farm *farm, const Stack *well)
     }
     if (nearest < 0) return;
     Stack *bucket = &farm->stacks[nearest];
-    bucket->buildings[0].stored[0]++;
+    AddToSite(bucket, CARD_WATER, 1);
     AddEvent(farm, (Event){ .type = EVENT_LOADED, .x = well->x, .y = well->y, .card = CARD_WATER, .count = 1, .toX = bucket->x, .toY = bucket->y });
 }
 
@@ -1353,7 +1399,7 @@ static const char *CheckWork(const Farm *farm, const Human *human, int index)
     if (stack->cards[0] == CARD_HOUSE) return "Everyone here has moved in";
     if (stack->cards[0] == CARD_BUCKET) {
         if (BringsTo(human, stack)) return NULL;
-        if (stack->buildings[0].stored[0] == 0) return "The bucket is empty";
+        if (StackWater(stack) == 0) return "The bucket is empty";
         return CanCarryMore(human) ? NULL : "This human can't carry more";
     }
     if (stack->cards[0] == CARD_MILL) return (CanGrind(stack) || BringsTo(human, stack)) ? NULL : "Put wheat in the mill first";
@@ -1448,10 +1494,10 @@ static void SendTo(Farm *farm, Human *human, int index)
             const int room = SiteRoom(target, card);
             const int part = (room < human->carried[card]) ? room : human->carried[card];
             if (part == 0) continue;
-            target->buildings[0].stored[SitePlace(card)] += part;
+            AddToSite(target, card, part);
             human->carried[card] -= part;
         }
-        if (target->cards[0] == CARD_BUCKET && !brings) TakeWater(human, target, (int)SettingGet(SET_BUCKET_STORAGE));
+        if (target->cards[0] == CARD_BUCKET && !brings) TakeWater(human, target, StackWater(target));
         if (target->cards[0] != CARD_WELL && !CanGrind(target)) StepAside(farm, human);
         return;
     }
@@ -1864,6 +1910,7 @@ const char *FarmCheckStack(const Farm *farm, int index, Card card)
         if (!IsBuildingCard(card)) return "Buildings only take crops, seeds and other buildings";
         return (stack->count < MAX_STACK_CARDS) ? NULL : "This stack is full";
     }
+    if (StackIsBuckets(stack) && card == CARD_BUCKET) return (stack->count < MAX_STACK_CARDS) ? NULL : "This stack is full";
     if (IsSiteCard(stack->cards[0])) return CheckSite(stack, card);
     if (card == CARD_SOIL || IsBuildingCard(card) || IsSiteCard(card)) return "This card starts its own stack";
     if (StackIsPile(stack)) return (stack->count < MAX_STACK_CARDS) ? NULL : "This stack is full";
@@ -1903,8 +1950,8 @@ static void PushCard(Farm *farm, int index, Card card)
         else animal->carried[card]++;
         return;
     }
-    if (IsSiteCard(stack->cards[0]) && stack->count > 0) {
-        stack->buildings[0].stored[SitePlace(card)]++;
+    if (stack->count > 0 && IsSiteCard(stack->cards[0]) && card != CARD_BUCKET) {
+        AddToSite(stack, card, 1);
         return;
     }
     if (StackIsBuildings(stack) && !IsBuildingCard(card)) {
@@ -1972,7 +2019,7 @@ bool FarmStackCard(Farm *farm, int index, Card card)
     return true;
 }
 
-int FarmDropCarried(Farm *farm, int index, float x, float y)
+int FarmDropCarried(Farm *farm, int index, int first, float x, float y)
 {
     if (index < 0 || index >= MAX_STACKS) return 0;
     const int human = FarmHumanOf(farm, index);
@@ -1981,9 +2028,11 @@ int FarmDropCarried(Farm *farm, int index, float x, float y)
     int *carried = water;
     if (human >= 0) carried = farm->humans[human].carried;
     else if (animal >= 0) carried = farm->animals[animal].carried;
-    else if (farm->stacks[index].count > 0 && farm->stacks[index].cards[0] == CARD_BUCKET) {
-        water[CARD_WATER] = farm->stacks[index].buildings[0].stored[0];
-        farm->stacks[index].buildings[0].stored[0] = 0;
+    else if (StackIsBuckets(&farm->stacks[index])) {
+        for (int i = first; i < farm->stacks[index].count; i++) {
+            water[CARD_WATER] += farm->stacks[index].buildings[i].stored[0];
+            farm->stacks[index].buildings[i].stored[0] = 0;
+        }
     }
     const int total = CountCards(carried);
 
@@ -2028,7 +2077,7 @@ int FarmMoveCards(Farm *farm, int index, int first, float x, float y)
         moving[index] = true;
         return FarmMovePlots(farm, moving, index, x, y) ? index : -1;
     }
-    if (first == 0 || (!StackIsPile(stack) && !StackIsBuildings(stack))) {
+    if (first == 0 || !StackSplits(stack)) {
         if (StackIsAnimal(stack)) {
             // This is its new home. Whoever rides it stays on.
             Animal *animal = &farm->animals[FarmAnimalOf(farm, index)];
@@ -2069,7 +2118,7 @@ const char *FarmCheckRestack(const Farm *farm, int index, int first, int target)
     const Stack *stack = &farm->stacks[index];
     if (index == target) return NULL;
     if (StackIsHuman(stack)) return CheckWork(farm, &farm->humans[FarmHumanOf(farm, index)], target);
-    if (!StackIsPile(stack) && !StackIsBuildings(stack)) return "This stack stays on its own";
+    if (!StackSplits(stack)) return "This stack stays on its own";
 
     // One card that fits is enough. Otherwise the lowest card gives the reason.
     for (int i = first; i < stack->count; i++)
@@ -2096,7 +2145,7 @@ int FarmRestackCards(Farm *farm, int index, int first, int target)
         const Building building = stack->buildings[i];
         RemoveCard(stack, i);
         PushCard(farm, target, card);
-        if (IsBuildingCard(card)) farm->stacks[target].buildings[farm->stacks[target].count - 1] = building;
+        if (IsBuildingCard(card) || card == CARD_BUCKET) farm->stacks[target].buildings[farm->stacks[target].count - 1] = building;
         moved++;
     }
     FreeHumans(farm);

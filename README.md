@@ -120,7 +120,7 @@ harvest.
 
 **A bucket** up to 2 cards away from a well catches the water that is fetched there, up to 10. When a
 planted plot needs water and a farmer has none, the farmer hops to the nearest bucket and
-takes as much as the plots need. Farmers take water from nowhere else by themselves. You
+takes as much as the plots need. Buckets stack on each other, and each holds 10. Farmers take water from nowhere else by themselves. You
 can put the bucket next to a field, drop water on it, or shake it to empty it. A human you
 put on it takes the water, or pours in what the human carries.
 
