@@ -54,6 +54,7 @@ static Setting settings[SET_COUNT] = {
     [SET_UNLOAD_TIME]  = SETTING("unloadTime",  "Animals", "Time to unload a mule",                  "s", 0, 600, 0.1, 1),
     [SET_RABBIT_TIME]  = SETTING("rabbitTime",  "Animals", "Time for a rabbit to make fertilizer",   "s", 0.1, 3600, 0.1, 30),
     [SET_RABBIT_HOLDS] = SETTING("rabbitHolds", "Animals", "Carrots a rabbit keeps to eat later",    "", 1, 99, 1, 5),
+    [SET_RABBIT_SPEED] = SETTING("rabbitSpeed", "Animals", "Rabbit speed in pixels per second",      "", 10, 5000, 10, 160),
 
     [SET_WAREHOUSE_STORAGE] = SETTING("warehouseStorage", "Storage", "Crops a warehouse can hold", "",  0, 9999, 1, 50),
     [SET_VAULT_STORAGE]     = SETTING("vaultStorage",     "Storage", "Seeds a seed vault can hold", "", 0, 9999, 1, 50),

@@ -42,7 +42,7 @@ top. Stacks never overlap, so a card dropped too close to one lands beside it.
 5. **Sun** is optional. It makes crops on that plot grow twice as fast, for 3 crops.
    **Fertilizer** from a rabbit adds 2 crops to the next harvest of that plot.
 6. If nothing is planted for 1 minute, **weeds** grow on the soil. A human clears
-   them in 2 seconds, with a 50% chance to find a **dandelion**.
+   them in 2 seconds, with a 50% chance to find a **dandelion**. A rabbit does it by itself.
 7. Drag spare seeds and crops onto the **discard pile** for coins. For cards from
    your hand or from storage, the left half takes the ones you drag and the right
    half takes all of that type. If you have nothing left to grow or sell, you get a
@@ -63,7 +63,7 @@ A human who is done steps aside and waits for you on the board.
 | Well | 5 wheat, 5 corn | A second place to fetch water |
 | House | 10 wheat, 5 apples | Brings 1 more human |
 | Mule | 10 dandelions | Carries up to 20 cards to storage |
-| Rabbit | 10 carrots | Turns carrots into fertilizer |
+| Rabbit | 10 carrots | Eats weeds, and turns carrots into fertilizer |
 
 **Tools** are cards. Drop one on a human, who then holds it in the lower part of the
 card. A human holds 1 tool. When the human waters, plants or harvests a plot, the
@@ -90,7 +90,9 @@ full mule gets a free human or farmer to ride it to the warehouse and the seed v
 back. Put a human on a mule to go earlier. Taking a human off the well or out of
 other work is up to you.
 
-**Rabbits** turn 1 carrot into 1 fertilizer in 30 seconds, which goes to your hand. A
+**Rabbits** hop to weeds anywhere on the board, eat them in 2 seconds and go back to their
+place. Weeds are food for them too, and the dandelions they find go to your hand. They
+also turn 1 carrot into 1 fertilizer in 30 seconds, which goes to your hand. A
 rabbit keeps up to 5 more carrots and eats them one after the other. Stack fertilizer on
 soil at any time before the crop is ripe, and put a human on it. Each plot takes 1 per
 harvest.

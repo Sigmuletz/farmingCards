@@ -731,6 +731,65 @@ static void TestFertilizer(void)
     CHECK(StackIsGrowing(&farm.stacks[first]) && StackIsGrowing(&farm.stacks[second]) && farm.items[CARD_FERTILIZER] == 48);
 }
 
+static void TestRabbitWeeds(void)
+{
+    Farm farm;
+    Rich(&farm);
+    SettingSet(SET_DANDELION_CHANCE, 100);
+    const int rabbit = MakeAnimal(&farm, 400, 200, CARD_RABBIT);
+    Animal *animal = &farm.animals[0];
+    const Stack *card = &farm.stacks[rabbit];
+    const float homeX = card->x, homeY = card->y;
+    const int first = AddSoil(&farm, 20, 200);
+    const int second = AddSoil(&farm, 94, 200);
+    Run(&farm, 5);
+    CHECK(card->x == homeX && !animal->away);       // Nothing to eat yet
+
+    // It eats all weeds by itself, also when it is hungry, and goes back. The dandelions are yours.
+    farm.stacks[first].fallow = farm.stacks[second].fallow = INFINITY;
+    animal->sinceMeal = 1000;
+    const int dandelions = farm.crops[CROP_DANDELION];
+    farm.eventCount = 0;
+    Run(&farm, 0.1f);
+    CHECK(animal->away && animal->target == second && StackHasWeeds(&farm.stacks[second]));
+    Run(&farm, 10);
+    CHECK(!StackHasWeeds(&farm.stacks[first]) && !StackHasWeeds(&farm.stacks[second]) && farm.stacks[first].count == 1);
+    CHECK(farm.crops[CROP_DANDELION] == dandelions + 2 && farm.events[0].card == CARD_RABBIT);
+    CHECK(!animal->away && animal->target < 0 && card->x == homeX && card->y == homeY && !AnimalIsHungry(animal));
+
+    // It keeps making fertilizer on the way.
+    CHECK(FarmStackCard(&farm, rabbit, CARD_CARROT));
+    Run(&farm, 27);
+    farm.stacks[first].fallow = INFINITY;
+    Run(&farm, 4);
+    CHECK(animal->away && farm.items[CARD_FERTILIZER] == 51);
+    Run(&farm, 6);
+
+    // Two rabbits don't go to the same weeds, and none goes where a human is.
+    farm.animals[farm.animalCount++] = (Animal){ .card = CARD_RABBIT, .stack = -1, .target = -1 };
+    CHECK(FarmPlaceCard(&farm, 400, 400, CARD_RABBIT) >= 0);
+    farm.stacks[first].fallow = farm.stacks[second].fallow = INFINITY;
+    Run(&farm, 0.1f);
+    CHECK(animal->target >= 0 && farm.animals[1].target >= 0 && animal->target != farm.animals[1].target);
+    Run(&farm, 10);
+    farm.stacks[first].fallow = INFINITY;
+    CHECK(FarmRestackCards(&farm, farm.humans[0].stack, 0, first) == 1);
+    Run(&farm, 1);
+    CHECK(!animal->away && !farm.animals[1].away);
+    Run(&farm, 5);
+
+    // If you put it somewhere else or move the plot, it looks again.
+    CHECK(FarmTakeCards(&farm, farm.animals[1].stack, 0));
+    farm.stacks[second].fallow = INFINITY;
+    Run(&farm, 0.5f);
+    CHECK(animal->away && FarmMoveCards(&farm, rabbit, 0, 300, 450) == rabbit && !animal->away && animal->target < 0);
+    Run(&farm, 0.1f);
+    CHECK(animal->away && FarmMoveCards(&farm, second, 0, 200, 30) == second);
+    Run(&farm, 15);
+    CHECK(!StackHasWeeds(&farm.stacks[second]) && !animal->away && card->x == 300 && card->y == 450);
+    ResetSettings();
+}
+
 static void TestMule(void)
 {
     Farm farm;
@@ -921,6 +980,7 @@ int main(void)
     TestHarvests();
     TestHunger();
     TestFertilizer();
+    TestRabbitWeeds();
     TestMule();
     TestCarrying();
     TestSettings();

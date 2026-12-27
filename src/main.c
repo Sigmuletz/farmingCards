@@ -795,7 +795,7 @@ static void ReportEvents(void)
             case EVENT_FERTILIZER: ShowPopup(POPUP_FERTILIZER, event, (Harvest){ 0 }, 1); break;
             case EVENT_WEEDS:
                 if (event->harvest.yield > 0) ShowPopup(CROP_DANDELION, event, event->harvest, 0);
-                else ShowGoodMessage("Weeds cleared. No dandelion this time.");
+                else if (event->card != CARD_RABBIT) ShowGoodMessage("Weeds cleared. No dandelion this time.");
                 break;
             case EVENT_MADE:
                 if (event->card == CARD_HOUSE) ShowGoodMessage("The house is ready, and a new human moved in.");
@@ -1896,7 +1896,7 @@ static const char *CardUse(Card card)
         case CARD_HUMAN: return "Drag it onto the well, a plot or a recipe.";
         case CARD_FARMER: return "Plants and harvests without help. Give it water and seeds.";
         case CARD_MULE: return "Carries the harvest of a field next to it.";
-        case CARD_RABBIT: return "Turns carrots into fertilizer.";
+        case CARD_RABBIT: return "Eats weeds. Turns carrots into fertilizer.";
         case CARD_WAREHOUSE: return "Stores crops.";
         case CARD_SEED_VAULT: return "Stores seeds.";
         case CARD_WELL: return "A second place to fetch water.";
@@ -1921,6 +1921,7 @@ static const char *HumanNote(const Human *human)
 static const char *AnimalNote(const Animal *animal)
 {
     const char *name = CARD_NAMES[animal->card];
+    if (animal->card == CARD_RABBIT && animal->target >= 0) return (animal->hopLeft > 0) ? "Rabbit, off to some weeds." : "Rabbit, eating weeds.";
     if (AnimalIsHungry(animal)) return TextFormat("%s. Hungry! Drop a carrot on it.", name);
     if (animal->digesting > 0) return TextFormat("%s. Fertilizer in %.0fs.", name, ceilf(animal->digesting));
     const int left = (int)ceilf(AnimalFood(animal)*(float)SettingGet(SET_HUNGER_TIME));
@@ -1949,7 +1950,7 @@ static void DrawStackStatus(int index)
     } else if (StackIsAnimal(stack)) {
         const Animal *animal = &farm.animals[FarmAnimalOf(&farm, index)];
         DrawText(AnimalNote(animal), SIDE_X, STATUS_Y, 20, INK);
-        second = "Drop carrots on it. Each becomes 1 fertilizer.";
+        second = "Eats weeds by itself. Each carrot becomes 1 fertilizer.";
         if (animal->card == CARD_MULE) {
             DrawText("Put a human on it to take its cards to storage.", SIDE_X, STATUS_Y + 48, 20, INK_SOFT);
             second = TextFormat("Carries %d of %g cards. Keep it next to a field.", AnimalCarries(animal), SettingGet(SET_MULE_CARRIES));

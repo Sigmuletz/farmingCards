@@ -55,7 +55,7 @@ typedef enum {
     CARD_STRAW_HAT,     // Turns a human into a farmer
     CARD_HUMAN,         // Does all the work
     CARD_FARMER,        // A human with a straw hat
-    CARD_RABBIT,        // Turns carrots into fertilizer
+    CARD_RABBIT,        // Eats weeds, and turns carrots into fertilizer
     CARD_MULE,          // Carries the harvest to where it is stored
     CARD_WAREHOUSE,     // Stores crops
     CARD_SEED_VAULT,    // Stores seeds
@@ -118,12 +118,12 @@ typedef struct {
     int carried[CARD_COUNT];    // A mule carries crops and seeds, and a rabbit keeps carrots to eat later
     float digesting;            // Seconds until a rabbit makes fertilizer of the carrot it ate, or 0
 
-    // The trip of a mule. It takes no room on the board until it goes home.
+    // The trip of a mule to storage, or of a rabbit to weeds. It takes no room on the board until it goes home.
     bool away;
     float homeX, homeY;
-    int target;                 // The buildings it goes to or unloads at, or -1
+    int target;                 // The buildings it goes to or unloads at, or the plot with weeds, or -1
     float targetX, targetY;     // Where they were when it left
-    float elapsed;              // Seconds of unloading
+    float elapsed;              // Seconds of unloading or eating weeds
     float hopLeft, hopTime;     // Like those of a human
 } Animal;
 
@@ -158,7 +158,7 @@ typedef struct {
     EventType type;
     float x, y;         // On the board
     Harvest harvest;    // For EVENT_HARVEST. For EVENT_WEEDS, yield is the dandelions found.
-    Card card;          // What was made, the tool that wore out, the animal that ate, or what jumps on or off a mule
+    Card card;          // What was made, the tool that wore out, the animal that ate, what jumps on or off a mule, or the rabbit that ate the weeds
     int count;          // How many jump on or off
     float toX, toY;     // And where to
 } Event;

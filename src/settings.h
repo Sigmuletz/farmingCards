@@ -45,6 +45,7 @@ typedef enum {
     SET_UNLOAD_TIME,
     SET_RABBIT_TIME,
     SET_RABBIT_HOLDS,
+    SET_RABBIT_SPEED,
     SET_WAREHOUSE_STORAGE,
     SET_VAULT_STORAGE,
     // Market prices

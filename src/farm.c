@@ -407,7 +407,7 @@ static void Eat(Farm *farm, Animal *animal)
 // The caller has checked that it takes one.
 static void Feed(Farm *farm, Animal *animal)
 {
-    if (animal->card == CARD_RABBIT) animal->carried[CARD_CARROT]++;     // See UpdateRabbit
+    if (animal->card == CARD_RABBIT) animal->carried[CARD_CARROT]++;     // See Digest
     else Eat(farm, animal);
 }
 
@@ -1156,6 +1156,15 @@ static void Make(Farm *farm, int index, Card card)
     FarmPlaceCard(farm, stack->x, stack->y + BOARD_CARD_HEIGHT + STACK_GAP, CARD_HUMAN);
 }
 
+// Only the weeds go. The soil stays, with its water and sun. card is the rabbit that ate them, or CARD_HUMAN.
+static void ClearWeeds(Farm *farm, Stack *stack, Card card)
+{
+    stack->fallow = 0;
+    const int found = RandomPercent(farm) < (int)SettingGet(SET_DANDELION_CHANCE);
+    if (found > 0) GainCrops(farm, CROP_DANDELION, found);
+    AddEvent(farm, (Event){ .type = EVENT_WEEDS, .x = stack->x, .y = stack->y, .harvest = { CROP_DANDELION, 0, found }, .card = card });
+}
+
 static void UpdateHuman(Farm *farm, Human *human, float seconds)
 {
     if (human->stack < 0 || human->held) return;
@@ -1187,13 +1196,8 @@ static void UpdateHuman(Farm *farm, Human *human, float seconds)
             farm->items[CARD_WATER]++;
             AddEvent(farm, (Event){ .type = EVENT_WATER, .x = stack->x, .y = stack->y });
             return;
-        } else if (StackHasWeeds(stack)) {
-            // Only the weeds go. The soil stays, with its water and sun.
-            stack->fallow = 0;
-            const int found = RandomPercent(farm) < (int)SettingGet(SET_DANDELION_CHANCE);
-            if (found > 0) GainCrops(farm, CROP_DANDELION, found);
-            AddEvent(farm, (Event){ .type = EVENT_WEEDS, .x = stack->x, .y = stack->y, .harvest = { CROP_DANDELION, 0, found } });
-        } else {
+        } else if (StackHasWeeds(stack)) ClearWeeds(farm, stack, CARD_HUMAN);
+        else {
             HarvestPlot(farm, stack);
             UseTool(farm, human, index, CARD_NONE);
         }
@@ -1211,17 +1215,39 @@ static void UpdateHuman(Farm *farm, Human *human, float seconds)
     }
 }
 
-static void HopMule(Farm *farm, Animal *mule, float x, float y)
+static void HopAnimal(Farm *farm, Animal *animal, float x, float y)
 {
-    Stack *stack = &farm->stacks[mule->stack];
-    mule->hopTime = mule->hopLeft = hypotf(x - stack->x, y - stack->y)/(float)SettingGet(SET_MULE_SPEED);
-    mule->elapsed = 0;
+    Stack *stack = &farm->stacks[animal->stack];
+    const float speed = (float)SettingGet((animal->card == CARD_MULE) ? SET_MULE_SPEED : SET_RABBIT_SPEED);
+    animal->hopTime = animal->hopLeft = hypotf(x - stack->x, y - stack->y)/speed;
+    animal->elapsed = 0;
     stack->x = x;
     stack->y = y;
-    const int rider = FarmWorkerOn(farm, mule->stack);
+    const int rider = FarmWorkerOn(farm, animal->stack);
     if (rider < 0) return;
     farm->stacks[farm->humans[rider].stack].x = x;
     farm->stacks[farm->humans[rider].stack].y = y;
+}
+
+// Starts or continues a trip to that place, for the stack with this index.
+static void Travel(Farm *farm, Animal *animal, int index, float x, float y)
+{
+    if (!animal->away) {
+        animal->homeX = farm->stacks[animal->stack].x;
+        animal->homeY = farm->stacks[animal->stack].y;
+    }
+    animal->away = true;
+    animal->target = index;
+    animal->targetX = farm->stacks[index].x;
+    animal->targetY = farm->stacks[index].y;
+    HopAnimal(farm, animal, x, y);
+}
+
+// Is what it went to still in the same place?
+static bool TargetStays(const Farm *farm, const Animal *animal)
+{
+    const Stack *stack = &farm->stacks[animal->target];
+    return stack->count > 0 && stack->x == animal->targetX && stack->y == animal->targetY;
 }
 
 // Next to the buildings, or in front of them if that is too far away
@@ -1234,15 +1260,7 @@ static void GoToStorage(Farm *farm, Animal *mule, int index)
         x = buildings->x;
         y = buildings->y;
     }
-    if (!mule->away) {
-        mule->homeX = farm->stacks[mule->stack].x;
-        mule->homeY = farm->stacks[mule->stack].y;
-    }
-    mule->away = true;
-    mule->target = index;
-    mule->targetX = buildings->x;
-    mule->targetY = buildings->y;
-    HopMule(farm, mule, x, y);
+    Travel(farm, mule, index, x, y);
 }
 
 static void AnimalToHand(Farm *farm, Animal *animal)
@@ -1254,6 +1272,20 @@ static void AnimalToHand(Farm *farm, Animal *animal)
     animal->hopLeft = 0;
 }
 
+// Back to where it left, or close to it. On a full board it goes into the hand.
+static void GoHome(Farm *farm, Animal *animal)
+{
+    float x = animal->homeX;
+    float y = animal->homeY;
+    if (FarmFindRoom(farm, &x, &y, BOARD_CARD_HEIGHT, animal->stack)) {
+        animal->away = false;
+        HopAnimal(farm, animal, x, y);
+    } else {
+        AnimalToHand(farm, animal);
+        FreeHumans(farm);
+    }
+}
+
 // With a human on it, a mule goes to every building that has room for what it carries, and then back.
 // Without one it only finishes what it does and goes home.
 static void UpdateMule(Farm *farm, Animal *mule, float seconds)
@@ -1261,9 +1293,7 @@ static void UpdateMule(Farm *farm, Animal *mule, float seconds)
     const int worker = FarmWorkerOn(farm, mule->stack);
     Human *rider = (worker >= 0 && AtWork(&farm->humans[worker])) ? &farm->humans[worker] : NULL;
     if (mule->target >= 0) {
-        const Stack *buildings = &farm->stacks[mule->target];
-        const bool there = StackIsBuildings(buildings) && buildings->x == mule->targetX && buildings->y == mule->targetY;
-        if (there) {
+        if (StackIsBuildings(&farm->stacks[mule->target]) && TargetStays(farm, mule)) {
             mule->elapsed += seconds;
             if (mule->elapsed < (float)SettingGet(SET_UNLOAD_TIME)) return;
             Unload(farm, mule->target, mule->carried, farm->stacks[mule->stack].x, farm->stacks[mule->stack].y);
@@ -1278,22 +1308,14 @@ static void UpdateMule(Farm *farm, Animal *mule, float seconds)
         }
     }
     if (mule->away) {
-        float x = mule->homeX;
-        float y = mule->homeY;
-        if (FarmFindRoom(farm, &x, &y, BOARD_CARD_HEIGHT, mule->stack)) {
-            mule->away = false;
-            HopMule(farm, mule, x, y);
-        } else {
-            AnimalToHand(farm, mule);
-            FreeHumans(farm);
-        }
+        GoHome(farm, mule);
         return;
     }
     if (rider != NULL && !FindWork(farm, rider)) StepAside(farm, rider);
 }
 
 // Every carrot it eats becomes fertilizer, which goes to the hand. Then it eats the next one.
-static void UpdateRabbit(Farm *farm, Animal *rabbit, float seconds)
+static void Digest(Farm *farm, Animal *rabbit, float seconds)
 {
     if (rabbit->digesting > 0) {
         rabbit->digesting = fmaxf(rabbit->digesting - seconds, 0);
@@ -1308,16 +1330,58 @@ static void UpdateRabbit(Farm *farm, Animal *rabbit, float seconds)
     rabbit->digesting = (float)SettingGet(SET_RABBIT_TIME);
 }
 
+// The nearest plot with weeds that nobody else takes care of, or -1
+static int FindWeeds(const Farm *farm, const Animal *rabbit)
+{
+    const Stack *stack = &farm->stacks[rabbit->stack];
+    int nearest = -1;
+    float best = INFINITY;
+    for (int i = 0; i < MAX_STACKS; i++) {
+        const Stack *plot = &farm->stacks[i];
+        if (!StackHasWeeds(plot) || FarmWorkerOn(farm, i) >= 0) continue;
+        bool taken = false;
+        for (int j = 0; j < farm->animalCount; j++) taken |= farm->animals[j].target == i;
+        const float distance = hypotf(plot->x - stack->x, plot->y - stack->y);
+        if (taken || distance >= best) continue;
+        best = distance;
+        nearest = i;
+    }
+    return nearest;
+}
+
+// Hops from weeds to weeds and eats them, also when it is hungry or busy with a carrot. Then it goes home.
+static void UpdateRabbit(Farm *farm, Animal *rabbit, float seconds)
+{
+    if (rabbit->target >= 0) {
+        Stack *plot = &farm->stacks[rabbit->target];
+        if (StackHasWeeds(plot) && TargetStays(farm, rabbit)) {
+            rabbit->elapsed += seconds;
+            if (rabbit->elapsed < (float)SettingGet(SET_WEEDING_TIME)) return;
+            ClearWeeds(farm, plot, CARD_RABBIT);
+            rabbit->sinceMeal = 0;
+        }
+        rabbit->target = -1;
+    }
+    const int next = FindWeeds(farm, rabbit);
+    if (next >= 0) {
+        // On top of the cards of the plot, like a human
+        const Stack *plot = &farm->stacks[next];
+        const int cards = (plot->count < PLOT_CARDS) ? plot->count : PLOT_CARDS - 1;
+        Travel(farm, rabbit, next, plot->x, plot->y + cards*(float)STACK_STEP);
+    } else if (rabbit->away) GoHome(farm, rabbit);
+}
+
 static void UpdateAnimal(Farm *farm, Animal *animal, float seconds)
 {
     animal->sinceMeal = fminf(animal->sinceMeal + seconds, (float)SettingGet(SET_HUNGER_TIME));
     if (animal->stack < 0 || animal->held) return;
+    if (animal->card == CARD_RABBIT) Digest(farm, animal, seconds);
     if (animal->hopLeft > 0) animal->hopLeft = fmaxf(animal->hopLeft - seconds, 0);
     else if (animal->card == CARD_MULE) UpdateMule(farm, animal, seconds);
     else {
         const int worker = FarmWorkerOn(farm, animal->stack);
         if (worker >= 0 && AtWork(&farm->humans[worker])) StepAside(farm, &farm->humans[worker]);
-        UpdateRabbit(farm, animal, seconds);
+        if (FarmWorkerOn(farm, animal->stack) < 0) UpdateRabbit(farm, animal, seconds);
     }
 }
 
@@ -1527,7 +1591,7 @@ int FarmMoveCards(Farm *farm, int index, int first, float x, float y)
             Animal *animal = &farm->animals[FarmAnimalOf(farm, index)];
             animal->away = false;
             animal->target = -1;
-            HopMule(farm, animal, x, y);
+            HopAnimal(farm, animal, x, y);
             animal->hopLeft = 0;
         }
         return index;
