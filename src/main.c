@@ -2250,7 +2250,7 @@ static const char *CardUse(Card card)
         case CARD_SOIL: return "Drag it onto the board to start a plot.";
         case CARD_SUN: return "Stack it on soil to make crops grow faster.";
         case CARD_FERTILIZER: return "Stack it on soil for a bigger harvest.";
-        case CARD_HOE: return "For a farmer, who then also clears weeds.";
+        case CARD_HOE: return "For a farmer, who then clears weeds to plant there.";
         case CARD_AXE: return TextFormat("For a human. +%g wood from every tree.", SettingGet(SET_AXE_WOOD));
         case CARD_BUCKET: return TextFormat("Keeps %g water from a well close to it, for farmers.", SettingGet(SET_BUCKET_STORAGE));
         case CARD_STRAW_HAT: return "Makes a human a farmer, who holds 2 tools.";

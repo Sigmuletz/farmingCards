@@ -491,8 +491,8 @@ static void TestHoe(void)
     farm.humans[0].held = true;
     FarmStackCard(&farm, farmer, CARD_STRAW_HAT);
     CHECK(FarmStackCard(&farm, farmer, CARD_HOE) && farm.humans[0].tools[TOOL_HOE] == 10);
-    FarmStackCard(&farm, farmer, CARD_WHEAT_SEED);
-    for (int i = 0; i < 2; i++) FarmStackCard(&farm, farmer, CARD_WATER);
+    for (int i = 0; i < 2; i++) FarmStackCard(&farm, farmer, CARD_WHEAT_SEED);
+    for (int i = 0; i < 3; i++) FarmStackCard(&farm, farmer, CARD_WATER);
     farm.humans[0].held = false;
 
     const int order[4] = { soil, dry, weeds, ripe };
@@ -502,13 +502,23 @@ static void TestHoe(void)
         if (farm.humans[0].on == order[done]) done++;
         else CHECK(farm.humans[0].on < 0 || (done > 0 && farm.humans[0].on == order[done - 1]));
     }
-    CHECK(done == 4 && !StackHasWeeds(&farm.stacks[weeds]) && farm.crops[CROP_DANDELION] == 51);
+    CHECK(done == 4 && StackSeed(&farm.stacks[weeds]) == CARD_WHEAT_SEED && farm.crops[CROP_DANDELION] == 51);
     CHECK(farm.humans[0].tools[TOOL_HOE] == 9 && farm.toolPlotsUsed[TOOL_HOE] == 1);
     Run(&farm, 10);
 
+    // Without a seed he leaves weeds alone. If you put him there, it doesn't wear the hoe.
+    farm.stacks[weeds].count = farm.stacks[weeds].applied = 1;
+    farm.stacks[weeds].fallow = farm.stacks[ripe].fallow = INFINITY;
+    Run(&farm, 5);
+    CHECK(StackHasWeeds(&farm.stacks[weeds]) && StackHasWeeds(&farm.stacks[ripe]) && farm.humans[0].on < 0);
+    CHECK(FarmRestackCards(&farm, farmer, 0, weeds) == 1);
+    Run(&farm, 4);
+    CHECK(!StackHasWeeds(&farm.stacks[weeds]) && farm.humans[0].tools[TOOL_HOE] == 9);
+
     // The last weeds wear it out, and then he leaves weeds alone again.
     farm.humans[0].tools[TOOL_HOE] = 1;
-    farm.stacks[weeds].fallow = farm.stacks[ripe].fallow = INFINITY;
+    farm.stacks[weeds].fallow = INFINITY;
+    for (int i = 0; i < 2; i++) CHECK(FarmStackCard(&farm, farmer, CARD_CORN_SEED));
     farm.eventCount = 0;
     Run(&farm, 15);
     CHECK(StackHasWeeds(&farm.stacks[weeds]) != StackHasWeeds(&farm.stacks[ripe]) && farm.humans[0].tools[TOOL_HOE] == 0);
@@ -516,8 +526,10 @@ static void TestHoe(void)
 
     // He leaves weeds that a rabbit goes to.
     farm.humans[0].tools[TOOL_HOE] = 5;
+    farm.stacks[weeds].count = farm.stacks[weeds].applied = 1;
     farm.stacks[weeds].fallow = INFINITY;
-    farm.stacks[ripe].fallow = 0;
+    farm.stacks[ripe].count = 0;
+    CHECK(HumanCarries(&farm.humans[0]) == 1);
     farm.animals[farm.animalCount++] = (Animal){ .card = CARD_RABBIT, .stack = -1, .target = weeds, .pen = -1 };
     Run(&farm, 5);
     CHECK(StackHasWeeds(&farm.stacks[weeds]) && farm.humans[0].on < 0);

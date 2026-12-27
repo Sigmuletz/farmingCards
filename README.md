@@ -84,8 +84,8 @@ tools, cherry seeds and acorns. The third costs 60 and adds cows and horses.
 **Tools** are cards. Drop one on a human, who then holds it in the lower part of the
 card. A human holds 1 tool, and a farmer 2. Each lasts for 10 uses.
 
-- **Hoe**: for a farmer, who then plants all free soil first and clears weeds after
-  that.
+- **Hoe**: for a farmer with seeds, who then plants all free soil first and clears weeds
+  after that, to plant there too. Without seeds the farmer leaves weeds alone.
 - **Axe**: gives 1 extra wood from every apple, cherry or oak tree that this human
   harvests. Other crops don't wear it.
 
@@ -94,8 +94,8 @@ water and seeds on a farmer to start planting: the farmer plants and waters the
 nearest plot, then hops on to the next one. Fertilizer you give a farmer goes on these
 plots too. A farmer with nothing to plant or water
 harvests what is ripe. Farmers without a hoe leave weeds and dandelions to you.
-With one, a farmer plants free soil first, then waters, then clears weeds, and harvests
-last. After 10 seconds
+With one, a farmer plants free soil first, then waters, then clears weeds if there are seeds
+left to plant, and harvests last. After 10 seconds
 without work, a farmer rides a mule or horse that carries something to storage, also
 when it isn't full.
 

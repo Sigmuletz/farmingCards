@@ -1120,11 +1120,17 @@ static Card CardToAdd(const Human *human, const Stack *stack)
     return (human->carried[CARD_FERTILIZER] > 0 && !IsFertilized(stack)) ? CARD_FERTILIZER : CARD_NONE;
 }
 
-// Would a farmer go to this plot by himself? He only clears weeds with a hoe.
+// He clears weeds with a hoe to plant there, so not without a seed.
+static bool UsesHoe(const Human *human)
+{
+    return human->farmer && human->tools[TOOL_HOE] > 0 && CarriedSeed(human) != CARD_NONE;
+}
+
+// Would a farmer go to this plot by himself?
 static bool FarmerWants(const Human *human, const Stack *stack)
 {
     if (!StackIsPlot(stack) || stack->applied == 0) return false;
-    if (StackHasWeeds(stack)) return human->tools[TOOL_HOE] > 0;
+    if (StackHasWeeds(stack)) return UsesHoe(human);
     if (StackIsRipe(stack)) return true;
     if (HumanCarries(human) == 0) return false;
     return (StackSeed(stack) != CARD_NONE && StackApplying(stack) != CARD_NONE) || CardToAdd(human, stack) != CARD_NONE;
@@ -1601,7 +1607,7 @@ static void UpdateHuman(Farm *farm, Human *human, float seconds)
             return;
         } else if (StackHasWeeds(stack)) {
             ClearWeeds(farm, stack, CARD_HUMAN);
-            if (human->farmer && human->tools[TOOL_HOE] > 0) WearTool(farm, human, TOOL_HOE);
+            if (UsesHoe(human)) WearTool(farm, human, TOOL_HOE);
         } else HarvestPlot(farm, stack, human);
         human->elapsed = 0;
     }
