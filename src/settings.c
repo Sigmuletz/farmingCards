@@ -38,7 +38,7 @@ static Setting settings[SET_COUNT] = {
     [SET_FARMER_IDLE]    = SETTING("farmerIdle",    "Humans", "Idle time before a farmer empties a mule or horse", "s", 0, 3600, 1, 10),
 
     [SET_BUILD_TIME]     = SETTING("buildTime",     "Recipes", "Time to build",             "s", 0, 600, 0.1, 10),
-    [SET_HAT_TIME]       = SETTING("hatTime",       "Recipes", "Time to make a straw hat or bucket", "s", 0, 600, 0.1, 5),
+    [SET_HAT_TIME]       = SETTING("hatTime",       "Recipes", "Time to make a hat or bucket", "s", 0, 600, 0.1, 5),
     [SET_HAT_WHEAT]      = SETTING("hatWheat",      "Recipes", "Straw hat, wheat",  "", 0, 20, 1, 10),
     [SET_BUCKET_WOOD]    = SETTING("bucketWood",    "Recipes", "Bucket, wood",      "", 0, 20, 1, 5),
     [SET_WAREHOUSE_CORN] = SETTING("warehouseCorn", "Recipes", "Warehouse, corn",   "", 0, 20, 1, 10),
@@ -53,12 +53,19 @@ static Setting settings[SET_COUNT] = {
     [SET_MILL_WOOD]       = SETTING("millWood",       "Recipes", "Mill, wood",       "", 0, 20, 1, 10),
     [SET_MILL_WHEAT]      = SETTING("millWheat",      "Recipes", "Mill, wheat",      "", 0, 20, 1, 5),
     [SET_STABLE_WOOD]     = SETTING("stableWood",     "Recipes", "Stable, wood",     "", 0, 20, 1, 10),
+    [SET_CHEF_FIBER]      = SETTING("chefFiber",      "Recipes", "Chef's hat, fiber", "", 0, 20, 1, 5),
+    [SET_CHEF_FLOUR]      = SETTING("chefFlour",      "Recipes", "Chef's hat, flour", "", 0, 20, 1, 3),
+    [SET_BAKERY_WOOD]     = SETTING("bakeryWood",     "Recipes", "Bakery, wood",      "", 0, 20, 1, 10),
+    [SET_BAKERY_CORN]     = SETTING("bakeryCorn",     "Recipes", "Bakery, corn",      "", 0, 20, 1, 5),
 
-    [SET_APPLE_WOOD_CHANCE]  = SETTING("appleWoodChance",  "Wood and flour", "Apple tree, chance of 1 wood",  "%", 0, 100, 1, 33),
-    [SET_CHERRY_WOOD_CHANCE] = SETTING("cherryWoodChance", "Wood and flour", "Cherry tree, chance of 1 wood", "%", 0, 100, 1, 33),
-    [SET_FLOUR_TIME]  = SETTING("flourTime",  "Wood and flour", "Time to grind 1 flour", "s", 0.1, 600, 0.1, 5),
-    [SET_FLOUR_WHEAT] = SETTING("flourWheat", "Wood and flour", "Wheat for 1 flour",     "", 1, 99, 1, 2),
-    [SET_FLOUR_COINS] = SETTING("flourCoins", "Wood and flour", "Coins for 1 flour",     "", 0, 999, 1, 7),
+    [SET_APPLE_WOOD_CHANCE]  = SETTING("appleWoodChance",  "Wood, flour and bread", "Apple tree, chance of 1 wood",  "%", 0, 100, 1, 33),
+    [SET_CHERRY_WOOD_CHANCE] = SETTING("cherryWoodChance", "Wood, flour and bread", "Cherry tree, chance of 1 wood", "%", 0, 100, 1, 33),
+    [SET_FLOUR_TIME]  = SETTING("flourTime",  "Wood, flour and bread", "Time to grind 1 flour", "s", 0.1, 600, 0.1, 5),
+    [SET_FLOUR_WHEAT] = SETTING("flourWheat", "Wood, flour and bread", "Wheat for 1 flour",     "", 1, 99, 1, 2),
+    [SET_FLOUR_COINS] = SETTING("flourCoins", "Wood, flour and bread", "Coins for 1 flour",     "", 0, 999, 1, 7),
+    [SET_BREAD_TIME]  = SETTING("breadTime",  "Wood, flour and bread", "Time to bake 1 bread", "s", 0.1, 600, 0.1, 5),
+    [SET_BREAD_FLOUR] = SETTING("breadFlour", "Wood, flour and bread", "Flour for 1 bread",    "", 1, 99, 1, 2),
+    [SET_BREAD_COINS] = SETTING("breadCoins", "Wood, flour and bread", "Coins for 1 bread",    "", 0, 999, 1, 20),
 
     [SET_HUNGER_TIME]  = SETTING("hungerTime",  "Animals", "Time until an animal is hungry",         "s", 1, 3600, 1, 180),
     [SET_MULE_CARRIES] = SETTING("muleCarries", "Animals", "Cards a mule carries",                   "", 1, 99, 1, 20),
@@ -77,11 +84,11 @@ static Setting settings[SET_COUNT] = {
 
     [SET_WAREHOUSE_STORAGE] = SETTING("warehouseStorage", "Storage", "Crops a warehouse can hold", "",  0, 9999, 1, 50),
     [SET_VAULT_STORAGE]     = SETTING("vaultStorage",     "Storage", "Seeds a seed vault can hold", "", 0, 9999, 1, 50),
-    [SET_SITE_STORAGE]      = SETTING("siteStorage",      "Storage", "Of each crop, in a mill or stable", "", 1, 999, 1, 20),
+    [SET_SITE_STORAGE]      = SETTING("siteStorage",      "Storage", "Of each crop, in a mill, bakery or stable", "", 1, 999, 1, 20),
     [SET_BUCKET_STORAGE]    = SETTING("bucketStorage",    "Storage", "Water in a bucket", "", 1, 999, 1, 10),
 
     [SET_UPGRADE_1]         = SETTING("upgrade1",        "Market", "First upgrade: carrots, apples, sun", "", 0, 9999, 1, 10),
-    [SET_UPGRADE_2]         = SETTING("upgrade2",        "Market", "Second upgrade: tools, oak and cherry trees", "", 0, 9999, 1, 25),
+    [SET_UPGRADE_2]         = SETTING("upgrade2",        "Market", "Second upgrade: tools, oak and cherry trees, flax", "", 0, 9999, 1, 25),
     [SET_UPGRADE_3]         = SETTING("upgrade3",        "Market", "Third upgrade: cows and horses", "", 0, 9999, 1, 60),
     [SET_SOIL_PRICE]        = SETTING("soilPrice",       "Market", "Soil",                      "", 0, 9999, 1, 3),
     [SET_SUN_PRICE]         = SETTING("sunPrice",        "Market", "Sun",                       "", 0, 9999, 1, 3),
@@ -91,6 +98,7 @@ static Setting settings[SET_COUNT] = {
     [SET_APPLE_SEED_PRICE]  = SETTING("appleSeedPrice",  "Market", "Apple seed",                "", 0, 9999, 1, 15),
     [SET_CHERRY_SEED_PRICE] = SETTING("cherrySeedPrice", "Market", "Cherry seed",               "", 0, 9999, 1, 20),
     [SET_ACORN_PRICE]       = SETTING("acornPrice",      "Market", "Acorn",                     "", 0, 9999, 1, 10),
+    [SET_FLAX_SEED_PRICE]   = SETTING("flaxSeedPrice",   "Market", "Flax seed",                 "", 0, 9999, 1, 5),
     [SET_HOE_COINS]          = SETTING("hoeCoins",         "Market", "Hoe",          "", 0, 9999, 1, 10),
     [SET_AXE_COINS]          = SETTING("axeCoins",         "Market", "Axe",          "", 0, 9999, 1, 10),
     [SET_COW_PRICE]          = SETTING("cowPrice",         "Market", "Cow",          "", 0, 9999, 1, 40),
@@ -153,6 +161,15 @@ static Setting settings[SET_COUNT] = {
     [SET_OAK_START_SEEDS] = SETTING("oakStartSeeds", "Oak", "Acorns on a new farm", "", 0, 256, 1, 0),
     [SET_OAK_COINS]       = SETTING("oakCoins",      "Oak", "Coins for 1 wood", "", 0, 999, 1, 4),
     [SET_OAK_SEED_COINS]  = SETTING("oakSeedCoins",  "Oak", "Coins for 1 acorn", "", 0, 999, 1, 4),
+
+    [SET_FLAX_GROW_TIME] = SETTING("flaxGrowTime", "Flax", "Time to mature", "s", 0.1, 3600, 0.1, 20),
+    [SET_FLAX_TWO_SEEDS_CHANCE]   = SETTING("flaxTwoSeedsChance",   "Flax", "Chance of 2 seeds", "%", 0, 100, 1, 33),
+    [SET_FLAX_THREE_SEEDS_CHANCE] = SETTING("flaxThreeSeedsChance", "Flax", "Chance of 3 seeds", "%", 0, 100, 1, 15),
+    [SET_FLAX_YIELD]       = SETTING("flaxYield",      "Flax", "Least fiber per harvest", "", 0, 99, 1, 1),
+    [SET_FLAX_MOST_YIELD]  = SETTING("flaxMostYield",  "Flax", "Most fiber per harvest",  "", 0, 99, 1, 2),
+    [SET_FLAX_START_SEEDS] = SETTING("flaxStartSeeds", "Flax", "Seeds on a new farm", "", 0, 256, 1, 0),
+    [SET_FLAX_COINS]       = SETTING("flaxCoins",      "Flax", "Coins for 1 fiber", "", 0, 999, 1, 3),
+    [SET_FLAX_SEED_COINS]  = SETTING("flaxSeedCoins",  "Flax", "Coins for 1 flax seed", "", 0, 999, 1, 2),
 };
 
 const Setting *SettingInfo(int id)

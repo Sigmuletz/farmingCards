@@ -60,11 +60,13 @@ empty grass to move the view, or hold a card at the edge of the view.
 | Cherry | 45 seconds | 4 to 8 cherries, and a 33% chance of 1 wood |
 | Oak, from an acorn | 40 seconds | 2 to 4 wood |
 
+**Flax** is ripe in 20 seconds and gives 1 or 2 fiber.
+
 A human who is done steps aside and waits for you on the board.
 
 **The market** starts with wheat seeds, corn seeds and soil. The first upgrade costs
 10 coins and adds carrots, apples and sun. The second costs 25 and adds
-tools, cherry seeds and acorns. The third costs 60 and adds cows and horses.
+tools, cherry seeds, acorns and flax seeds. The third costs 60 and adds cows and horses.
 
 **Recipes.** Pile up the cards on the board, then put a human on the pile.
 
@@ -80,6 +82,8 @@ tools, cherry seeds and acorns. The third costs 60 and adds cows and horses.
 | Rabbit | 10 carrots | Eats weeds, and turns carrots into fertilizer |
 | Mill | 5 wheat, 10 wood | Grinds wheat into flour |
 | Stable | 10 wood | An enclosure for 2 cows or horses |
+| Bakery | 10 wood, 5 corn | A cook bakes flour into bread |
+| Chef's hat | 5 fiber, 3 flour | Makes a human a cook |
 
 **Tools** are cards. Drop one on a human, who then holds it in the lower part of the
 card. A human holds 1 tool, and a farmer 2. Each lasts for 10 uses.
@@ -128,6 +132,11 @@ put on it takes the water, or pours in what the human carries.
 
 **The mill** keeps up to 20 wheat. A human on it grinds 2 wheat into 1 flour in 5
 seconds, until the wheat runs out. Flour gives 7 coins.
+
+**The bakery** keeps up to 20 flour. Drop a chef's hat on a human to make a cook, the only
+one who can bake. A cook goes to a bakery without help when there is flour in it, and bakes
+2 flour into 1 bread in 5 seconds. Bread is worth 20 coins. A human wears 1 hat, so a farmer
+can't be a cook too.
 
 **The stable** has a fenced enclosure with 2 places. A cow costs 40 coins and a horse
 60, and each needs its own place. Drop corn and carrots on the stable, up to 20 of

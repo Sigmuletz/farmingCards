@@ -1027,6 +1027,60 @@ static void TestTrees(void)
     CHECK(CropSetting(CROP_WOOD, SET_WHEAT_YIELD) == SET_OAK_YIELD && SET_WHEAT_SEED_PRICE + CROP_WOOD == SET_ACORN_PRICE);
 }
 
+// Flax gives fiber, a chef's hat makes a cook, and only a cook bakes flour into bread.
+static void TestBakery(void)
+{
+    Farm farm;
+    Rich(&farm);
+    CHECK(CropCard(CROP_FIBER) == CARD_FIBER && CardCrop(CARD_FLAX_SEED) == CROP_FIBER && CropCard(CROP_BREAD) == CARD_BREAD);
+    CHECK(CropSetting(CROP_FIBER, SET_WHEAT_YIELD) == SET_FLAX_YIELD && SET_WHEAT_SEED_PRICE + CROP_FIBER == SET_FLAX_SEED_PRICE);
+    CHECK(MarketLevel(CARD_FLAX_SEED) == 2 && MarketLevel(CARD_FIBER) < 0 && CardCoins(CARD_BREAD) == 20 && CardCoins(CARD_FIBER) == 3);
+
+    const int plot = AddSoil(&farm, 600, 400);
+    CHECK(FarmStackCard(&farm, plot, CARD_FLAX_SEED) && FarmStackCard(&farm, plot, CARD_WATER) && FarmStackCard(&farm, plot, CARD_HUMAN));
+    Run(&farm, 23);
+    CHECK(StackIsRipe(&farm.stacks[plot]));
+    const int human = farm.humans[0].stack;
+    farm.humans[0].tools[TOOL_AXE] = 5;
+    FarmRestackCards(&farm, human, 0, plot);
+    Run(&farm, 1.1f);
+    CHECK(farm.crops[CROP_FIBER] >= 51 && farm.crops[CROP_FIBER] <= 52 && farm.seeds[CROP_FIBER] >= 50 && farm.humans[0].tools[TOOL_AXE] == 5);
+    farm.crops[CROP_FIBER] = 50;
+
+    const int bakery = Pile(&farm, 0, 0, CARD_WOOD, 10);
+    for (int i = 0; i < 5; i++) FarmStackCard(&farm, bakery, CARD_CORN);
+    CHECK(StackRecipe(&farm.stacks[bakery]) == CARD_BAKERY && FarmRestackCards(&farm, human, 0, bakery) == 1);
+    Run(&farm, 10.1f);
+    CHECK(farm.stacks[bakery].cards[0] == CARD_BAKERY && farm.crops[CROP_WOOD] == 40 && farm.crops[CROP_CORN] == 45);
+
+    // A human can bring flour, but doesn't bake.
+    CHECK(FarmStackCard(&farm, bakery, CARD_FLOUR) && FarmStackCard(&farm, bakery, CARD_FLOUR) && !FarmStackCard(&farm, bakery, CARD_WHEAT));
+    CHECK(FarmCheckRestack(&farm, human, 0, bakery) != NULL && FarmStackCard(&farm, human, CARD_FLOUR));
+    CHECK(FarmRestackCards(&farm, human, 0, bakery) == 1 && HumanCarries(&farm.humans[0]) == 0);
+    Run(&farm, 10);
+    CHECK(farm.stacks[bakery].buildings[0].stored[CROP_FLOUR] == 3 && farm.crops[CROP_BREAD] == 50 && farm.humans[0].on < 0);
+
+    const int hat = Pile(&farm, 300, 0, CARD_FIBER, 5);
+    for (int i = 0; i < 3; i++) FarmStackCard(&farm, hat, CARD_FLOUR);
+    CHECK(StackRecipe(&farm.stacks[hat]) == CARD_CHEF_HAT && FarmRestackCards(&farm, human, 0, hat) == 1);
+    Run(&farm, 5.1f);
+    CHECK(farm.stacks[hat].cards[0] == CARD_CHEF_HAT && farm.items[CARD_CHEF_HAT] == 1 && farm.crops[CROP_FIBER] == 45 && farm.crops[CROP_FLOUR] == 47);
+
+    // The cook goes to the bakery without help, and leaves when there isn't enough flour.
+    farm.eventCount = 0;
+    CHECK(FarmRestackCards(&farm, hat, 0, human) == 1 && farm.humans[0].cook && farm.stacks[human].cards[0] == CARD_COOK);
+    CHECK(!FarmStackCard(&farm, human, CARD_STRAW_HAT) && HumanToolSlots(&farm.humans[0]) == 1);
+    Run(&farm, 15);
+    CHECK(farm.crops[CROP_BREAD] == 51 && farm.crops[CROP_FLOUR] == 45 && farm.stacks[bakery].buildings[0].stored[CROP_FLOUR] == 1);
+    CHECK(farm.humans[0].on < 0 && farm.eventCount == 1 && farm.events[0].type == EVENT_FOOD && farm.events[0].harvest.crop == CROP_BREAD);
+    FarmStackCard(&farm, bakery, CARD_FLOUR);
+    Run(&farm, 8);
+    CHECK(farm.crops[CROP_BREAD] == 52 && farm.crops[CROP_FLOUR] == 43);
+
+    // In the hand it is a cook too.
+    CHECK(FarmTakeCards(&farm, human, 0) && FarmInHand(&farm, CARD_COOK) == 1 && FarmInHand(&farm, CARD_HUMAN) == 0 && FarmPlaceCard(&farm, 400, 200, CARD_COOK) >= 0);
+}
+
 static void TestMill(void)
 {
     Farm farm;
@@ -1046,7 +1100,7 @@ static void TestMill(void)
     CHECK(FarmRestackCards(&farm, human, 0, mill) == 1);
     farm.eventCount = 0;
     Run(&farm, 5.1f);
-    CHECK(farm.crops[CROP_FLOUR] == 51 && farm.crops[CROP_WHEAT] == 43 && farm.events[0].type == EVENT_FLOUR && IsAt(&farm, 0, mill));
+    CHECK(farm.crops[CROP_FLOUR] == 51 && farm.crops[CROP_WHEAT] == 43 && farm.events[0].type == EVENT_FOOD && IsAt(&farm, 0, mill));
     Run(&farm, 6);
     CHECK(farm.crops[CROP_FLOUR] == 52 && farm.humans[0].on < 0 && farm.stacks[mill].buildings[0].stored[CROP_WHEAT] == 1);
     CHECK(CardCoins(CARD_FLOUR) == 7 && FarmInHand(&farm, CARD_WHEAT) == 40);
@@ -1513,6 +1567,7 @@ int main(void)
     TestCarrying();
     TestTrees();
     TestMill();
+    TestBakery();
     TestStable();
     TestCow();
     TestHorse();
