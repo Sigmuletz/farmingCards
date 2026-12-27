@@ -75,6 +75,7 @@ static Setting settings[SET_COUNT] = {
     [SET_WAREHOUSE_STORAGE] = SETTING("warehouseStorage", "Storage", "Crops a warehouse can hold", "",  0, 9999, 1, 50),
     [SET_VAULT_STORAGE]     = SETTING("vaultStorage",     "Storage", "Seeds a seed vault can hold", "", 0, 9999, 1, 50),
     [SET_SITE_STORAGE]      = SETTING("siteStorage",      "Storage", "Of each crop, in a mill or stable", "", 1, 999, 1, 20),
+    [SET_BUCKET_STORAGE]    = SETTING("bucketStorage",    "Storage", "Water in a bucket", "", 1, 999, 1, 10),
 
     [SET_UPGRADE_1]         = SETTING("upgrade1",        "Market", "First upgrade: carrots, apples, sun", "", 0, 9999, 1, 10),
     [SET_UPGRADE_2]         = SETTING("upgrade2",        "Market", "Second upgrade: tools, oak and cherry trees", "", 0, 9999, 1, 25),
@@ -95,7 +96,6 @@ static Setting settings[SET_COUNT] = {
 
     [SET_TOOL_REACH] = SETTING("toolReach", "Tools", "Plots per action",              "", 1, 64, 1, 4),
     [SET_TOOL_PLOTS] = SETTING("toolPlots", "Tools", "Plots or trips before a tool wears out", "", 1, 9999, 1, 20),
-    [SET_BUCKET_WATER] = SETTING("bucketWater", "Tools", "Water per trip with a bucket", "", 1, 99, 1, 3),
 
     [SET_WHEAT_GROW_TIME]   = SETTING("wheatGrowTime",   "Wheat", "Time to mature",           "s", 0.1, 3600, 0.1, 10),
     [SET_WHEAT_TWO_SEEDS_CHANCE]   = SETTING("wheatTwoSeedsChance",   "Wheat", "Chance of 2 seeds", "%", 0, 100, 1, 33),

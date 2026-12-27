@@ -70,7 +70,7 @@ tools, cherry seeds and acorns. The third costs 60 and adds cows and horses.
 | Makes | From | What it does |
 | --- | --- | --- |
 | Straw hat | 10 wheat | Makes a human a farmer |
-| Bucket | 5 wood | Fetches 3 water at once from the well |
+| Bucket | 5 wood | Keeps 10 water for farmers |
 | Warehouse | 10 corn | Stores up to 50 crops |
 | Seed vault | 10 wheat, 5 corn | Stores up to 50 seeds |
 | Well | 5 wheat, 5 corn | A second place to fetch water |
@@ -88,7 +88,6 @@ plots.
 - **Watering can**: 1 water card waters 4 plots.
 - **Hoe**: plants 4 plots, and uses 4 seeds.
 - **Sickle**: harvests 4 plots.
-- **Bucket**: a human at the well fetches 3 water at once instead of 1. It lasts for 20 trips.
 
 **Farmers.** Drop a straw hat on a human to make a farmer, who holds 3 tools. Drop
 water and seeds on a farmer to start planting: the farmer plants and waters the
@@ -100,7 +99,10 @@ when it isn't full.
 
 **Carrying.** Every human carries up to 20 cards besides the tools: water,
 fertilizer, seeds and crops. Drop them on the human. Put a human with crops on a
-warehouse to store them.
+warehouse to store them. Mules and horses give nothing to farmers.
+
+**Shaking.** Drag a human, a farmer, an animal or a bucket and shake it, and it drops all its cards
+in piles on the board. This also works when it is hungry. Tools stay in its hands.
 
 **Mules** carry up to 20 crops and seeds. Keep one next to a field, and everything that is
 harvested there jumps onto it. Without a mule the harvest goes to your hand. A
@@ -115,6 +117,12 @@ rabbit keeps up to 5 more carrots and eats them one after the other. Stack ferti
 soil at any time before the crop is ripe, and put a human on it. Each plot takes 1 per
 harvest.
 
+**A bucket** next to a well catches the water that is fetched there, up to 10. When a
+planted plot needs water and a farmer has none, the farmer hops to the nearest bucket and
+takes as much as the plots need. Farmers take water from nowhere else by themselves. You
+can put the bucket next to a field, drop water on it, or shake it to empty it. A human you
+put on it takes the water, or pours in what the human carries.
+
 **The mill** keeps up to 20 wheat. A human on it grinds 2 wheat into 1 flour in 5
 seconds, until the wheat runs out. Flour gives 7 coins.
 
@@ -124,12 +132,11 @@ each, and the animals inside eat by themselves. Dragging the stable moves them a
 
 - **Cows** turn 1 corn into 2 fertilizer in 30 seconds. They always stay in an enclosure.
 - **Horses** work like mules, but are faster and carry 30 cards. They also carry wood,
-  which mules don't, and water and fertilizer. Next to a field, a horse picks up water and
-  fertilizer that is made close to it, up to half of its load. Farmers take the water,
-  fertilizer and seeds they need from it. Drop a horse on a free place to bring it back.
+  which mules don't, and water and fertilizer. Drop a horse
+  on a free place to bring it back.
 
 **Hunger.** Animals get hungry 3 minutes after they ate. A hungry mule or horse stops
-working until you feed it, but it never dies. Drop a carrot on an animal, or put a human
+working until you feed it, but it never dies. Hungry animals jump now and then. Drop a carrot on an animal, or put a human
 who carries carrots on it. A mule eats when the bar on its card is half empty. Humans don't get hungry.
 
 **Storage.** Drop crops on a warehouse and seeds on a seed vault. **Shift-drag** the

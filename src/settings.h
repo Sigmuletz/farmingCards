@@ -64,6 +64,7 @@ typedef enum {
     SET_WAREHOUSE_STORAGE,
     SET_VAULT_STORAGE,
     SET_SITE_STORAGE,
+    SET_BUCKET_STORAGE,
     // Market prices
     SET_UPGRADE_1,
     SET_UPGRADE_2,
@@ -83,7 +84,6 @@ typedef enum {
     SET_HORSE_PRICE,
     SET_TOOL_REACH,
     SET_TOOL_PLOTS,
-    SET_BUCKET_WATER,
     // The settings of each crop are in the same order, see CropSetting().
     SET_WHEAT_GROW_TIME,
     SET_WHEAT_TWO_SEEDS_CHANCE,

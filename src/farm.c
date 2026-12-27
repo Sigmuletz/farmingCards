@@ -22,7 +22,7 @@ bool IsCropCard(Card card)
 
 bool IsToolCard(Card card)
 {
-    return card >= CARD_WATERING_CAN && card <= CARD_BUCKET;
+    return card >= CARD_WATERING_CAN && card <= CARD_SICKLE;
 }
 
 bool IsHumanCard(Card card)
@@ -584,27 +584,34 @@ int BuildingStorage(Card building)
     return (int)SettingGet((building == CARD_SEED_VAULT) ? SET_VAULT_STORAGE : SET_WAREHOUSE_STORAGE);
 }
 
-// A mill keeps wheat to grind, and a stable keeps food for its animals.
+// A bucket keeps water, a mill wheat to grind, and a stable food for its animals.
 static bool SiteTakes(Card site, Card card)
 {
+    if (site == CARD_BUCKET) return card == CARD_WATER;
     if (site == CARD_MILL) return card == CARD_WHEAT;
     return site == CARD_STABLE && (card == CARD_CORN || card == CARD_CARROT);
+}
+
+// Where a bucket, mill or stable keeps cards of this type
+static int SitePlace(Card card)
+{
+    return (card == CARD_WATER) ? 0 : (int)CardCrop(card);
 }
 
 static int SiteRoom(const Stack *stack, Card card)
 {
     if (stack->count == 0 || !SiteTakes(stack->cards[0], card)) return 0;
-    const int room = (int)SettingGet(SET_SITE_STORAGE) - stack->buildings[0].stored[CardCrop(card)];
+    const int room = (int)SettingGet((card == CARD_WATER) ? SET_BUCKET_STORAGE : SET_SITE_STORAGE) - stack->buildings[0].stored[SitePlace(card)];
     return (room > 0) ? room : 0;
 }
 
-// Cards of this type in all mills and stables
+// Cards of this type in all buckets, mills and stables
 static int InSites(const Farm *farm, Card card)
 {
     int count = 0;
     for (int i = 0; i < MAX_STACKS; i++) {
         const Stack *stack = &farm->stacks[i];
-        if (stack->count > 0 && SiteTakes(stack->cards[0], card)) count += stack->buildings[0].stored[CardCrop(card)];
+        if (stack->count > 0 && SiteTakes(stack->cards[0], card)) count += stack->buildings[0].stored[SitePlace(card)];
     }
     return count;
 }
@@ -1192,36 +1199,65 @@ static bool IsNearPlots(const Farm *farm, const Animal *animal, const bool plots
     return DistanceToPlots(farm, &farm->stacks[animal->stack], plots) <= (float)SettingGet(SET_MULE_REACH);
 }
 
-// A horse brings water, fertilizer and seeds to farmers: one who has none left gets some for the plots near the horse.
-static void Restock(Farm *farm, Human *human)
+static void TakeWater(Human *human, Stack *bucket, int count)
 {
-    const Stack *stack = &farm->stacks[human->stack];
-    for (int i = 0; i < farm->animalCount; i++) {
-        Animal *horse = &farm->animals[i];
-        if (horse->card != CARD_HORSE || !CanLoad(horse)) continue;
-        for (Card card = CARD_WHEAT_SEED; card <= CARD_FERTILIZER; card++) {
-            if (!IsSupply(card) || horse->carried[card] == 0 || human->carried[card] > 0) continue;
-            if (IsSeedCard(card) && CarriedSeed(human) != CARD_NONE) continue;
-            // As if he had nothing else, which plots would need it?
-            Human trial = { 0 };
-            trial.carried[card] = 1;
-            bool plots[MAX_STACKS];
-            int count = 0;
-            for (int j = 0; j < MAX_STACKS; j++) {
-                plots[j] = StackIsPlot(&farm->stacks[j]) && CardToAdd(&trial, &farm->stacks[j]) == card;
-                count += plots[j];
-            }
-            if (count == 0 || !IsNearPlots(farm, horse, plots)) continue;
-            const int room = (int)SettingGet(SET_FARMER_CARRIES) - HumanCarries(human);
-            if (count > horse->carried[card]) count = horse->carried[card];
-            if (count > room) count = room;
-            if (count <= 0) continue;
-            horse->carried[card] -= count;
-            human->carried[card] += count;
-            AddEvent(farm, (Event){ .type = EVENT_UNLOADED, .x = farm->stacks[horse->stack].x, .y = farm->stacks[horse->stack].y,
-                .card = card, .count = count, .toX = stack->x, .toY = stack->y });
-        }
+    const int room = (int)SettingGet(SET_FARMER_CARRIES) - HumanCarries(human);
+    int *water = &bucket->buildings[0].stored[0];
+    if (count > *water) count = *water;
+    if (count > room) count = room;
+    if (count <= 0) return;
+    *water -= count;
+    human->carried[CARD_WATER] += count;
+}
+
+// The planted plots that only wait for water
+static int CountDryPlots(const Farm *farm)
+{
+    const Human trial = { .carried = { [CARD_WATER] = 1 } };
+    int count = 0;
+    for (int i = 0; i < MAX_STACKS; i++) count += StackIsPlot(&farm->stacks[i]) && CardToAdd(&trial, &farm->stacks[i]) == CARD_WATER;
+    return count;
+}
+
+// Sends a farmer without water to the nearest bucket that has some, if plots need it. Returns false if there is none.
+static bool FindWater(Farm *farm, Human *human)
+{
+    if (human->carried[CARD_WATER] > 0 || !CanCarryMore(human) || CountDryPlots(farm) == 0) return false;
+    Stack *stack = &farm->stacks[human->stack];
+    int nearest = -1;
+    float best = INFINITY;
+    for (int i = 0; i < MAX_STACKS; i++) {
+        const Stack *bucket = &farm->stacks[i];
+        if (bucket->count == 0 || bucket->cards[0] != CARD_BUCKET || bucket->buildings[0].stored[0] == 0 || FarmWorkerOn(farm, i) >= 0) continue;
+        const float distance = hypotf(bucket->x - stack->x, bucket->y - stack->y);
+        if (distance >= best) continue;
+        best = distance;
+        nearest = i;
     }
+    if (nearest < 0) return false;
+    HopTo(human, stack, farm->stacks[nearest].x, farm->stacks[nearest].y, nearest);
+    return true;
+}
+
+// Water from a well goes into the nearest bucket next to it. Without one it stays in the hand.
+static void FillBucket(Farm *farm, const Stack *well)
+{
+    int nearest = -1;
+    float best = (float)SettingGet(SET_MULE_REACH);
+    for (int i = 0; i < MAX_STACKS; i++) {
+        const Stack *bucket = &farm->stacks[i];
+        if (bucket->count == 0 || SiteRoom(bucket, CARD_WATER) == 0) continue;
+        const float right = fmaxf(fabsf(bucket->x - well->x) - BOARD_CARD_WIDTH, 0);
+        const float down = fmaxf(fabsf(bucket->y - well->y) - BOARD_CARD_HEIGHT, 0);
+        const float distance = hypotf(right, down);
+        if (distance > best) continue;
+        best = distance;
+        nearest = i;
+    }
+    if (nearest < 0) return;
+    Stack *bucket = &farm->stacks[nearest];
+    bucket->buildings[0].stored[0]++;
+    AddEvent(farm, (Event){ .type = EVENT_LOADED, .x = well->x, .y = well->y, .card = CARD_WATER, .count = 1, .toX = bucket->x, .toY = bucket->y });
 }
 
 // Sends a farmer to the nearest plot that needs him. Planting and watering go before harvesting. Returns false if there is none.
@@ -1229,7 +1265,6 @@ static bool FindWork(Farm *farm, Human *human)
 {
     if (FindMule(farm, human, false)) return true;
     if (!human->farmer || human->held || human->stack < 0) return false;
-    Restock(farm, human);
     Stack *stack = &farm->stacks[human->stack];
     int nearest = -1;
     float best = INFINITY;
@@ -1244,6 +1279,7 @@ static bool FindWork(Farm *farm, Human *human)
         nearest = i;
         harvests = ripe;
     }
+    if (harvests && FindWater(farm, human)) return true;
     if (nearest < 0) return false;
     HopTo(human, stack, farm->stacks[nearest].x, farm->stacks[nearest].y, nearest);
     return true;
@@ -1257,10 +1293,10 @@ static bool CarriesFor(const Human *human, const Stack *buildings)
     return false;
 }
 
-// Can he bring wheat to this mill, or food to this stable?
+// Can he bring water to this bucket, wheat to this mill, or food to this stable?
 static bool BringsTo(const Human *human, const Stack *site)
 {
-    for (Card card = CARD_WHEAT; card <= CARD_FLOUR; card++)
+    for (Card card = CARD_WATER; card <= CARD_FLOUR; card++)
         if (human->carried[card] > 0 && SiteRoom(site, card) > 0) return true;
     return false;
 }
@@ -1304,6 +1340,11 @@ static const char *CheckWork(const Farm *farm, const Human *human, int index)
     if (StackIsBuildings(stack)) return CarriesFor(human, stack) ? NULL : "Nobody has to work here";
     if (stack->cards[0] == CARD_WELL) return NULL;
     if (stack->cards[0] == CARD_HOUSE) return "Everyone here has moved in";
+    if (stack->cards[0] == CARD_BUCKET) {
+        if (BringsTo(human, stack)) return NULL;
+        if (stack->buildings[0].stored[0] == 0) return "The bucket is empty";
+        return CanCarryMore(human) ? NULL : "This human can't carry more";
+    }
     if (stack->cards[0] == CARD_MILL) return (CanGrind(stack) || BringsTo(human, stack)) ? NULL : "Put wheat in the mill first";
     if (stack->cards[0] == CARD_STABLE) return BringsTo(human, stack) ? NULL : "Nobody has to work here";
     if (StackIsPlot(stack)) {
@@ -1351,24 +1392,6 @@ static int LoadMule(Farm *farm, Animal *mule, Card card, int count, float x, flo
     return count;
 }
 
-// Water and fertilizer that was made next to a horse jumps onto it, if it stands near a plot. They take at most half
-// of its room, so it can still carry the harvest.
-static void LoadSupply(Farm *farm, Card card, int count, float x, float y)
-{
-    bool plots[MAX_STACKS];
-    for (int i = 0; i < MAX_STACKS; i++) plots[i] = StackIsPlot(&farm->stacks[i]);
-    for (int i = 0; i < farm->animalCount; i++) {
-        Animal *horse = &farm->animals[i];
-        if (horse->card != CARD_HORSE || !CanLoad(horse) || !IsNearPlots(farm, horse, plots)) continue;
-        const Stack *stack = &farm->stacks[horse->stack];
-        const float right = fmaxf(fabsf(stack->x - x) - BOARD_CARD_WIDTH, 0);
-        const float down = fmaxf(fabsf(stack->y - y) - BOARD_CARD_HEIGHT, 0);
-        if (hypotf(right, down) > (float)SettingGet(SET_MULE_REACH)) continue;
-        const int room = AnimalHolds(horse)/2 - horse->carried[CARD_WATER] - horse->carried[CARD_FERTILIZER];
-        count -= LoadMule(farm, horse, card, (count < room) ? count : room, x, y);
-    }
-}
-
 // He feeds the animal, a rabbit or cow as much as it takes, and hands the crops he carries to a mule or horse. See UpdateMule for the trip.
 static void Mount(Farm *farm, Human *human, Animal *animal)
 {
@@ -1402,13 +1425,15 @@ static void SendTo(Farm *farm, Human *human, int index)
         return;
     }
     if (IsSiteCard(target->cards[0])) {
-        for (Card card = CARD_WHEAT; card <= CARD_FLOUR; card++) {
+        const bool brings = BringsTo(human, target);
+        for (Card card = CARD_WATER; card <= CARD_FLOUR; card++) {
             const int room = SiteRoom(target, card);
             const int part = (room < human->carried[card]) ? room : human->carried[card];
             if (part == 0) continue;
-            target->buildings[0].stored[CardCrop(card)] += part;
+            target->buildings[0].stored[SitePlace(card)] += part;
             human->carried[card] -= part;
         }
+        if (target->cards[0] == CARD_BUCKET && !brings) TakeWater(human, target, (int)SettingGet(SET_BUCKET_STORAGE));
         if (target->cards[0] != CARD_WELL && !CanGrind(target)) StepAside(farm, human);
         return;
     }
@@ -1452,7 +1477,7 @@ static void Make(Farm *farm, int index, Card card)
     Stack *stack = &farm->stacks[index];
     for (int i = 0; i < stack->count; i++) farm->crops[CardCrop(stack->cards[i])]--;
     *stack = (Stack){ .x = stack->x, .y = stack->y, .cards = { card }, .count = 1 };
-    if (card == CARD_STRAW_HAT || card == CARD_BUCKET) farm->items[card]++;
+    if (card == CARD_STRAW_HAT) farm->items[card]++;
     if (IsAnimalCard(card)) farm->animals[farm->animalCount++] = (Animal){ .card = card, .stack = index, .target = -1, .pen = -1 };
     Settle(farm, index);        // A stable is wider than the pile
     AddEvent(farm, (Event){ .type = EVENT_MADE, .x = stack->x, .y = stack->y, .card = card });
@@ -1497,6 +1522,11 @@ static void UpdateHuman(Farm *farm, Human *human, float seconds)
     const int index = human->on;
     Stack *stack = &farm->stacks[index];
     if (StackIsAnimal(stack)) return;       // See UpdateMule
+    if (stack->cards[0] == CARD_BUCKET) {
+        TakeWater(human, stack, CountDryPlots(farm));
+        StepAside(farm, human);
+        return;
+    }
     const Card recipe = StackRecipe(stack);
     if (recipe != human->making) human->elapsed = 0;    // The pile changed
     human->making = recipe;
@@ -1517,12 +1547,9 @@ static void UpdateHuman(Farm *farm, Human *human, float seconds)
             Grind(farm, stack);
             if (CanGrind(stack)) return;
         } else if (!plot) {
-            const bool bucket = human->tools[TOOL_BUCKET] > 0;
-            const int water = bucket ? (int)SettingGet(SET_BUCKET_WATER) : 1;
-            farm->items[CARD_WATER] += water;
-            AddEvent(farm, (Event){ .type = EVENT_WATER, .x = stack->x, .y = stack->y, .count = water });
-            LoadSupply(farm, CARD_WATER, water, stack->x, stack->y);
-            if (bucket) WearTool(farm, human, TOOL_BUCKET, 1);
+            farm->items[CARD_WATER]++;
+            AddEvent(farm, (Event){ .type = EVENT_WATER, .x = stack->x, .y = stack->y, .count = 1 });
+            FillBucket(farm, stack);
             return;
         } else if (StackHasWeeds(stack)) ClearWeeds(farm, stack, CARD_HUMAN);
         else {
@@ -1663,7 +1690,6 @@ static void Digest(Farm *farm, Animal *animal, float seconds)
         farm->items[CARD_FERTILIZER] += count;
         const Stack *stack = &farm->stacks[animal->stack];
         AddEvent(farm, (Event){ .type = EVENT_FERTILIZER, .x = stack->x, .y = stack->y, .count = count });
-        LoadSupply(farm, CARD_FERTILIZER, count, stack->x, stack->y);
     }
     int *kept = &animal->carried[AnimalEats(animal->card)];
     if (*kept > 0) (*kept)--;
@@ -1763,6 +1789,7 @@ static const char *CheckSite(const Stack *stack, Card card)
     if (SiteTakes(stack->cards[0], card)) return (SiteRoom(stack, card) > 0) ? NULL : "It is full";
     switch (stack->cards[0]) {
         case CARD_WELL: return "A well needs a human";
+        case CARD_BUCKET: return "A bucket only takes water";
         case CARD_MILL: return "A mill only takes wheat, and a human to grind it";
         case CARD_STABLE: return "A stable only takes corn and carrots, to feed its animals";
         default: return "A house takes no cards";
@@ -1852,7 +1879,7 @@ static void PushCard(Farm *farm, int index, Card card)
         return;
     }
     if (IsSiteCard(stack->cards[0]) && stack->count > 0) {
-        stack->buildings[0].stored[CardCrop(card)]++;
+        stack->buildings[0].stored[SitePlace(card)]++;
         return;
     }
     if (StackIsBuildings(stack) && !IsBuildingCard(card)) {
@@ -1918,6 +1945,36 @@ bool FarmStackCard(Farm *farm, int index, Card card)
     human->stack = own;
     SendTo(farm, human, index);
     return true;
+}
+
+int FarmDropCarried(Farm *farm, int index, float x, float y)
+{
+    if (index < 0 || index >= MAX_STACKS) return 0;
+    const int human = FarmHumanOf(farm, index);
+    const int animal = FarmAnimalOf(farm, index);
+    int water[CARD_COUNT] = { 0 };
+    int *carried = water;
+    if (human >= 0) carried = farm->humans[human].carried;
+    else if (animal >= 0) carried = farm->animals[animal].carried;
+    else if (farm->stacks[index].count > 0 && farm->stacks[index].cards[0] == CARD_BUCKET) {
+        water[CARD_WATER] = farm->stacks[index].buildings[0].stored[0];
+        farm->stacks[index].buildings[0].stored[0] = 0;
+    }
+    const int total = CountCards(carried);
+
+    int left = total;
+    int pile = -1;
+    for (Card card = 0; card < CARD_COUNT; card++) {
+        for (; carried[card] > 0; left--) {
+            if (pile < 0 || farm->stacks[pile].count == MAX_STACK_CARDS) {
+                const int cards = (left < MAX_STACK_CARDS) ? left : MAX_STACK_CARDS;
+                pile = NewStack(farm, x, y, BOARD_CARD_HEIGHT + (cards - 1)*(float)STACK_STEP);
+            }
+            carried[card]--;        // Without a pile it is in the hand now
+            if (pile >= 0) PushCard(farm, pile, card);
+        }
+    }
+    return total;
 }
 
 bool FarmMovePlots(Farm *farm, const bool moving[MAX_STACKS], int index, float x, float y)

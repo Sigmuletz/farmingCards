@@ -61,7 +61,6 @@ typedef enum {
     CARD_WATERING_CAN,  // Tools, in the same order as Tool. A human holds them.
     CARD_HOE,
     CARD_SICKLE,
-    CARD_BUCKET,
     CARD_STRAW_HAT,     // Turns a human into a farmer
     CARD_HUMAN,         // Does all the work
     CARD_FARMER,        // A human with a straw hat
@@ -72,6 +71,7 @@ typedef enum {
     CARD_WAREHOUSE,     // Stores crops
     CARD_SEED_VAULT,    // Stores seeds
     CARD_WELL,          // A human fetches water here
+    CARD_BUCKET,        // Keeps the water of a well next to it. Farmers take what they need out of it.
     CARD_HOUSE,         // Brings 1 more human
     CARD_MILL,          // A human grinds wheat into flour here
     CARD_STABLE,        // Has an enclosure for cows and horses, and keeps their food
@@ -84,19 +84,18 @@ typedef enum {
     TOOL_WATERING_CAN,  // Watering
     TOOL_HOE,           // Planting
     TOOL_SICKLE,        // Harvesting
-    TOOL_BUCKET,        // Fetches more water from a well. It wears out after a number of trips.
     TOOL_COUNT
 } Tool;
 
 // The state of one building card
 typedef struct {
-    int stored[CROP_COUNT]; // Crops in a warehouse or for a mill or stable, or seeds in a seed vault
+    int stored[CROP_COUNT]; // Crops in a warehouse or for a mill or stable, or seeds in a seed vault. The water of a bucket is the first one.
 } Building;
 
 // Cards on top of each other, from the bottom up. What the bottom card is decides what the stack does:
 // - Soil makes it a plot. Seed, water, sun and fertilizer go on it in any order, one of each. A human applies them in turn.
 // - A warehouse or seed vault makes it a stack of buildings.
-// - A well, a house, a mill or a stable stands alone. A mill keeps wheat, and a stable keeps corn and carrots.
+// - A well, a bucket, a house, a mill or a stable stands alone. A bucket keeps water, a mill wheat, and a stable corn and carrots.
 // - A human stands alone. While he works he is on top of another stack, see Human.on.
 // - An animal stands alone too, or in the enclosure of a stable. A human on a mule or horse rides it.
 // - Anything else makes it a loose pile, which only keeps the cards. If it matches a recipe, a human makes something of it.
@@ -106,7 +105,7 @@ typedef struct {
     int count;          // 0 if this place in Farm.stacks is free
     int applied;        // Cards that are finished, from the bottom. The next one is being applied. Only used on a plot.
     float applyElapsed;
-    Building buildings[MAX_STACK_CARDS];    // One for each card of a stack of buildings. A mill or stable uses the first.
+    Building buildings[MAX_STACK_CARDS];    // One for each card of a stack of buildings. A bucket, mill or stable uses the first.
     float growth;       // 0 to 1, when the crop is ripe
     int sunCrops;       // Crops the sun still speeds up, counting the one that is growing
     bool fertilized;    // The next harvest is bigger
@@ -241,6 +240,10 @@ int FarmField(const Farm *farm, int plot, bool field[MAX_STACKS]);  // Marks the
 bool FarmFindPlotRoom(const Farm *farm, float *x, float *y, const bool *moving, int index);
 bool FarmMovePlots(Farm *farm, const bool moving[MAX_STACKS], int index, float x, float y);
 
+// A human, an animal or a bucket drops all the cards that it carries in piles near this place. What doesn't fit on the board goes
+// to the hand. Returns how many cards.
+int FarmDropCarried(Farm *farm, int index, float x, float y);
+
 // Each check returns NULL if it can be done, otherwise the reason it can't.
 const char *FarmCheckHave(const Farm *farm, Card card);                 // Can you play this card from the hand?
 const char *FarmCheckStack(const Farm *farm, int stack, Card card);     // Can it go on this stack?
@@ -316,7 +319,7 @@ bool IsToolCard(Card card);
 bool IsHumanCard(Card card);
 bool IsAnimalCard(Card card);
 bool IsBuildingCard(Card card);         // They stack on each other and store cards
-bool IsSiteCard(Card card);             // It stands alone: a well, a house, a mill or a stable
+bool IsSiteCard(Card card);             // It stands alone: a well, a bucket, a house, a mill or a stable
 Crop CardCrop(Card card);               // Only for the seed and crop cards
 Card CropCard(Crop crop);               // The card of a harvested crop
 int CardCoins(Card card);               // Coins for discarding one
