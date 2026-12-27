@@ -36,11 +36,11 @@ top. Stacks never overlap, so a card dropped too close to one lands beside it.
    no human. Empty soil can go back into your hand.
 3. Buy a **wheat seed** or **corn seed** from the market for 1 coin. Stack it on the
    soil with a water, then put a human on top. Each card takes 1 second to apply.
-4. Wheat and corn are ripe in 10 seconds, carrots in 15 and an apple tree in 30.
+4. Wheat and corn are ripe in 10 seconds, carrots in 15 and trees in 30 to 45.
    Put a human on a ripe plot to harvest it. You get 1 wheat or corn, 2 carrots or
-   2 to 5 apples, and at least 1 seed. The soil stays for the next crop.
+   more from a tree, and at least 1 seed. The soil stays for the next crop.
 5. **Sun** is optional. It makes crops on that plot grow twice as fast, for 3 crops.
-   **Fertilizer** from a rabbit adds 2 crops to the next harvest of that plot.
+   **Fertilizer** from a rabbit or cow adds 2 crops to the next harvest of that plot.
 6. If nothing is planted for 1 minute, **weeds** grow on the soil. A human clears
    them in 2 seconds, with a 50% chance to find a **dandelion**. A rabbit does it by itself.
 7. Drag spare seeds and crops onto the **discard pile** for coins. For cards from
@@ -48,10 +48,19 @@ top. Stacks never overlap, so a card dropped too close to one lands beside it.
    half takes all of that type. If you have nothing left to grow or sell, you get a
    free wheat seed.
 
+**Trees** grow on soil like the other crops, and also give wood.
+
+| Tree | Ripe in | You get |
+| --- | --- | --- |
+| Apple | 30 seconds | 2 to 5 apples, and a 33% chance of 1 wood |
+| Cherry | 45 seconds | 4 to 8 cherries, and a 33% chance of 1 wood |
+| Oak, from an acorn | 40 seconds | 2 to 4 wood |
+
 A human who is done steps aside and waits for you on the board.
 
 **The market** starts with wheat seeds, corn seeds and soil. The first upgrade costs
-10 coins and adds carrots, apples and sun. The second costs 25 and adds tools.
+10 coins and adds carrots, apples and sun. The second costs 25 and adds
+tools, cherry seeds and acorns. The third costs 60 and adds cows and horses.
 
 **Recipes.** Pile up the cards on the board, then put a human on the pile.
 
@@ -64,6 +73,8 @@ A human who is done steps aside and waits for you on the board.
 | House | 10 wheat, 5 apples | Brings 1 more human |
 | Mule | 10 dandelions | Carries up to 20 cards to storage |
 | Rabbit | 10 carrots | Eats weeds, and turns carrots into fertilizer |
+| Mill | 5 wheat, 10 wood | Grinds wheat into flour |
+| Stable | 10 wood | An enclosure for 2 cows or horses |
 
 **Tools** are cards. Drop one on a human, who then holds it in the lower part of the
 card. A human holds 1 tool. When the human waters, plants or harvests a plot, the
@@ -97,8 +108,21 @@ rabbit keeps up to 5 more carrots and eats them one after the other. Stack ferti
 soil at any time before the crop is ripe, and put a human on it. Each plot takes 1 per
 harvest.
 
-**Hunger.** Animals get hungry 3 minutes after they ate. A hungry mule stops working
-until you feed it, but it never dies. Drop a carrot on an animal, or put a human
+**The mill** keeps up to 20 wheat. A human on it grinds 2 wheat into 1 flour in 5
+seconds, until the wheat runs out. Flour gives 7 coins.
+
+**The stable** has a fenced enclosure with 2 places. A cow costs 40 coins and a horse
+60, and each needs its own place. Drop corn and carrots on the stable, up to 20 of
+each, and the animals inside eat by themselves. Dragging the stable moves them along.
+
+- **Cows** turn 1 corn into 2 fertilizer in 30 seconds. They always stay in an enclosure.
+- **Horses** work like mules, but are faster and carry 30 cards. They also carry wood,
+  which mules don't, and water and fertilizer. Next to a field, a horse picks up water and
+  fertilizer that is made close to it, up to half of its load. Farmers take the water,
+  fertilizer and seeds they need from it. Drop a horse on a free place to bring it back.
+
+**Hunger.** Animals get hungry 3 minutes after they ate. A hungry mule or horse stops
+working until you feed it, but it never dies. Drop a carrot on an animal, or put a human
 who carries carrots on it. A mule eats when the bar on its card is half empty. Humans don't get hungry.
 
 **Storage.** Drop crops on a warehouse and seeds on a seed vault. **Shift-drag** the
