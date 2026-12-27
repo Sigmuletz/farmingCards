@@ -193,6 +193,7 @@ typedef struct {
     int items[CARD_COUNT];              // The same for soil, water, sun, fertilizer, tools and straw hats
     int coins;
     int marketLevel;                    // Upgrades bought
+    bool allFree;                       // For testing: the market sells everything for nothing, and FarmGetFree works
     double time;                        // Game seconds since the farm started
     unsigned int random;
     Event events[MAX_EVENTS];           // The screen empties this list by setting eventCount to 0
@@ -297,6 +298,10 @@ bool FarmUpgrade(Farm *farm);
 #define RECIPE_COUNT 10
 extern const Card RECIPES[RECIPE_COUNT];
 int RecipeNeeds(Card makes, Crop crop);
+
+// While allFree is on: what a recipe makes, without the crops and the human. It goes on the board near this place.
+const char *FarmCheckGetFree(const Farm *farm, Card makes);
+int FarmGetFree(Farm *farm, Card makes, float x, float y);      // Returns the new stack, or -1
 
 // Warehouses store crops and seed vaults store seeds, but only what you put in. Stacking a crop or seed on buildings
 // stores it in the highest one that has room. Taking it out brings it back into the hand.

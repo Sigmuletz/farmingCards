@@ -858,6 +858,22 @@ static void PressMarket(int item)
     DealHand(Middle(MarketRect(item)), BOARD_SCALE);
 }
 
+// While everything is free, a click on a recipe puts what it makes in the middle of the view.
+static void PressRecipe(int index)
+{
+    if (!farm.allFree) return;
+    const Card makes = RECIPES[index];
+    const char *problem = FarmCheckGetFree(&farm, makes);
+    const Vector2 middle = ToBoard(Middle(VIEW));
+    const int stack = FarmGetFree(&farm, makes, middle.x - BOARD_CARD_WIDTH/2.0f, middle.y - BOARD_CARD_HEIGHT/2.0f);
+    if (stack < 0) {
+        ShowMessage(problem);
+        return;
+    }
+    const Vector2 from = ToBoard(Middle(RecipeRect(index)));
+    stackShown[stack] = (Vector2){ from.x - BOARD_CARD_WIDTH/2.0f, from.y - BOARD_CARD_HEIGHT/2.0f };
+}
+
 // Shows something you got at a place on the board. What comes quickly after each other adds up.
 static void ShowPopup(int index, const Event *event, Harvest harvest, int cards)
 {
@@ -1250,6 +1266,7 @@ static void HandleInput(void)
         if (hoveredCard >= 0) DragFromHand(hoveredCard, mouse);
         else {
             for (int i = 0; i <= GOODS_COUNT; i++) if (CheckCollisionPointRec(mouse, MarketRect(i))) PressMarket(i);
+            for (int i = 0; i < RECIPE_COUNT; i++) if (CheckCollisionPointRec(mouse, RecipeRect(i))) PressRecipe(i);
             DragFromBoxes(mouse);
         }
     }
@@ -1418,6 +1435,10 @@ static void DrawRecipe(int index)
     DrawTextCentered(CARD_NAMES[makes], area.x + area.width/2, area.y + 5, 10, INK);
     DrawCardPicture(makes, area.x + 20, area.y + 37, 32);
 
+    if (farm.allFree) {
+        DrawTextCentered("Free", area.x + 54, area.y + 32, 10, INK);
+        return;
+    }
     int kinds = 0;
     for (int crop = 0; crop < CROP_COUNT; crop++) kinds += RecipeNeeds(makes, crop) > 0;
     float y = area.y + ((kinds > 1) ? 26 : 37);
@@ -2065,7 +2086,7 @@ static void DrawMarketItem(int item)
 {
     Rectangle area = MarketRect(item);
     const bool upgrade = item == GOODS_COUNT;
-    const bool locked = upgrade ? farm.marketLevel >= MARKET_LEVELS : MarketLevel(GOODS[item]) > farm.marketLevel;
+    const bool locked = upgrade ? farm.marketLevel >= MARKET_LEVELS : (MarketLevel(GOODS[item]) > farm.marketLevel && !farm.allFree);
     const bool usable = (upgrade ? FarmCheckUpgrade(&farm) : FarmCheckBuy(&farm, GOODS[item])) == NULL;
     const bool lifted = usable && dragged == CARD_NONE && CheckCollisionPointRec(GetMousePosition(), area);
     if (lifted) area.y -= 4;
@@ -2383,7 +2404,7 @@ static bool DrawShopStatus(void)
     for (int i = 0; i < RECIPE_COUNT; i++) {
         if (!CheckCollisionPointRec(mouse, RecipeRect(i))) continue;
         DrawStatusLine(0, TextFormat("%s. %s", CARD_NAMES[RECIPES[i]], CardUse(RECIPES[i])), INK);
-        DrawStatusLine(1, "Pile up these cards on the board, then add a human.", INK_SOFT);
+        DrawStatusLine(1, farm.allFree ? "Click to get it for free while Admin is open." : "Pile up these cards on the board, then add a human.", INK_SOFT);
         return true;
     }
     return false;
@@ -2514,7 +2535,9 @@ static void DrawGame(void)
 
 static void NewFarm(void)
 {
+    const bool allFree = farm.allFree;      // The admin panel stays open
     FarmReset(&farm, (unsigned int)time(NULL));
+    farm.allFree = allFree;
     HistoryReset(&history, &farm);
     for (int i = 0; i < POPUP_COUNT; i++) popups[i].age = POPUP_SECONDS;
     coinPopup.age = POPUP_SECONDS;
@@ -2587,6 +2610,12 @@ EMSCRIPTEN_KEEPALIVE double AdminSet(int id, double value)
 EMSCRIPTEN_KEEPALIVE void AdminNewFarm(void)
 {
     NewFarm();
+}
+
+// Everything is free while the panel is open.
+EMSCRIPTEN_KEEPALIVE void AdminOpen(int open)
+{
+    farm.allFree = open != 0;
 }
 
 EMSCRIPTEN_KEEPALIVE void AdminGive(int coins, int cropsOfEach)

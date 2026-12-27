@@ -159,7 +159,8 @@ In the web version, **Admin** opens a panel with every timing and value. Changes
 apply right away and are saved in your browser. To change the defaults for
 everyone, edit the table in `src/settings.c`. A new row there shows up in the
 panel by itself. For testing, a button at the top of the panel adds 50 coins
-and 10 of each crop.
+and 10 of each crop. While the panel is open, everything in the market is free, also what
+is still locked, and a click on a recipe puts what it makes on the board.
 
 **Farm history** in the same panel draws every crop, its seeds and your coins
 over game time. Pick what you own, what you gained in total or what you used in

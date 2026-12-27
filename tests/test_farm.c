@@ -1188,6 +1188,30 @@ static void TestHungryMule(void)
     CHECK(FarmStored(&farm, CARD_CORN) == 19 && AnimalCarries(animal) == 0 && farm.humans[0].on < 0);
 }
 
+// For testing, everything can be free, also what is locked.
+static void TestAllFree(void)
+{
+    Farm farm;
+    FarmReset(&farm, 1);
+    farm.coins = 0;
+    CHECK(!FarmBuy(&farm, CARD_HORSE) && !FarmBuy(&farm, CARD_SICKLE) && FarmGetFree(&farm, CARD_MILL, 100, 100) < 0);
+    farm.allFree = true;
+    CHECK(FarmBuy(&farm, CARD_HORSE) && FarmBuy(&farm, CARD_SICKLE) && farm.coins == 0 && farm.marketLevel == 0);
+    CHECK(FarmInHand(&farm, CARD_HORSE) == 1 && FarmInHand(&farm, CARD_SICKLE) == 1);
+
+    for (int i = 0; i < RECIPE_COUNT; i++) {
+        const int stack = FarmGetFree(&farm, RECIPES[i], 700, 400);
+        CHECK(stack >= 0 && farm.stacks[stack].cards[0] == RECIPES[i]);
+    }
+    CHECK(farm.humanCount == 2 && farm.animalCount == 3 && farm.items[CARD_STRAW_HAT] == 1 && FarmInHand(&farm, CARD_STRAW_HAT) == 0);
+    for (int crop = 0; crop < CROP_COUNT; crop++) CHECK(farm.crops[crop] == 0);
+    for (int i = 0; i < 2*MAX_ANIMALS; i++) FarmGetFree(&farm, CARD_RABBIT, 700, 400);
+    CHECK(farm.animalCount == MAX_ANIMALS && !FarmBuy(&farm, CARD_COW));
+
+    farm.allFree = false;
+    CHECK(!FarmBuy(&farm, CARD_SICKLE) && FarmGetFree(&farm, CARD_MILL, 100, 100) < 0);
+}
+
 // A farmer with nothing to do takes a mule to storage before it is full.
 static void TestIdleFarmer(void)
 {
@@ -1362,6 +1386,7 @@ int main(void)
     TestHorse();
     TestDropCarried();
     TestHungryMule();
+    TestAllFree();
     TestIdleFarmer();
     TestBucket();
     TestSettings();

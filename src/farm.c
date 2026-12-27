@@ -7,6 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define TOO_MANY_ANIMALS "You have all the animals that fit on a farm"
+#define TOO_MANY_HUMANS "You have all the humans that fit on a farm"
+
 const Card RECIPES[RECIPE_COUNT] = { CARD_STRAW_HAT, CARD_BUCKET, CARD_WAREHOUSE, CARD_SEED_VAULT, CARD_WELL, CARD_HOUSE,
     CARD_MULE, CARD_RABBIT, CARD_MILL, CARD_STABLE };
 
@@ -911,7 +914,7 @@ static const char *CheckStables(const Farm *farm)
     if (places == 0) return "Make a stable from 10 wood first";
     for (int i = 0; i < farm->animalCount; i++) places -= LivesInStable(farm->animals[i].card);
     if (places <= 0) return "Your stables are full. Make one more";
-    return (farm->animalCount < MAX_ANIMALS) ? NULL : "You have all the animals that fit on a farm";
+    return (farm->animalCount < MAX_ANIMALS) ? NULL : TOO_MANY_ANIMALS;
 }
 
 // ---------------------------------------------------------------- Fields
@@ -1360,8 +1363,8 @@ static const char *CheckWork(const Farm *farm, const Human *human, int index)
         return (StackIsGrowing(stack)) ? "It is still growing" : "Stack a seed and water here first";
     }
     const Card makes = StackRecipe(stack);
-    if (makes == CARD_HOUSE && farm->humanCount >= MAX_HUMANS) return "You have all the humans that fit on a farm";
-    if (IsAnimalCard(makes) && farm->animalCount >= MAX_ANIMALS) return "You have all the animals that fit on a farm";
+    if (makes == CARD_HOUSE && farm->humanCount >= MAX_HUMANS) return TOO_MANY_HUMANS;
+    if (IsAnimalCard(makes) && farm->animalCount >= MAX_ANIMALS) return TOO_MANY_ANIMALS;
     if (makes == CARD_STABLE && !HasRoomFor(farm, index, makes)) return "A stable needs more room on the board";
     if (makes != CARD_NONE) return NULL;
     for (int i = 0; i < stack->count; i++)
@@ -1487,10 +1490,9 @@ float FarmWorkProgress(const Farm *farm, int index)
 }
 
 // Turns a pile into what the recipe makes, in the same place.
-static void Make(Farm *farm, int index, Card card)
+static void PutMade(Farm *farm, int index, Card card)
 {
     Stack *stack = &farm->stacks[index];
-    for (int i = 0; i < stack->count; i++) farm->crops[CardCrop(stack->cards[i])]--;
     *stack = (Stack){ .x = stack->x, .y = stack->y, .cards = { card }, .count = 1 };
     if (card == CARD_STRAW_HAT) farm->items[card]++;
     if (IsAnimalCard(card)) farm->animals[farm->animalCount++] = (Animal){ .card = card, .stack = index, .target = -1, .pen = -1 };
@@ -1500,6 +1502,13 @@ static void Make(Farm *farm, int index, Card card)
     farm->cardsUsed[card]++;
     AddHuman(farm);
     FarmPlaceCard(farm, stack->x, stack->y + BOARD_CARD_HEIGHT + STACK_GAP, CARD_HUMAN);
+}
+
+static void Make(Farm *farm, int index, Card card)
+{
+    const Stack *stack = &farm->stacks[index];
+    for (int i = 0; i < stack->count; i++) farm->crops[CardCrop(stack->cards[i])]--;
+    PutMade(farm, index, card);
 }
 
 // Only the weeds go. The soil stays, with its water and sun. card is the rabbit that ate them, or CARD_HUMAN.
@@ -2157,6 +2166,7 @@ static bool IsStuck(const Farm *farm)
 int FarmPrice(const Farm *farm, Card card)
 {
     int price = 0;
+    if (farm->allFree) return 0;
     if (card == CARD_SOIL) price = (int)SettingGet(SET_SOIL_PRICE);
     else if (card == CARD_SUN) price = (int)SettingGet(SET_SUN_PRICE);
     else if (IsSeedCard(card)) price = (int)SettingGet(SET_WHEAT_SEED_PRICE + (int)CardCrop(card));
@@ -2169,6 +2179,7 @@ int FarmPrice(const Farm *farm, Card card)
 const char *FarmCheckBuy(const Farm *farm, Card card)
 {
     if (MarketLevel(card) < 0) return "The market doesn't sell this";
+    if (farm->allFree) return (IsAnimalCard(card) && farm->animalCount >= MAX_ANIMALS) ? TOO_MANY_ANIMALS : NULL;
     if (MarketLevel(card) > farm->marketLevel) return "Upgrade the market to unlock this";
     if (IsAnimalCard(card) && CheckStables(farm) != NULL) return CheckStables(farm);
     return (farm->coins >= FarmPrice(farm, card)) ? NULL : "Not enough coins";
@@ -2198,7 +2209,28 @@ bool FarmBuy(Farm *farm, Card card)
 
 int FarmUpgradePrice(const Farm *farm)
 {
-    return (farm->marketLevel < MARKET_LEVELS) ? (int)SettingGet(SET_UPGRADE_1 + farm->marketLevel) : 0;
+    return (farm->marketLevel < MARKET_LEVELS && !farm->allFree) ? (int)SettingGet(SET_UPGRADE_1 + farm->marketLevel) : 0;
+}
+
+const char *FarmCheckGetFree(const Farm *farm, Card makes)
+{
+    if (!farm->allFree) return "Pile up the crops for it";
+    if (makes == CARD_HOUSE && farm->humanCount >= MAX_HUMANS) return TOO_MANY_HUMANS;
+    if (IsAnimalCard(makes) && farm->animalCount >= MAX_ANIMALS) return TOO_MANY_ANIMALS;
+    const Size size = SizeOf(&(Stack){ .cards = { makes }, .count = 1 });
+    float x = 0;
+    float y = 0;
+    return (FreeStack(farm) >= 0 && FindRoom(farm, &x, &y, size, -1)) ? NULL : "There is no room on the board";
+}
+
+int FarmGetFree(Farm *farm, Card makes, float x, float y)
+{
+    if (FarmCheckGetFree(farm, makes) != NULL) return -1;
+    FindRoom(farm, &x, &y, SizeOf(&(Stack){ .cards = { makes }, .count = 1 }), -1);
+    const int index = FreeStack(farm);
+    farm->stacks[index] = (Stack){ .x = x, .y = y };
+    PutMade(farm, index, makes);
+    return index;
 }
 
 const char *FarmCheckUpgrade(const Farm *farm)

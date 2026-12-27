@@ -79,7 +79,7 @@
   </main>
   <aside id="admin" aria-label="Admin" hidden>
     <header><h1>Admin</h1><button id="close-admin" type="button">Close</button></header>
-    <p>Changes apply right away and are saved in this browser. Values you changed are green.</p>
+    <p>Changes apply right away and are saved in this browser. Values you changed are green. While this panel is open, everything in the market is free, and a click on a recipe makes it.</p>
     <div class="actions"><button id="give" type="button">Add 50 coins and 10 of each crop</button></div>
     <details id="history" open>
       <summary>Farm history</summary>
@@ -647,6 +647,7 @@
       el('admin').hidden = !open;
       el('open-admin').hidden = open;
       el('open-admin').setAttribute('aria-expanded', open);
+      Module.ccall('AdminOpen', null, ['number'], [open ? 1 : 0]);
       canvas.focus();
       updateHistory();
     }
