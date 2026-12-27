@@ -29,6 +29,7 @@ ROWS = [
     ("Other cards and coin", (128, 128), ["items/soil", "items/water", "items/sun", "items/straw-hat", "items/coin"]),
     ("Tools", (128, 128), ["tools/watering-can", "tools/hoe", "tools/sickle"]),
     ("People", (128, 128), ["people/human", "people/farmer"]),
+    ("Animals", (128, 128), ["animals/mule", "animals/rabbit"]),
     ("Buildings, finished and half built", (128, 128), ["buildings/market", "buildings/warehouse", "buildings/warehouse-building",
                                                          "buildings/seed-vault", "buildings/seed-vault-building"]),
     ("Other buildings", (128, 128), ["buildings/well", "buildings/house"]),

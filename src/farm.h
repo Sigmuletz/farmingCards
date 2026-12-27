@@ -21,7 +21,8 @@
 
 #define MAX_HUMANS 8
 #define MARKET_LEVELS 2     // How often the market can be upgraded
-#define MAX_EVENTS 16
+#define MAX_ANIMALS 12
+#define MAX_EVENTS 32
 
 typedef enum {
     CROP_WHEAT,
@@ -53,6 +54,8 @@ typedef enum {
     CARD_STRAW_HAT,     // Turns a human into a farmer
     CARD_HUMAN,         // Does all the work
     CARD_FARMER,        // A human with a straw hat
+    CARD_RABBIT,        // Eats carrots
+    CARD_MULE,          // Carries the harvest to where it is stored
     CARD_WAREHOUSE,     // Stores crops
     CARD_SEED_VAULT,    // Stores seeds
     CARD_WELL,          // A human fetches water here
@@ -79,6 +82,7 @@ typedef struct {
 // - A warehouse or seed vault makes it a stack of buildings.
 // - A well or a house stands alone.
 // - A human stands alone. While he works he is on top of another stack, see Human.on.
+// - An animal stands alone too. A human on a mule rides it.
 // - Anything else makes it a loose pile, which only keeps the cards. If it matches a recipe, a human makes something of it.
 typedef struct {
     float x, y;         // Top left corner of the bottom card
@@ -98,11 +102,27 @@ typedef struct {
     bool farmer;
     bool held;                  // The player is dragging him, so he waits
     int tools[TOOL_COUNT];      // Plots left for the tools he holds, 0 for the others
-    int carried[CARD_COUNT];    // A farmer carries water and seeds
+    int carried[CARD_COUNT];    // Water, seeds and crops
     float elapsed;              // Seconds of work on what he does now
     Card making;                // The recipe he works on, or CARD_NONE
     float hopLeft, hopTime;     // Seconds until he arrives, and of the whole trip. x and y are already there.
 } Human;
+
+typedef struct {
+    Card card;                  // CARD_RABBIT or CARD_MULE
+    int stack;                  // Its own card on the board, or -1 in the hand
+    bool held;                  // The player is dragging it, so it waits
+    float sinceMeal;            // Seconds. It is hungry after SET_HUNGER_TIME, and does nothing until it eats.
+    int carried[CARD_COUNT];    // A mule carries crops and seeds
+
+    // The trip of a mule. It takes no room on the board until it goes home.
+    bool away;
+    float homeX, homeY;
+    int target;                 // The buildings it goes to or unloads at, or -1
+    float targetX, targetY;     // Where they were when it left
+    float elapsed;              // Seconds of unloading
+    float hopLeft, hopTime;     // Like those of a human
+} Animal;
 
 // Everything the farm can own
 typedef struct {
@@ -129,21 +149,25 @@ typedef struct {
 } Harvest;
 
 // What happened during an update, for the screen
-typedef enum { EVENT_HARVEST, EVENT_WEEDS, EVENT_WATER, EVENT_MADE, EVENT_WORN } EventType;
+typedef enum { EVENT_HARVEST, EVENT_WEEDS, EVENT_WATER, EVENT_MADE, EVENT_WORN, EVENT_LOADED, EVENT_UNLOADED, EVENT_ATE } EventType;
 
 typedef struct {
     EventType type;
     float x, y;         // On the board
     Harvest harvest;    // For EVENT_HARVEST. For EVENT_WEEDS, yield is the dandelions found.
-    Card card;          // What was made, or the tool that wore out
+    Card card;          // What was made, the tool that wore out, the animal that ate, or what jumps on or off a mule
+    int count;          // How many jump on or off
+    float toX, toY;     // And where to
 } Event;
 
 typedef struct {
     Stack stacks[MAX_STACKS];           // A stack keeps its index for as long as it exists
     Human humans[MAX_HUMANS];
     int humanCount;
-    int seeds[CROP_COUNT];              // Not planted yet: in hand, in loose piles, in seed vaults and with farmers
-    int crops[CROP_COUNT];              // Harvested and not used yet, in hand, in loose piles and in warehouses
+    Animal animals[MAX_ANIMALS];
+    int animalCount;
+    int seeds[CROP_COUNT];              // Not planted yet: in hand, in loose piles, in seed vaults and carried
+    int crops[CROP_COUNT];              // Harvested and not used yet, in hand, in loose piles, in warehouses and carried
     int items[CARD_COUNT];              // The same for soil, water, sun, tools and straw hats
     int coins;
     int marketLevel;                    // Upgrades bought
@@ -166,6 +190,7 @@ bool StackIsPlot(const Stack *stack);
 bool StackIsPile(const Stack *stack);
 bool StackIsBuildings(const Stack *stack);
 bool StackIsHuman(const Stack *stack);
+bool StackIsAnimal(const Stack *stack);
 bool StackIsRipe(const Stack *stack);
 bool StackHasWeeds(const Stack *stack);     // Nothing can be done on this plot until a human clears it
 bool StackHas(const Stack *stack, Card card);
@@ -205,7 +230,7 @@ const char *FarmCheckTake(const Farm *farm, int stack);
 bool FarmTakeCards(Farm *farm, int stack, int first);                       // Back into the hand
 int FarmDiscardCards(Farm *farm, int stack, int first);                     // Returns the coins earned
 
-// Where your cards are. What isn't on the board, stored or with a farmer is in the hand.
+// Where your cards are. What isn't on the board, stored or carried is in the hand.
 int FarmOnBoard(const Farm *farm, Card card);   // Cards of this type in loose piles
 int FarmStored(const Farm *farm, Card card);    // Cards of this type in all buildings
 int FarmInHand(const Farm *farm, Card card);
@@ -214,8 +239,15 @@ int FarmHumanOf(const Farm *farm, int stack);           // Whose card this stack
 int FarmWorkerOn(const Farm *farm, int stack);          // The human who works on this stack or is on his way, or -1
 int FarmHumanInHand(const Farm *farm, Card card, int index);    // Of the humans or farmers in the hand, or -1
 float FarmWorkProgress(const Farm *farm, int human);    // 0 to 1, for what he does now
-int HumanCarries(const Human *human);                   // All water and seeds
+int HumanCarries(const Human *human);                   // All water, seeds and crops
 int HumanToolSlots(const Human *human);
+
+int FarmAnimalOf(const Farm *farm, int stack);          // Whose card this stack is, or -1
+int FarmAnimalInHand(const Farm *farm, Card card, int index);   // Of the animals of this type in the hand, or -1
+bool AnimalIsHungry(const Animal *animal);
+float AnimalFood(const Animal *animal);                 // 1 after a meal, 0 when it is hungry
+int AnimalCarries(const Animal *animal);
+bool MuleIsFull(const Animal *mule);
 
 // The market. Upgrades unlock more cards.
 int MarketLevel(Card card);                             // The upgrades it takes to buy this card, or -1 if it isn't for sale
@@ -227,7 +259,7 @@ const char *FarmCheckUpgrade(const Farm *farm);
 bool FarmUpgrade(Farm *farm);
 
 // Recipes: a pile with exactly these crops
-#define RECIPE_COUNT 5
+#define RECIPE_COUNT 7
 extern const Card RECIPES[RECIPE_COUNT];
 int RecipeNeeds(Card makes, Crop crop);
 
@@ -251,6 +283,7 @@ bool IsSeedCard(Card card);
 bool IsCropCard(Card card);
 bool IsToolCard(Card card);
 bool IsHumanCard(Card card);
+bool IsAnimalCard(Card card);
 bool IsBuildingCard(Card card);         // They stack on each other and store cards
 bool IsSiteCard(Card card);             // A well or a house
 Crop CardCrop(Card card);               // Only for the seed and crop cards
