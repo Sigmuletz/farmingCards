@@ -1193,15 +1193,24 @@ static void TestBucket(void)
     const int *water = &farm.stacks[bucket].buildings[0].stored[0];
     const int human = farm.humans[0].stack;
 
-    // Far from the well it stays empty. Next to the well it fills up, and then the water goes to the hand.
+    // It fills up with 2 cards between it and the well, but not with 3.
+    const float card = BOARD_CARD_WIDTH + STACK_GAP;
+    CHECK(FarmMoveCards(&farm, bucket, 0, farm.stacks[0].x - 4*card, farm.stacks[0].y) == bucket);
     CHECK(FarmRestackCards(&farm, human, 0, 0) == 1);
     Run(&farm, 3.1f);
     CHECK(*water == 0 && FarmInHand(&farm, CARD_WATER) == 51);
-    CHECK(FarmMoveCards(&farm, bucket, 0, farm.stacks[0].x - 80, farm.stacks[0].y) == bucket);
-    Run(&farm, 30);
-    CHECK(*water == 10 && FarmInHand(&farm, CARD_WATER) == 51);
-    Run(&farm, 3);
-    CHECK(*water == 10 && FarmInHand(&farm, CARD_WATER) == 52 && farm.items[CARD_WATER] == 62);
+    CHECK(FarmMoveCards(&farm, bucket, 0, farm.stacks[0].x - 3*card, farm.stacks[0].y) == bucket);
+
+    // After 10 water the human leaves the well.
+    Run(&farm, 24);
+    CHECK(*water == 8 && farm.humans[0].on == 0);
+    Run(&farm, 13);
+    CHECK(*water == 9 && farm.humans[0].on < 0 && farm.items[CARD_WATER] == 60);
+
+    // Sent back, he goes on. A full bucket leaves the water in the hand.
+    CHECK(FarmRestackCards(&farm, human, 0, 0) == 1);
+    Run(&farm, 6.1f);
+    CHECK(*water == 10 && FarmInHand(&farm, CARD_WATER) == 52 && farm.humans[0].on == 0);
 
     // Shaking empties it, and you can put water in it yourself.
     CHECK(FarmCheckStack(&farm, bucket, CARD_WATER) != NULL && FarmCheckStack(&farm, bucket, CARD_CORN) != NULL);

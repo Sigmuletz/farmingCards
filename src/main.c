@@ -914,7 +914,7 @@ static void ReportEvents(void)
             case EVENT_MADE:
                 if (event->card == CARD_HOUSE) ShowGoodMessage("The house is ready, and a new human moved in.");
                 else if (event->card == CARD_STRAW_HAT) ShowGoodMessage("The straw hat is ready. Put it on a human.");
-                else if (event->card == CARD_BUCKET) ShowGoodMessage("The bucket is ready. Put it next to a well.");
+                else if (event->card == CARD_BUCKET) ShowGoodMessage("The bucket is ready. Put it close to a well.");
                 else if (event->card == CARD_MULE) ShowGoodMessage("Your mule is here. Put it next to a field.");
                 else if (event->card == CARD_RABBIT) ShowGoodMessage("Your rabbit is here. Give it carrots for fertilizer.");
                 else if (event->card == CARD_MILL) ShowGoodMessage("The mill is ready. Put wheat in it, then a human.");
@@ -2233,7 +2233,7 @@ static const char *CardUse(Card card)
         case CARD_WATERING_CAN: return "For a human. 1 water card waters more plots.";
         case CARD_HOE: return "For a human. Plants more plots at once.";
         case CARD_SICKLE: return "For a human. Harvests more plots at once.";
-        case CARD_BUCKET: return TextFormat("Keeps %g water from a well next to it, for farmers.", SettingGet(SET_BUCKET_STORAGE));
+        case CARD_BUCKET: return TextFormat("Keeps %g water from a well close to it, for farmers.", SettingGet(SET_BUCKET_STORAGE));
         case CARD_STRAW_HAT: return "Makes a human a farmer, who holds 3 tools.";
         case CARD_HUMAN: return "Drag it onto the well, a plot or a recipe.";
         case CARD_FARMER: return "Plants and harvests without help. Give it water and seeds.";
@@ -2289,7 +2289,7 @@ static const char *SiteNote(int index)
     const Stack *stack = &farm.stacks[index];
     const int *stored = stack->buildings[0].stored;
     switch (stack->cards[0]) {
-        case CARD_WELL: return TextFormat("A human fetches 1 water here every %gs.", SettingGet(SET_WELL_TIME));
+        case CARD_WELL: return TextFormat("A human fetches %g water here, 1 every %gs.", SettingGet(SET_WELL_WATER), SettingGet(SET_WELL_TIME));
         case CARD_BUCKET: return TextFormat("Bucket with %d of %g water.", stored[0], SettingGet(SET_BUCKET_STORAGE));
         case CARD_MILL: return TextFormat("Mill with %d of %g wheat. %g make 1 flour.", stored[CROP_WHEAT], SettingGet(SET_SITE_STORAGE), SettingGet(SET_FLOUR_WHEAT));
         case CARD_STABLE: return TextFormat("Stable with %d corn and %d carrots.", stored[CROP_CORN], stored[CROP_CARROT]);
@@ -2302,7 +2302,7 @@ static const char *SiteHint(int index)
     const Stack *stack = &farm.stacks[index];
     if (stack->cards[0] == CARD_STABLE) return "Its animals eat this. Drop corn or carrots on it.";
     if (stack->cards[0] == CARD_HOUSE || FarmWorkerOn(&farm, index) >= 0) return "Drag it to move it.";
-    if (stack->cards[0] == CARD_BUCKET) return "Next to a well it fills up. Farmers take water out of it.";
+    if (stack->cards[0] == CARD_BUCKET) return TextFormat("Fills up within %g cards of a well. Farmers take water out of it.", SettingGet(SET_WELL_REACH));
     if (stack->cards[0] == CARD_MILL) return "Drop wheat on it, then a human.";
     return "Drag a human onto it.";
 }

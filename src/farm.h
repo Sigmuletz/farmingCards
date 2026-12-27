@@ -114,6 +114,7 @@ typedef struct {
 
 typedef struct {
     int stack;                  // His own card on the board, or -1 in the hand
+    int fetched;                // Water since he came to the well
     int on;                     // The stack he works on, or -1. His card then isn't in the way of others.
     bool farmer;
     bool held;                  // The player is dragging him, so he waits

@@ -31,6 +31,8 @@ static Setting settings[SET_COUNT] = {
     [SET_START_WATER] = SETTING("startWater", "New farm", "Water", "", 0, 256, 1, 0),
 
     [SET_WELL_TIME]      = SETTING("wellTime",      "Humans", "Time to fetch 1 water",         "s", 0.1, 600, 0.1, 3),
+    [SET_WELL_WATER]     = SETTING("wellWater",     "Humans", "Water before a human leaves the well", "", 1, 999, 1, 10),
+    [SET_WELL_REACH]     = SETTING("wellReach",     "Humans", "Most cards between a well and a bucket", "", 0, 20, 1, 2),
     [SET_HOP_SPEED]      = SETTING("hopSpeed",      "Humans", "Hopping speed in pixels per second", "", 10, 5000, 10, 160),
     [SET_FARMER_CARRIES] = SETTING("farmerCarries", "Humans", "Cards a human carries", "", 1, 99, 1, 20),
     [SET_FARMER_IDLE]    = SETTING("farmerIdle",    "Humans", "Idle time before a farmer empties a mule or horse", "s", 0, 3600, 1, 10),

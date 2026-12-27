@@ -1239,16 +1239,16 @@ static bool FindWater(Farm *farm, Human *human)
     return true;
 }
 
-// Water from a well goes into the nearest bucket next to it. Without one it stays in the hand.
+// Water from a well goes into the nearest bucket close to it. Without one it stays in the hand.
 static void FillBucket(Farm *farm, const Stack *well)
 {
     int nearest = -1;
-    float best = (float)SettingGet(SET_MULE_REACH);
+    float best = (float)SettingGet(SET_WELL_REACH) + 0.01f;     // In cards
     for (int i = 0; i < MAX_STACKS; i++) {
         const Stack *bucket = &farm->stacks[i];
         if (bucket->count == 0 || SiteRoom(bucket, CARD_WATER) == 0) continue;
-        const float right = fmaxf(fabsf(bucket->x - well->x) - BOARD_CARD_WIDTH, 0);
-        const float down = fmaxf(fabsf(bucket->y - well->y) - BOARD_CARD_HEIGHT, 0);
+        const float right = fmaxf(fabsf(bucket->x - well->x)/(BOARD_CARD_WIDTH + STACK_GAP) - 1, 0);
+        const float down = fmaxf(fabsf(bucket->y - well->y)/(BOARD_CARD_HEIGHT + STACK_GAP) - 1, 0);
         const float distance = hypotf(right, down);
         if (distance > best) continue;
         best = distance;
@@ -1414,6 +1414,7 @@ static void SendTo(Farm *farm, Human *human, int index)
     farm->stacks[human->stack].y = target->y;
     human->on = index;
     human->hopLeft = human->elapsed = human->idle = 0;
+    human->fetched = 0;
     human->making = CARD_NONE;
     if (StackIsAnimal(target)) {
         Mount(farm, human, &farm->animals[FarmAnimalOf(farm, index)]);
@@ -1550,6 +1551,7 @@ static void UpdateHuman(Farm *farm, Human *human, float seconds)
             farm->items[CARD_WATER]++;
             AddEvent(farm, (Event){ .type = EVENT_WATER, .x = stack->x, .y = stack->y, .count = 1 });
             FillBucket(farm, stack);
+            if (++human->fetched >= (int)SettingGet(SET_WELL_WATER)) StepAside(farm, human);
             return;
         } else if (StackHasWeeds(stack)) ClearWeeds(farm, stack, CARD_HUMAN);
         else {

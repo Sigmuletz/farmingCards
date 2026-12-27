@@ -33,8 +33,8 @@ empty grass to move the view, or hold a card at the edge of the view.
 
 **Farming**
 
-1. Put a human on the **well**. It fetches 1 water every 3 seconds, until you take
-   the human away.
+1. Put a human on the **well**. The human fetches 10 water, 1 every 3 seconds, and
+   then steps aside. Put the human back for more.
 2. Drag **soil** onto the board to start a plot. This is the only thing that needs
    no human. Empty soil can go back into your hand.
 3. Buy a **wheat seed** or **corn seed** from the market for 1 coin. Stack it on the
@@ -117,7 +117,7 @@ rabbit keeps up to 5 more carrots and eats them one after the other. Stack ferti
 soil at any time before the crop is ripe, and put a human on it. Each plot takes 1 per
 harvest.
 
-**A bucket** next to a well catches the water that is fetched there, up to 10. When a
+**A bucket** up to 2 cards away from a well catches the water that is fetched there, up to 10. When a
 planted plot needs water and a farmer has none, the farmer hops to the nearest bucket and
 takes as much as the plots need. Farmers take water from nowhere else by themselves. You
 can put the bucket next to a field, drop water on it, or shake it to empty it. A human you
