@@ -77,13 +77,20 @@ tools, cherry seeds, acorns and flax seeds. The third costs 60 and adds cows and
 | Warehouse | 10 corn | Stores up to 50 crops |
 | Seed vault | 10 wheat, 5 corn | Stores up to 50 seeds |
 | Well | 5 wheat, 5 corn | A second place to fetch water |
-| House | 10 wheat, 5 apples | Brings 1 more human |
+| House | 10 wheat, 5 apples | Brings 1 more human. Houses stack on each other |
 | Mule | 10 dandelions | Carries up to 20 cards to storage |
 | Rabbit | 10 carrots | Eats weeds, and turns carrots into fertilizer |
 | Mill | 5 wheat, 10 wood | Grinds wheat into flour |
 | Stable | 10 wood | An enclosure for 2 cows or horses |
 | Bakery | 10 wood, 5 corn | A cook bakes flour into bread |
 | Chef's hat | 5 fiber, 3 flour | Makes a human a cook |
+| Cloth | 5 fiber | For the hats below. 10 fiber make 2 cloth at once, and so on |
+| Work cap | 5 wood, 2 cloth | Makes a human a carpenter |
+| Sawmill | 15 wood | A carpenter saws wood into boards |
+| Quarry | 5 boards, 5 wood | Humans dig up stone, and miners also find iron |
+| Miner's hat | 2 cloth, 5 stone | Makes a human a miner |
+| Smithy | 5 boards, 10 stone | A blacksmith makes iron tools |
+| Smith's hat | 2 cloth, 5 iron | Makes a human a blacksmith |
 
 **Tools** are cards. Drop one on a human, who then holds it in the lower part of the
 card. A human holds 1 tool, and a farmer 2. Each lasts for 10 uses.
@@ -151,6 +158,18 @@ each, and the animals inside eat by themselves. Dragging the stable moves them a
 cards, but it doesn't walk to storage until it eats. A human who carries a carrot feeds it
 before the trip. Animals never die. Hungry animals jump now and then. Drop a carrot on an animal, or put a human
 who carries carrots on it. A mule eats when the bar on its card is half empty. Humans don't get hungry.
+
+**The crafts** come one after the other. Their recipes are on the second page of recipes.
+
+1. A **carpenter** saws 2 wood into 1 board in a sawmill.
+2. Every human can dig up stone in a **quarry**, 1 in 8 seconds. After 10 digs they leave, so
+   drag them back for more. A **miner** needs 4 seconds, and 1 in 3 digs gives iron instead.
+3. A **blacksmith** turns 3 iron and a hoe or axe into an iron hoe or iron axe in a smithy.
+   Iron tools last for 50 uses.
+
+Drop the wood, iron and tools on the sawmill and the smithy yourself. Carpenters and
+blacksmiths then go there without help. Horses carry wood, boards, stone and iron, but mules
+don't.
 
 **Storage.** Drop crops on a warehouse and seeds on a seed vault. **Shift-drag** the
 building to pull out 5 cards. On its front card you pick the crop by its picture.
