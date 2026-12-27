@@ -48,7 +48,9 @@
 
 #define MAX_FRAME_SECONDS 0.1f  // So a tab that was in the background doesn't jump ahead
 #define POPUP_SECONDS 1.4f
-#define POPUP_COUNT (CROP_COUNT + 1)
+#define POPUP_WATER CROP_COUNT
+#define POPUP_FERTILIZER (CROP_COUNT + 1)
+#define POPUP_COUNT (CROP_COUNT + 2)
 #define MESSAGE_SECONDS 2.5f
 #define FLIGHT_SECONDS 0.55f    // Of a card that jumps onto a mule or off it
 #define FLIGHT_DELAY 0.07f      // Between two of them
@@ -68,6 +70,7 @@ static const Color CARROT = { 240, 138, 44, 255 };
 static const Color WEED = { 152, 178, 48, 255 };
 static const Color WATER = { 70, 150, 214, 255 };
 static const Color SUN = { 255, 196, 40, 255 };
+static const Color FERTILIZER = { 150, 170, 92, 255 };
 static const Color FENCE = { 176, 118, 66, 255 };
 static const Color FENCE_LIGHT = { 222, 170, 108, 255 };
 static const Color FENCE_DARK = { 82, 50, 30, 255 };
@@ -80,7 +83,7 @@ typedef struct {
     Vector2 position;
     float age;
     Harvest harvest;
-    int water;
+    int cards;          // Water or fertilizer
 } Popup;
 
 typedef struct {
@@ -135,19 +138,19 @@ static Vector2 animalHopFrom[MAX_ANIMALS];  // The same for animals
 static float animalHopBefore[MAX_ANIMALS];
 static Flight flights[FLIGHT_COUNT];
 static int flightCount = 0;
-static Popup popups[POPUP_COUNT];   // One per crop, so harvests of several plots stay readable. The last one is for water.
+static Popup popups[POPUP_COUNT];   // One per crop, so harvests of several plots stay readable. The last ones are for water and fertilizer.
 static CoinPopup coinPopup;
 static Card lastDiscarded = CARD_NONE;     // On top of the discard pile
 static char message[96] = "";
 static Color messageColor;
 static float messageLeft = 0;
 
-static const char *const CARD_NAMES[CARD_COUNT] = { "Soil", "Wheat seed", "Corn seed", "Carrot seed", "Apple seed", "Water", "Sun",
+static const char *const CARD_NAMES[CARD_COUNT] = { "Soil", "Wheat seed", "Corn seed", "Carrot seed", "Apple seed", "Water", "Sun", "Fertilizer",
     "Wheat", "Corn", "Carrot", "Apple", "Dandelion", "Watering can", "Hoe", "Sickle", "Straw hat", "Human", "Farmer",
     "Rabbit", "Mule", "Warehouse", "Seed vault", "Well", "House" };
 // The hand sorts itself in this order: who works and what they use, what goes on the board, seeds, then harvested crops.
 static const Card HAND_ORDER[] = { CARD_HUMAN, CARD_FARMER, CARD_MULE, CARD_RABBIT, CARD_STRAW_HAT, CARD_WATERING_CAN, CARD_HOE, CARD_SICKLE,
-    CARD_SOIL, CARD_WATER, CARD_SUN, CARD_WHEAT_SEED, CARD_CORN_SEED, CARD_CARROT_SEED, CARD_APPLE_SEED,
+    CARD_SOIL, CARD_WATER, CARD_SUN, CARD_FERTILIZER, CARD_WHEAT_SEED, CARD_CORN_SEED, CARD_CARROT_SEED, CARD_APPLE_SEED,
     CARD_WHEAT, CARD_CORN, CARD_CARROT, CARD_APPLE, CARD_DANDELION };
 #define HAND_TYPES ((int)(sizeof HAND_ORDER/sizeof HAND_ORDER[0]))
 static const Card GOODS[] = { CARD_WHEAT_SEED, CARD_CORN_SEED, CARD_SOIL, CARD_CARROT_SEED, CARD_APPLE_SEED, CARD_SUN,
@@ -220,10 +223,17 @@ static Rectangle SpeedButtonRect(int button)
 
 static const Rectangle BOARD = { BOARD_X, BOARD_Y, BOARD_WIDTH, BOARD_HEIGHT };
 
-// The place of one card in a stack that has its top left corner there. Only the last card shows completely.
-static Rectangle StackedCardRect(Vector2 corner, int index)
+// How much of each card peeks out. Fertilizer that waits on a full plot squeezes the others, as a plot can't get higher.
+static float StackStep(const Stack *stack)
 {
-    return (Rectangle){ corner.x, corner.y + index*STACK_STEP, BOARD_CARD_WIDTH, BOARD_CARD_HEIGHT };
+    if (!StackIsPlot(stack) || stack->count <= PLOT_CARDS) return STACK_STEP;
+    return (PLOT_CARDS - 1)*(float)STACK_STEP/(stack->count - 1);
+}
+
+// The place of one card in a stack that has its top left corner there. Only the last card shows completely.
+static Rectangle StackedCardRect(const Stack *stack, Vector2 corner, int index)
+{
+    return (Rectangle){ corner.x, corner.y + index*StackStep(stack), BOARD_CARD_WIDTH, BOARD_CARD_HEIGHT };
 }
 
 // Where the front card of a building shows how much it has of a crop
@@ -238,7 +248,7 @@ static Rectangle StackRect(int index)
 {
     const Stack *stack = &farm.stacks[index];
     const Vector2 corner = (StackIsHuman(stack) || StackIsAnimal(stack)) ? stackShown[index] : (Vector2){ BOARD_X + stack->x, BOARD_Y + stack->y };
-    return (Rectangle){ corner.x, corner.y, BOARD_CARD_WIDTH, BOARD_CARD_HEIGHT + (stack->count - 1)*(float)STACK_STEP };
+    return (Rectangle){ corner.x, corner.y, BOARD_CARD_WIDTH, BOARD_CARD_HEIGHT + (stack->count - 1)*StackStep(stack) };
 }
 
 // The place of a human in the stack he works on: on top, but not below the room that a plot has.
@@ -262,7 +272,7 @@ static int StackAt(Vector2 point)
 // Returns which card of the stack is under the point.
 static int StackedCardAt(int index, Vector2 point)
 {
-    const int card = (int)((point.y - StackRect(index).y)/STACK_STEP);
+    const int card = (int)((point.y - StackRect(index).y)/StackStep(&farm.stacks[index]));
     return (card < farm.stacks[index].count) ? card : farm.stacks[index].count - 1;
 }
 
@@ -421,7 +431,7 @@ static void DragFromBoard(int index, Vector2 mouse)
         if (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) draggedPlots[index] = true;
         else FarmField(&farm, index, draggedPlots);
     }
-    const Rectangle card = StackedCardRect(stackShown[index], draggedFirst);
+    const Rectangle card = StackedCardRect(&farm.stacks[index], stackShown[index], draggedFirst);
     StartDrag(stack->cards[draggedFirst], 1, (HandCard){ .position = Middle(card), .scale = DRAGGED_SCALE }, mouse);
 }
 
@@ -476,7 +486,7 @@ static Crop StoredCropAt(int stack, int index, Vector2 mouse)
     const Vector2 corner = { area.x, area.y };
     if (index == farm.stacks[stack].count - 1 && mouse.y > area.y + index*STACK_STEP + STACK_STEP)
         for (int crop = 0; crop < CROP_COUNT; crop++)
-            if (stored[crop] > 0 && CheckCollisionPointRec(mouse, StoredColumn(StackedCardRect(corner, index), farm.stacks[stack].cards[index], crop))) return crop;
+            if (stored[crop] > 0 && CheckCollisionPointRec(mouse, StoredColumn(StackedCardRect(&farm.stacks[stack], corner, index), farm.stacks[stack].cards[index], crop))) return crop;
     Crop most = 0;
     for (int crop = 1; crop < CROP_COUNT; crop++) if (stored[crop] > stored[most]) most = crop;
     return most;
@@ -577,7 +587,7 @@ static int DropTarget(void)
         // Anywhere from the first card of the stack to the place for the next one
         const Rectangle area = StackRect(i);
         const int next = (i == draggedStack) ? draggedFirst : farm.stacks[i].count;
-        const float bottom = area.y + next*(float)STACK_STEP;
+        const float bottom = area.y + next*StackStep(&farm.stacks[i]);
         if (IsHumanCard(dragged) && StackIsHuman(&farm.stacks[i])) continue;
         const float x = corner.x - area.x;
         const float y = corner.y - fmaxf(area.y, fminf(corner.y, bottom));
@@ -685,7 +695,7 @@ static void UpdateBoard(float seconds)
     if (snaps) {
         const int place = (snapStack == draggedStack) ? draggedFirst
             : IsHumanCard(dragged) ? WorkerPlace(&farm.stacks[snapStack]) : farm.stacks[snapStack].count;
-        const Rectangle card = StackedCardRect(stackShown[snapStack], place);
+        const Rectangle card = StackedCardRect(&farm.stacks[snapStack], stackShown[snapStack], place);
         snapPlace = (Vector2){ card.x, card.y };
     }
     snapped = Ease(snapped, snaps ? 1 : 0, 25, seconds);
@@ -737,16 +747,16 @@ static void PressMarket(int item)
 }
 
 // Shows something you got at a place on the board. What comes quickly after each other adds up.
-static void ShowPopup(int index, const Event *event, Harvest harvest, int water)
+static void ShowPopup(int index, const Event *event, Harvest harvest, int cards)
 {
     Popup *popup = &popups[index];
     if (popup->age < POPUP_SECONDS/2) {
         harvest.seeds += popup->harvest.seeds;
         harvest.yield += popup->harvest.yield;
-        water += popup->water;
+        cards += popup->cards;
     }
     const Vector2 position = { BOARD_X + event->x + BOARD_CARD_WIDTH/2.0f, BOARD_Y + event->y };
-    *popup = (Popup){ position, 0, harvest, water };
+    *popup = (Popup){ position, 0, harvest, cards };
     DealHand((Vector2){ position.x, position.y + BOARD_CARD_HEIGHT/2.0f }, 0.25f);
 }
 
@@ -781,7 +791,8 @@ static void ReportEvents(void)
         const char *name = TextToLower(CARD_NAMES[event->card]);
         switch (event->type) {
             case EVENT_HARVEST: ShowPopup(event->harvest.crop, event, event->harvest, 0); break;
-            case EVENT_WATER: ShowPopup(CROP_COUNT, event, (Harvest){ 0 }, 1); break;
+            case EVENT_WATER: ShowPopup(POPUP_WATER, event, (Harvest){ 0 }, 1); break;
+            case EVENT_FERTILIZER: ShowPopup(POPUP_FERTILIZER, event, (Harvest){ 0 }, 1); break;
             case EVENT_WEEDS:
                 if (event->harvest.yield > 0) ShowPopup(CROP_DANDELION, event, event->harvest, 0);
                 else ShowGoodMessage("Weeds cleared. No dandelion this time.");
@@ -790,13 +801,15 @@ static void ReportEvents(void)
                 if (event->card == CARD_HOUSE) ShowGoodMessage("The house is ready, and a new human moved in.");
                 else if (event->card == CARD_STRAW_HAT) ShowGoodMessage("The straw hat is ready. Put it on a human.");
                 else if (event->card == CARD_MULE) ShowGoodMessage("Your mule is here. Put it next to a field.");
-                else if (event->card == CARD_RABBIT) ShowGoodMessage("Your rabbit is here. It eats carrots.");
+                else if (event->card == CARD_RABBIT) ShowGoodMessage("Your rabbit is here. Give it carrots for fertilizer.");
                 else ShowGoodMessage(TextFormat("The %s is ready.", name));
                 break;
             case EVENT_WORN: ShowMessage(TextFormat("The %s wore out.", name)); break;
             case EVENT_LOADED:
             case EVENT_UNLOADED: ShowFlights(event); break;
-            case EVENT_ATE: ShowGoodMessage(TextFormat("The %s ate a carrot.", name)); break;
+            case EVENT_ATE:
+                if (event->card == CARD_MULE) ShowGoodMessage("The mule ate a carrot.");     // Rabbits eat all the time
+                break;
         }
     }
     farm.eventCount = 0;
@@ -1082,12 +1095,12 @@ static void DrawPopups(void)
 {
     for (int i = 0; i < POPUP_COUNT; i++) {
         const Popup *popup = &popups[i];
-        if (popup->harvest.seeds + popup->harvest.yield + popup->water == 0 || popup->age >= POPUP_SECONDS) continue;
+        if (popup->harvest.seeds + popup->harvest.yield + popup->cards == 0 || popup->age >= POPUP_SECONDS) continue;
 
         const float alpha = 1 - popup->age/POPUP_SECONDS;
         const bool plural = popup->harvest.yield != 1 && popup->harvest.crop >= CROP_CARROT;
         const char *text = TextFormat("+%d %s%s", popup->harvest.yield, CROP_NAMES[popup->harvest.crop], plural ? "s" : "");
-        if (popup->water > 0) text = TextFormat("+%d water", popup->water);
+        if (popup->cards > 0) text = TextFormat("+%d %s", popup->cards, (i == POPUP_WATER) ? "water" : "fertilizer");
         if (popup->harvest.seeds > 0)
             text = TextFormat("%s  +%d seed%s", text, popup->harvest.seeds, (popup->harvest.seeds == 1) ? "" : "s");
         const float width = MeasureText(text, 20) + 16.0f;
@@ -1107,6 +1120,7 @@ static void DrawCardPicture(Card card, float x, float y, float size)
         case CARD_SOIL: DrawIcon(SPRITE_SOIL, x, y, size); break;
         case CARD_WATER: DrawIcon(SPRITE_WATER, x, y, size); break;
         case CARD_SUN: DrawIcon(SPRITE_SUN, x, y, size); break;
+        case CARD_FERTILIZER: DrawIcon(SPRITE_FERTILIZER, x, y, size); break;
         case CARD_WATERING_CAN:
         case CARD_HOE:
         case CARD_SICKLE: DrawIcon((Sprite)(SPRITE_WATERING_CAN + (card - CARD_WATERING_CAN)), x, y, size); break;
@@ -1140,6 +1154,7 @@ static const char *CardNote(Card card)
 {
     if (card == CARD_SUN) return TextFormat("%gx, %g crop%s", SettingGet(SET_SUN_BOOST), SettingGet(SET_SUN_CROPS),
         (SettingGet(SET_SUN_CROPS) == 1) ? "" : "s");
+    if (card == CARD_FERTILIZER) return TextFormat("+%g crop%s", SettingGet(SET_FERTILIZER_CROPS), (SettingGet(SET_FERTILIZER_CROPS) == 1) ? "" : "s");
     if (IsToolCard(card)) return TextFormat("%g plots", SettingGet(SET_TOOL_PLOTS));
     if (card == CARD_STRAW_HAT) return "For a human";
     if (IsHumanCard(card)) return "";       // The tools are there
@@ -1209,6 +1224,7 @@ static Color CardEdge(Card card)
         case CARD_SOIL: return SOIL;
         case CARD_WATER: return WATER;
         case CARD_SUN: return SUN;
+        case CARD_FERTILIZER: return FERTILIZER;
         case CARD_STRAW_HAT:
         case CARD_FARMER: return (Color){ 214, 160, 48, 255 };
         case CARD_HUMAN: return (Color){ 200, 80, 60, 255 };
@@ -1270,6 +1286,7 @@ static void DrawPlotPicture(const Stack *stack, Rectangle area)
 
     DrawSprite((stack->sunCrops > 0) ? SPRITE_SKY_SUNNY : SPRITE_SKY, area);
     if (stack->sunCrops > 0) DrawIcon(SPRITE_SUN, area.x + area.width - 11, area.y + 11, 16);
+    if (stack->fertilized) DrawIcon(SPRITE_FERTILIZER, area.x + 11, area.y + 11, 16);
     if (stack->applied > 0) DrawSprite(wet ? SPRITE_GROUND_WET : SPRITE_GROUND_DRY, (Rectangle){ area.x, bottom - 22, area.width, 22 });
     if (StackHasWeeds(stack)) DrawStanding(SPRITE_WEEDS, centerX, bottom - 10, 64);
     if (!planted) return;
@@ -1363,6 +1380,11 @@ static void DrawHumanPicture(const Human *human, Rectangle card)
         DrawIcon(SPRITE_WATER, card.x + 11, card.y + 44, 16);
         DrawTextCentered(TextFormat("%d", water), card.x + 11, card.y + 53, 10, INK);
     }
+    const int fertilizer = human->carried[CARD_FERTILIZER];
+    if (fertilizer > 0) {
+        DrawIcon(SPRITE_FERTILIZER, card.x + 11, card.y + 23, 16);
+        DrawTextCentered(TextFormat("%d", fertilizer), card.x + 11, card.y + 32, 10, INK);
+    }
     if (seeds > 0) {
         DrawSeed(crop, card.x + card.width - 11, card.y + 44, 16);
         DrawTextCentered(TextFormat("%d", seeds), card.x + card.width - 11, card.y + 53, 10, INK);
@@ -1397,7 +1419,8 @@ static const Animal *ShownAnimal(const Stack *stack)
     return &farm.animals[(animal < 0) ? 0 : animal];
 }
 
-// What the card of an animal shows: how long its last meal lasts, or that it wants a carrot
+// What the card of an animal shows: how long its last meal lasts, or that it wants a carrot. A rabbit also shows
+// how far it is with the fertilizer.
 static void DrawAnimalPicture(const Animal *animal, Rectangle card)
 {
     const float centerX = card.x + card.width/2;
@@ -1407,6 +1430,12 @@ static void DrawAnimalPicture(const Animal *animal, Rectangle card)
     const Rectangle bar = { card.x + 21, card.y + 80, card.width - 27, 5 };
     DrawRectangleRec(bar, Fade(BLACK, 0.5f));
     DrawRectangleRec((Rectangle){ bar.x, bar.y, bar.width*food, bar.height }, (food > 0.25f) ? CARROT : BAD);
+    if (animal->digesting > 0) {
+        const Rectangle made = { bar.x, bar.y - 16, bar.width, bar.height };
+        DrawIcon(SPRITE_FERTILIZER, card.x + 11, card.y + 65, 16);
+        DrawRectangleRec(made, Fade(BLACK, 0.5f));
+        DrawRectangleRec((Rectangle){ made.x, made.y, made.width*RabbitProgress(animal), made.height }, SUN);
+    }
     if (food > 0) return;
     const float bounce = 2*sinf((float)GetTime()*5);
     DrawCircle((int)(card.x + card.width - 13), (int)(card.y + 27 + bounce), 12, INK);
@@ -1418,12 +1447,12 @@ static void DrawAnimalPicture(const Animal *animal, Rectangle card)
 static void DrawStackCards(const Stack *stack, int first, int last, Vector2 corner)
 {
     corner = (Vector2){ roundf(corner.x), roundf(corner.y) };
-    const float height = BOARD_CARD_HEIGHT + (last - first)*(float)STACK_STEP;
+    const float height = BOARD_CARD_HEIGHT + (last - first)*StackStep(stack);
     DrawRectangleRounded((Rectangle){ corner.x + 2, corner.y + 3, BOARD_CARD_WIDTH, height }, 0.1f, 4, Fade(BLACK, 0.2f));
 
     for (int i = first; i <= last; i++) {
         const Card card = stack->cards[i];
-        const Rectangle area = StackedCardRect(corner, i - first);
+        const Rectangle area = StackedCardRect(stack, corner, i - first);
         const float done = StackProgress(stack, i);
 
         DrawSprite(CardSprite(card, true), area);
@@ -1434,6 +1463,8 @@ static void DrawStackCards(const Stack *stack, int first, int last, Vector2 corn
                 (double)BuildingStorage(card));
         if (card == CARD_MULE && ShownAnimal(stack)->card == card)
             label = TextFormat("Mule %d/%g", AnimalCarries(ShownAnimal(stack)), SettingGet(SET_MULE_CARRIES));
+        if (card == CARD_RABBIT && ShownAnimal(stack)->card == card)
+            label = TextFormat("Rabbit %d/%g", AnimalCarries(ShownAnimal(stack)), SettingGet(SET_RABBIT_HOLDS));
         DrawRibbon(area, card, done, label);
         if (i == last) {
             const Rectangle picture = { area.x + 4, area.y + STACK_STEP + 2, area.width - 8, area.height - STACK_STEP - 6 };
@@ -1535,7 +1566,7 @@ static void DrawBoardStack(int index)
     // These wait for a human.
     if ((StackIsRipe(stack) || StackRecipe(stack) != CARD_NONE) && stackGrown[index] < 0.02f && FarmWorkerOn(&farm, index) < 0)
         DrawStackOutline(stackShown[index], shown, Fade(WHITE, 0.55f + 0.3f*sinf((float)GetTime()*4)));
-    const Rectangle card = StackedCardRect(stackShown[index], grown);
+    const Rectangle card = StackedCardRect(stack, stackShown[index], grown);
     DrawGrownCards(stack, grown, shown - 1, (Vector2){ card.x, card.y }, stackGrown[index]);
 }
 
@@ -1844,7 +1875,8 @@ static const char *PlotNote(const Stack *stack)
     if (!StackIsGrowing(stack)) return TextFormat("%s. Needs water.", CARD_NAMES[seed]);
     const double boost = (stack->sunCrops > 0) ? SettingGet(SET_SUN_BOOST) : 1;
     const double left = (1 - stack->growth)*SettingGet(CropSetting(crop, SET_WHEAT_GROW_TIME))/boost;
-    return TextFormat("%s, ripe in %.1fs%s", PLANT_NAMES[crop], left, (stack->sunCrops > 0) ? " with sun" : "");
+    return TextFormat("%s, ripe in %.1fs%s%s", PLANT_NAMES[crop], left, (stack->sunCrops > 0) ? " with sun" : "",
+        stack->fertilized ? TextFormat(", +%g crops", SettingGet(SET_FERTILIZER_CROPS)) : "");
 }
 
 static const char *CardUse(Card card)
@@ -1856,6 +1888,7 @@ static const char *CardUse(Card card)
     switch (card) {
         case CARD_SOIL: return "Drag it onto the board to start a plot.";
         case CARD_SUN: return "Stack it on soil to make crops grow faster.";
+        case CARD_FERTILIZER: return "Stack it on soil for a bigger harvest.";
         case CARD_WATERING_CAN: return "For a human. 1 water card waters more plots.";
         case CARD_HOE: return "For a human. Plants more plots at once.";
         case CARD_SICKLE: return "For a human. Harvests more plots at once.";
@@ -1863,7 +1896,7 @@ static const char *CardUse(Card card)
         case CARD_HUMAN: return "Drag it onto the well, a plot or a recipe.";
         case CARD_FARMER: return "Plants and harvests without help. Give it water and seeds.";
         case CARD_MULE: return "Carries the harvest of a field next to it.";
-        case CARD_RABBIT: return "Eats carrots.";
+        case CARD_RABBIT: return "Turns carrots into fertilizer.";
         case CARD_WAREHOUSE: return "Stores crops.";
         case CARD_SEED_VAULT: return "Stores seeds.";
         case CARD_WELL: return "A second place to fetch water.";
@@ -1889,6 +1922,7 @@ static const char *AnimalNote(const Animal *animal)
 {
     const char *name = CARD_NAMES[animal->card];
     if (AnimalIsHungry(animal)) return TextFormat("%s. Hungry! Drop a carrot on it.", name);
+    if (animal->digesting > 0) return TextFormat("%s. Fertilizer in %.0fs.", name, ceilf(animal->digesting));
     const int left = (int)ceilf(AnimalFood(animal)*(float)SettingGet(SET_HUNGER_TIME));
     return TextFormat("%s. Hungry in %d:%02d.", name, left/60, left%60);
 }
@@ -1915,7 +1949,7 @@ static void DrawStackStatus(int index)
     } else if (StackIsAnimal(stack)) {
         const Animal *animal = &farm.animals[FarmAnimalOf(&farm, index)];
         DrawText(AnimalNote(animal), SIDE_X, STATUS_Y, 20, INK);
-        second = "Drop a carrot on it when its bar is half empty.";
+        second = "Drop carrots on it. Each becomes 1 fertilizer.";
         if (animal->card == CARD_MULE) {
             DrawText("Put a human on it to take its cards to storage.", SIDE_X, STATUS_Y + 48, 20, INK_SOFT);
             second = TextFormat("Carries %d of %g cards. Keep it next to a field.", AnimalCarries(animal), SettingGet(SET_MULE_CARRIES));
@@ -2221,7 +2255,7 @@ static void JsonGoods(const char *view, const Goods *first)
 
 EMSCRIPTEN_KEEPALIVE const char *AdminHistoryJson(void)
 {
-    static const Card FIELD_CARDS[] = { CARD_SOIL, CARD_WATER, CARD_SUN };
+    static const Card FIELD_CARDS[] = { CARD_SOIL, CARD_WATER, CARD_SUN, CARD_FERTILIZER };
     const Sample *first = &history.samples[0];
     historyNow = HistorySample(&farm);
     historyLength = 0;

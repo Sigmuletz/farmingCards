@@ -6,7 +6,7 @@ file, keep its name, and build the game again.
 | Folder | What is in it | Size |
 | --- | --- | --- |
 | `crops` | Growing wheat, corn, carrots and apple trees. 1 is a sprout and 5 is ripe. Also the weeds. | 128x128 |
-| `items` | Harvested crops, seeds, soil, water, sun, straw hat, coin | 128x128 |
+| `items` | Harvested crops, seeds, soil, water, sun, fertilizer, straw hat, coin | 128x128 |
 | `tools` | Watering can, hoe, sickle | 128x128 |
 | `people` | Human and farmer | 128x128 |
 | `animals` | Mule and rabbit | 128x128 |

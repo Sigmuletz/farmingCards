@@ -40,6 +40,7 @@ top. Stacks never overlap, so a card dropped too close to one lands beside it.
    Put a human on a ripe plot to harvest it. You get 1 wheat or corn, 2 carrots or
    2 to 5 apples, and at least 1 seed. The soil stays for the next crop.
 5. **Sun** is optional. It makes crops on that plot grow twice as fast, for 3 crops.
+   **Fertilizer** from a rabbit adds 2 crops to the next harvest of that plot.
 6. If nothing is planted for 1 minute, **weeds** grow on the soil. A human clears
    them in 2 seconds, with a 50% chance to find a **dandelion**.
 7. Drag spare seeds and crops onto the **discard pile** for coins. For cards from
@@ -62,7 +63,7 @@ A human who is done steps aside and waits for you on the board.
 | Well | 5 wheat, 5 corn | A second place to fetch water |
 | House | 10 wheat, 5 apples | Brings 1 more human |
 | Mule | 10 dandelions | Carries up to 20 cards to storage |
-| Rabbit | 10 carrots | Eats carrots. It has no other use yet |
+| Rabbit | 10 carrots | Turns carrots into fertilizer |
 
 **Tools** are cards. Drop one on a human, who then holds it in the lower part of the
 card. A human holds 1 tool. When the human waters, plants or harvests a plot, the
@@ -75,11 +76,13 @@ plots.
 
 **Farmers.** Drop a straw hat on a human to make a farmer, who holds 3 tools. Drop
 water and seeds on a farmer to start planting: the farmer plants and waters the
-nearest plot, then hops on to the next one. A farmer with nothing to plant or water
+nearest plot, then hops on to the next one. Fertilizer you give a farmer goes on these
+plots too. A farmer with nothing to plant or water
 harvests what is ripe. Farmers leave weeds and dandelions to you.
 
-**Carrying.** Every human carries up to 20 cards besides the tools: water, seeds and
-crops. Drop them on the human. Put a human with crops on a warehouse to store them.
+**Carrying.** Every human carries up to 20 cards besides the tools: water,
+fertilizer, seeds and crops. Drop them on the human. Put a human with crops on a
+warehouse to store them.
 
 **Mules** carry up to 20 crops and seeds. Keep one next to a field, and everything that is
 harvested there jumps onto it. Without a mule the harvest goes to your hand. A
@@ -87,9 +90,14 @@ full mule gets a free human or farmer to ride it to the warehouse and the seed v
 back. Put a human on a mule to go earlier. Taking a human off the well or out of
 other work is up to you.
 
+**Rabbits** turn 1 carrot into 1 fertilizer in 30 seconds, which goes to your hand. A
+rabbit keeps up to 5 more carrots and eats them one after the other. Stack fertilizer on
+soil at any time before the crop is ripe, and put a human on it. Each plot takes 1 per
+harvest.
+
 **Hunger.** Animals get hungry 3 minutes after they ate. A hungry mule stops working
 until you feed it, but it never dies. Drop a carrot on an animal, or put a human
-who carries carrots on it. It eats when the bar on its card is half empty. Humans don't get hungry.
+who carries carrots on it. A mule eats when the bar on its card is half empty. Humans don't get hungry.
 
 **Storage.** Drop crops on a warehouse and seeds on a seed vault. **Shift-drag** the
 building to pull out 5 cards. On its front card you pick the crop by its picture.
@@ -113,7 +121,7 @@ and 10 of each crop.
 
 **Farm history** in the same panel draws every crop, its seeds and your coins
 over game time. Pick what you own, what you gained in total or what you used in
-total. **Used** also shows soil, water and sun cards and the plots worked with
+total. **Used** also shows soil, water, sun and fertilizer cards and the plots worked with
 each tool. Point at a graph to read the values at that moment. A new farm starts
 a new history. It covers the whole game, with less detail the longer you play.
 

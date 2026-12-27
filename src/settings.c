@@ -16,6 +16,8 @@ static Setting settings[SET_COUNT] = {
     [SET_SUN_TIME]   = SETTING("sunTime",   "Cards", "Time to apply sun",     "s", 0, 600, 0.1, 1),
     [SET_SUN_BOOST]  = SETTING("sunBoost",  "Cards", "Growth speed with sun", "x", 1, 100, 0.1, 2),
     [SET_SUN_CROPS]  = SETTING("sunCrops",  "Cards", "Crops before sun runs out", "", 1, 99, 1, 3),
+    [SET_FERTILIZER_TIME]  = SETTING("fertilizerTime",  "Cards", "Time to apply fertilizer", "s", 0, 600, 0.1, 1),
+    [SET_FERTILIZER_CROPS] = SETTING("fertilizerCrops", "Cards", "Extra crops with fertilizer", "", 0, 99, 1, 2),
     [SET_HARVEST_TIME] = SETTING("harvestTime", "Cards", "Time to harvest",    "s", 0, 600, 0.1, 1),
     [SET_WEEDING_TIME] = SETTING("weedingTime", "Cards", "Time to clear weeds", "s", 0, 600, 0.1, 2),
     [SET_SHIFT_CARDS] = SETTING("shiftCards", "Cards", "Cards a Shift-drag takes", "", 1, 20, 1, 5),
@@ -50,6 +52,8 @@ static Setting settings[SET_COUNT] = {
     [SET_MULE_REACH]   = SETTING("muleReach",   "Animals", "Pixels from a field to a mule that gets the harvest", "", 0, 600, 10, 80),
     [SET_MULE_SPEED]   = SETTING("muleSpeed",   "Animals", "Mule speed in pixels per second",        "", 10, 5000, 10, 200),
     [SET_UNLOAD_TIME]  = SETTING("unloadTime",  "Animals", "Time to unload a mule",                  "s", 0, 600, 0.1, 1),
+    [SET_RABBIT_TIME]  = SETTING("rabbitTime",  "Animals", "Time for a rabbit to make fertilizer",   "s", 0.1, 3600, 0.1, 30),
+    [SET_RABBIT_HOLDS] = SETTING("rabbitHolds", "Animals", "Carrots a rabbit keeps to eat later",    "", 1, 99, 1, 5),
 
     [SET_WAREHOUSE_STORAGE] = SETTING("warehouseStorage", "Storage", "Crops a warehouse can hold", "",  0, 9999, 1, 50),
     [SET_VAULT_STORAGE]     = SETTING("vaultStorage",     "Storage", "Seeds a seed vault can hold", "", 0, 9999, 1, 50),
