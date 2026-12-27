@@ -1416,7 +1416,7 @@ static const char *CardNote(Card card)
     if (card == CARD_SUN) return TextFormat("%gx, %g crop%s", SettingGet(SET_SUN_BOOST), SettingGet(SET_SUN_CROPS),
         (SettingGet(SET_SUN_CROPS) == 1) ? "" : "s");
     if (card == CARD_FERTILIZER) return TextFormat("+%g crop%s", SettingGet(SET_FERTILIZER_CROPS), (SettingGet(SET_FERTILIZER_CROPS) == 1) ? "" : "s");
-    if (IsToolCard(card)) return TextFormat("%g plots", SettingGet(SET_TOOL_PLOTS));
+    if (IsToolCard(card)) return TextFormat("%d %s", ToolUses((Tool)(card - CARD_WATERING_CAN)), (card == CARD_HOE) ? "weeds" : "plots");
     if (card == CARD_STRAW_HAT) return "For a human";
     if (IsHumanCard(card)) return "";       // The tools are there
     if (IsAnimalCard(card)) return (FarmAnimalInHand(&farm, card, 0) >= 0 && AnimalIsHungry(&farm.animals[FarmAnimalInHand(&farm, card, 0)])) ? "Hungry" : (card == CARD_COW) ? "Eats corn" : "Eats carrots";
@@ -1620,7 +1620,7 @@ static void DrawToolSlots(const Human *human, float x, float y, float size)
         DrawRectangleLinesEx(area, 1, holds ? INK : INK_SOFT);
         if (!holds) continue;
         DrawIcon((Sprite)(SPRITE_WATERING_CAN + tool), area.x + size/2, area.y + size/2 - 1, size - 2);
-        const float left = fminf(human->tools[tool]/(float)SettingGet(SET_TOOL_PLOTS), 1);
+        const float left = fminf(human->tools[tool]/(float)ToolUses((Tool)tool), 1);
         DrawRectangleRec((Rectangle){ area.x + 1, area.y + size - 3, (size - 2)*left, 2 }, LEAF);
         tool++;
     }
@@ -2253,7 +2253,7 @@ static const char *CardUse(Card card)
         case CARD_SUN: return "Stack it on soil to make crops grow faster.";
         case CARD_FERTILIZER: return "Stack it on soil for a bigger harvest.";
         case CARD_WATERING_CAN: return "For a human. 1 water card waters more plots.";
-        case CARD_HOE: return "For a human. Plants more plots at once.";
+        case CARD_HOE: return "For a farmer, who then also clears weeds.";
         case CARD_SICKLE: return "For a human. Harvests more plots at once.";
         case CARD_BUCKET: return TextFormat("Keeps %g water from a well close to it, for farmers.", SettingGet(SET_BUCKET_STORAGE));
         case CARD_STRAW_HAT: return "Makes a human a farmer, who holds 3 tools.";
@@ -2302,7 +2302,7 @@ static const char *AnimalNote(const Animal *animal)
 static const char *AnimalHint(const Animal *animal)
 {
     if (animal->card == CARD_COW) return TextFormat("1 corn becomes %g fertilizer. It also eats from the stable.", SettingGet(SET_COW_FERTILIZER));
-    if (animal->card == CARD_RABBIT) return "Eats weeds by itself. Each carrot becomes 1 fertilizer.";
+    if (animal->card == CARD_RABBIT) return "Eats weeds by itself, and may drop fertilizer. Each carrot becomes 1.";
     return TextFormat("Carries %d of %d cards. Keep it next to a field.", AnimalCarries(animal), AnimalHolds(animal));
 }
 

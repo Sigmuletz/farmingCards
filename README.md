@@ -46,7 +46,7 @@ empty grass to move the view, or hold a card at the edge of the view.
 5. **Sun** is optional. It makes crops on that plot grow twice as fast, for 3 crops.
    **Fertilizer** from a rabbit or cow adds 2 crops to the next harvest of that plot.
 6. If nothing is planted for 1 minute, **weeds** grow on the soil. A human clears
-   them in 2 seconds, with a 50% chance to find a **dandelion**. A rabbit does it by itself.
+   them in 2 seconds, with a 50% chance to find a **dandelion**. A rabbit, or a farmer with a hoe, does it without help.
 7. Drag spare seeds and crops onto the **discard pile** for coins. For cards from
    your hand or from storage, the left half takes the ones you drag and the right
    half takes all of that type. If you have nothing left to grow or sell, you get a
@@ -82,19 +82,22 @@ tools, cherry seeds and acorns. The third costs 60 and adds cows and horses.
 | Stable | 10 wood | An enclosure for 2 cows or horses |
 
 **Tools** are cards. Drop one on a human, who then holds it in the lower part of the
-card. A human holds 1 tool. When the human waters, plants or harvests a plot, the
-tool does the same on the 3 nearest others that can take it. A tool lasts for 20
+card. A human holds 1 tool. When the human waters or harvests a plot, a watering can
+or sickle does the same on the 3 nearest others that can take it, and lasts for 20
 plots.
 
 - **Watering can**: 1 water card waters 4 plots.
-- **Hoe**: plants 4 plots, and uses 4 seeds.
+- **Hoe**: for a farmer, who then plants all free soil first and clears weeds after
+  that. It lasts for 10 weeds.
 - **Sickle**: harvests 4 plots.
 
 **Farmers.** Drop a straw hat on a human to make a farmer, who holds 3 tools. Drop
 water and seeds on a farmer to start planting: the farmer plants and waters the
 nearest plot, then hops on to the next one. Fertilizer you give a farmer goes on these
 plots too. A farmer with nothing to plant or water
-harvests what is ripe. Farmers leave weeds and dandelions to you. After 10 seconds
+harvests what is ripe. Farmers without a hoe leave weeds and dandelions to you.
+With one, a farmer plants free soil first, then waters, then clears weeds, and harvests
+last. After 10 seconds
 without work, a farmer rides a mule or horse that carries something to storage, also
 when it isn't full.
 
@@ -112,7 +115,8 @@ back. Put a human on a mule to go earlier. Taking a human off the well or out of
 other work is up to you.
 
 **Rabbits** hop to weeds anywhere on the board, eat them in 2 seconds and go back to their
-place. After that a rabbit rests for 1 minute before it eats weeds again. Weeds are food for them too, and the dandelions they find go to your hand. They
+place. After that a rabbit rests for 1 minute before it eats weeds again. Weeds are food for them too, and the dandelions they find go to your hand. Each
+time there is a 20% chance that the rabbit drops a fertilizer card next to the plot. They
 also turn 1 carrot into 1 fertilizer in 30 seconds, which goes to your hand. A
 rabbit keeps up to 5 more carrots and eats them one after the other. Stack fertilizer on
 soil at any time before the crop is ripe, and put a human on it. Each plot takes 1 per

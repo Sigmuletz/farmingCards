@@ -358,25 +358,24 @@ static void TestTools(void)
     const int human = FarmPlaceCard(&farm, 0, 0, CARD_HUMAN);
 
     // One tool, unless it is more of the same
-    CHECK(FarmStackCard(&farm, human, CARD_HOE) && farm.items[CARD_HOE] == 4 && farm.humans[0].tools[TOOL_HOE] == 20);
+    CHECK(FarmStackCard(&farm, human, CARD_HOE) && farm.items[CARD_HOE] == 4 && farm.humans[0].tools[TOOL_HOE] == 10);
     CHECK(!FarmStackCard(&farm, human, CARD_SICKLE) && FarmStackCard(&farm, human, CARD_HOE));
-    CHECK(farm.humans[0].tools[TOOL_HOE] == 40 && !FarmStackCard(&farm, human, CARD_SUN));
+    CHECK(farm.humans[0].tools[TOOL_HOE] == 20 && !FarmStackCard(&farm, human, CARD_SUN));
 
-    // The hoe plants the 3 nearest others from the hand.
+    // A hoe doesn't plant more plots at once, and that doesn't wear it.
     FarmStackCard(&farm, plots[0], CARD_WHEAT_SEED);
     CHECK(FarmRestackCards(&farm, human, 0, plots[0]) == 1);
     Run(&farm, 1.1f);
-    CHECK(farm.seeds[CROP_WHEAT] == 46 && farm.humans[0].tools[TOOL_HOE] == 36 && farm.toolPlotsUsed[TOOL_HOE] == 4);
-    CHECK(StackSeed(&farm.stacks[plots[3]]) == CARD_WHEAT_SEED && StackSeed(&farm.stacks[plots[4]]) == CARD_NONE);
-    farm.seeds[CROP_WHEAT] = 1;
-    FarmStackCard(&farm, plots[4], CARD_WHEAT_SEED);
-    FarmRestackCards(&farm, human, 0, plots[4]);
-    Run(&farm, 1.1f);
-    CHECK(StackSeed(&farm.stacks[plots[5]]) == CARD_NONE && farm.seeds[CROP_WHEAT] == 0 && farm.humans[0].tools[TOOL_HOE] == 35);
+    CHECK(farm.seeds[CROP_WHEAT] == 49 && farm.humans[0].tools[TOOL_HOE] == 20 && StackSeed(&farm.stacks[plots[1]]) == CARD_NONE);
+    for (int i = 1; i < 5; i++) {
+        FarmStackCard(&farm, plots[i], CARD_WHEAT_SEED);
+        FarmRestackCards(&farm, human, 0, plots[i]);
+        Run(&farm, 1.1f + 3);
+    }
 
     // A straw hat makes room for all 3.
     CHECK(FarmStackCard(&farm, human, CARD_STRAW_HAT) && !FarmStackCard(&farm, human, CARD_STRAW_HAT));
-    CHECK(farm.stacks[human].cards[0] == CARD_FARMER && farm.humans[0].tools[TOOL_HOE] == 35);
+    CHECK(farm.stacks[human].cards[0] == CARD_FARMER && farm.humans[0].tools[TOOL_HOE] == 20);
     CHECK(FarmStackCard(&farm, human, CARD_WATERING_CAN));
 
     // One water card is enough for 4 plots.
@@ -466,6 +465,58 @@ static void TestFarmer(void)
     CHECK(farm.humans[0].on == far);
     Run(&farm, 10);
     CHECK(!StackIsRipe(&farm.stacks[near]) && farm.humans[0].on < 0);
+}
+
+// A farmer with a hoe plants all free soil, then clears weeds, and harvests last.
+static void TestHoe(void)
+{
+    Farm farm;
+    Rich(&farm);
+    SettingSet(SET_DANDELION_CHANCE, 100);
+    SettingSet(SET_WHEAT_GROW_TIME, 1000);
+    const int farmer = FarmPlaceCard(&farm, 20, 20, CARD_HUMAN);
+    const int ripe = AddSoil(&farm, 20, 200);
+    const int weeds = AddSoil(&farm, 200, 200);
+    const int dry = AddSoil(&farm, 400, 200);
+    const int soil = AddSoil(&farm, 700, 200);
+    MakeRipe(&farm, ripe, CROP_CARROT);
+    farm.stacks[weeds].fallow = INFINITY;
+    farm.stacks[dry].cards[1] = CARD_WHEAT_SEED;
+    farm.stacks[dry].count = farm.stacks[dry].applied = 2;
+    farm.humans[0].held = true;
+    FarmStackCard(&farm, farmer, CARD_STRAW_HAT);
+    CHECK(FarmStackCard(&farm, farmer, CARD_HOE) && farm.humans[0].tools[TOOL_HOE] == 10);
+    FarmStackCard(&farm, farmer, CARD_WHEAT_SEED);
+    for (int i = 0; i < 2; i++) FarmStackCard(&farm, farmer, CARD_WATER);
+    farm.humans[0].held = false;
+
+    const int order[4] = { soil, dry, weeds, ripe };
+    int done = 0;
+    for (int i = 0; i < 4000 && done < 4; i++) {
+        FarmUpdate(&farm, 0.01f);
+        if (farm.humans[0].on == order[done]) done++;
+        else CHECK(farm.humans[0].on < 0 || (done > 0 && farm.humans[0].on == order[done - 1]));
+    }
+    CHECK(done == 4 && !StackHasWeeds(&farm.stacks[weeds]) && farm.crops[CROP_DANDELION] == 51);
+    CHECK(farm.humans[0].tools[TOOL_HOE] == 9 && farm.toolPlotsUsed[TOOL_HOE] == 1);
+    Run(&farm, 10);
+
+    // The last weeds wear it out, and then he leaves weeds alone again.
+    farm.humans[0].tools[TOOL_HOE] = 1;
+    farm.stacks[weeds].fallow = farm.stacks[ripe].fallow = INFINITY;
+    farm.eventCount = 0;
+    Run(&farm, 15);
+    CHECK(StackHasWeeds(&farm.stacks[weeds]) != StackHasWeeds(&farm.stacks[ripe]) && farm.humans[0].tools[TOOL_HOE] == 0);
+    CHECK(farm.eventCount == 2 && farm.events[1].type == EVENT_WORN && farm.events[1].card == CARD_HOE);
+
+    // He leaves weeds that a rabbit goes to.
+    farm.humans[0].tools[TOOL_HOE] = 5;
+    farm.stacks[weeds].fallow = INFINITY;
+    farm.stacks[ripe].fallow = 0;
+    farm.animals[farm.animalCount++] = (Animal){ .card = CARD_RABBIT, .stack = -1, .target = weeds, .pen = -1 };
+    Run(&farm, 5);
+    CHECK(StackHasWeeds(&farm.stacks[weeds]) && farm.humans[0].on < 0);
+    ResetSettings();
 }
 
 static void TestWeeds(void)
@@ -739,6 +790,7 @@ static void TestRabbitWeeds(void)
     Rich(&farm);
     SettingSet(SET_DANDELION_CHANCE, 100);
     SettingSet(SET_RABBIT_REST, 0);
+    SettingSet(SET_RABBIT_FERTILIZER, 0);
     const int rabbit = MakeAnimal(&farm, 400, 200, CARD_RABBIT);
     Animal *animal = &farm.animals[0];
     const Stack *card = &farm.stacks[rabbit];
@@ -800,6 +852,33 @@ static void TestRabbitWeeds(void)
     CHECK(StackHasWeeds(&farm.stacks[first]) != StackHasWeeds(&farm.stacks[second]) && !animal->away);
     Run(&farm, 20);
     CHECK(animal->resting > 0 && StackHasWeeds(&farm.stacks[first]) + StackHasWeeds(&farm.stacks[second]) <= 1);
+}
+
+// Sometimes it drops a fertilizer on the board after eating weeds, but not after a carrot.
+static void TestRabbitFertilizer(void)
+{
+    Farm farm;
+    Rich(&farm);
+    SettingSet(SET_RABBIT_REST, 0);
+    const int rabbit = MakeAnimal(&farm, 400, 200, CARD_RABBIT);
+    const int plot = AddSoil(&farm, 200, 200);
+    int dropped = 0;
+    for (int i = 0; i < 1000; i++) {
+        farm.stacks[plot].fallow = INFINITY;
+        for (int j = 0; j < 200 && (StackHasWeeds(&farm.stacks[plot]) || farm.animals[0].away); j++) FarmUpdate(&farm, 0.05f);
+        CHECK(!StackHasWeeds(&farm.stacks[plot]));
+        const int found = FarmOnBoard(&farm, CARD_FERTILIZER);
+        CHECK(found <= 1 && farm.items[CARD_FERTILIZER] == 50 + dropped + found && FarmInHand(&farm, CARD_FERTILIZER) == 50 + dropped);
+        dropped += found;
+        for (int j = 0; found > 0 && j < MAX_STACKS; j++)
+            if (farm.stacks[j].count > 0 && farm.stacks[j].cards[0] == CARD_FERTILIZER) FarmTakeCards(&farm, j, 0);
+        farm.eventCount = 0;
+    }
+    CHECK(dropped > 150 && dropped < 250);
+    FarmStackCard(&farm, rabbit, CARD_CARROT);
+    Run(&farm, 32);
+    CHECK(FarmOnBoard(&farm, CARD_FERTILIZER) == 0 && farm.items[CARD_FERTILIZER] == 51 + dropped);
+    ResetSettings();
 }
 
 static void TestMule(void)
@@ -1403,6 +1482,7 @@ int main(void)
     TestRecipes();
     TestTools();
     TestFarmer();
+    TestHoe();
     TestWeeds();
     TestMarket();
     TestDiscard();
@@ -1411,6 +1491,7 @@ int main(void)
     TestHunger();
     TestFertilizer();
     TestRabbitWeeds();
+    TestRabbitFertilizer();
     TestMule();
     TestCarrying();
     TestTrees();

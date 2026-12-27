@@ -69,6 +69,7 @@ static Setting settings[SET_COUNT] = {
     [SET_RABBIT_HOLDS] = SETTING("rabbitHolds", "Animals", "Meals a rabbit or cow keeps to eat later", "", 1, 99, 1, 5),
     [SET_RABBIT_SPEED] = SETTING("rabbitSpeed", "Animals", "Rabbit speed in pixels per second",      "", 10, 5000, 10, 160),
     [SET_RABBIT_REST]  = SETTING("rabbitRest",  "Animals", "Rest of a rabbit after eating weeds",   "s", 0, 3600, 1, 60),
+    [SET_RABBIT_FERTILIZER] = SETTING("rabbitFertilizer", "Animals", "Chance of a fertilizer from eating weeds", "%", 0, 100, 1, 20),
     [SET_COW_TIME]       = SETTING("cowTime",       "Animals", "Time for a cow to make fertilizer", "s", 0.1, 3600, 0.1, 30),
     [SET_COW_FERTILIZER] = SETTING("cowFertilizer", "Animals", "Fertilizer from 1 corn",            "", 0, 99, 1, 2),
     [SET_HORSE_CARRIES]  = SETTING("horseCarries",  "Animals", "Cards a horse carries",             "", 1, 99, 1, 30),
@@ -97,7 +98,8 @@ static Setting settings[SET_COUNT] = {
     [SET_HORSE_PRICE]        = SETTING("horsePrice",       "Market", "Horse",        "", 0, 9999, 1, 60),
 
     [SET_TOOL_REACH] = SETTING("toolReach", "Tools", "Plots per action",              "", 1, 64, 1, 4),
-    [SET_TOOL_PLOTS] = SETTING("toolPlots", "Tools", "Plots or trips before a tool wears out", "", 1, 9999, 1, 20),
+    [SET_TOOL_PLOTS] = SETTING("toolPlots", "Tools", "Plots before a watering can or sickle wears out", "", 1, 9999, 1, 20),
+    [SET_HOE_USES]   = SETTING("hoeUses",   "Tools", "Weeds before a hoe wears out", "", 1, 9999, 1, 10),
 
     [SET_WHEAT_GROW_TIME]   = SETTING("wheatGrowTime",   "Wheat", "Time to mature",           "s", 0.1, 3600, 0.1, 10),
     [SET_WHEAT_TWO_SEEDS_CHANCE]   = SETTING("wheatTwoSeedsChance",   "Wheat", "Chance of 2 seeds", "%", 0, 100, 1, 33),

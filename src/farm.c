@@ -469,6 +469,11 @@ int HumanToolSlots(const Human *human)
     return human->farmer ? 3 : 1;
 }
 
+int ToolUses(Tool tool)
+{
+    return (int)SettingGet((tool == TOOL_HOE) ? SET_HOE_USES : SET_TOOL_PLOTS);
+}
+
 static bool AtWork(const Human *human)
 {
     return human->on >= 0 && human->hopLeft <= 0 && !human->held;
@@ -494,12 +499,12 @@ static void WearTool(Farm *farm, Human *human, Tool tool, int plots)
     AddEvent(farm, (Event){ .type = EVENT_WORN, .x = stack->x, .y = stack->y, .card = (Card)(CARD_WATERING_CAN + (int)tool) });
 }
 
-// Can the tool do on this plot what it just did on another one? card is what is applied, or CARD_NONE for a harvest.
+// Can the tool do on this plot what it just did on another one? card is water, or CARD_NONE for a harvest.
 static bool ToolReaches(const Stack *stack, Card card)
 {
     if (card == CARD_NONE) return StackIsRipe(stack);
     if (!StackIsPlot(stack) || StackIsRipe(stack) || StackHasWeeds(stack) || stack->applied == 0) return false;
-    return (card == CARD_WATER) ? !StackHas(stack, CARD_WATER) : StackSeed(stack) == CARD_NONE;
+    return !StackHas(stack, card);
 }
 
 static void HarvestPlot(Farm *farm, Stack *stack);
@@ -507,7 +512,7 @@ static void HarvestPlot(Farm *farm, Stack *stack);
 // Repeats an action that just ended on the nearest other plots, if the human has the tool for it.
 static void UseTool(Farm *farm, Human *human, int index, Card card)
 {
-    const Tool tool = (card == CARD_NONE) ? TOOL_SICKLE : (card == CARD_WATER) ? TOOL_WATERING_CAN : IsSeedCard(card) ? TOOL_HOE : TOOL_NONE;
+    const Tool tool = (card == CARD_NONE) ? TOOL_SICKLE : (card == CARD_WATER) ? TOOL_WATERING_CAN : TOOL_NONE;
     if (tool == TOOL_NONE || human->tools[tool] <= 0) return;
     const int reach = (int)SettingGet(SET_TOOL_REACH);
     const int most = (reach < human->tools[tool]) ? reach : human->tools[tool];
@@ -527,10 +532,7 @@ static void UseTool(Farm *farm, Human *human, int index, Card card)
         Stack *stack = &farm->stacks[nearest];
         if (card == CARD_NONE) HarvestPlot(farm, stack);
         else {
-            // One water card is enough for all of them, but every plot needs its own seed.
-            if (IsSeedCard(card) && !TakeForPlot(farm, human, card)) break;
-            if (IsSeedCard(card)) farm->cardsUsed[card]++;
-            // It is finished right away, so it goes below the cards that aren't.
+            // One water card is enough for all of them. It is finished right away, so it goes below the cards that aren't.
             for (int i = stack->count++; i > stack->applied; i--) stack->cards[i] = stack->cards[i - 1];
             stack->cards[stack->applied++] = card;
         }
@@ -1163,10 +1165,11 @@ static Card CardToAdd(const Human *human, const Stack *stack)
     return (human->carried[CARD_FERTILIZER] > 0 && !IsFertilized(stack)) ? CARD_FERTILIZER : CARD_NONE;
 }
 
-// Would a farmer go to this plot by himself? Weeds, and the dandelions under them, are left to you.
+// Would a farmer go to this plot by himself? He only clears weeds with a hoe.
 static bool FarmerWants(const Human *human, const Stack *stack)
 {
-    if (!StackIsPlot(stack) || stack->applied == 0 || StackHasWeeds(stack)) return false;
+    if (!StackIsPlot(stack) || stack->applied == 0) return false;
+    if (StackHasWeeds(stack)) return human->tools[TOOL_HOE] > 0;
     if (StackIsRipe(stack)) return true;
     if (HumanCarries(human) == 0) return false;
     return (StackSeed(stack) != CARD_NONE && StackApplying(stack) != CARD_NONE) || CardToAdd(human, stack) != CARD_NONE;
@@ -1315,7 +1318,24 @@ static void FillBucket(Farm *farm, const Stack *well)
     AddEvent(farm, (Event){ .type = EVENT_LOADED, .x = well->x, .y = well->y, .card = CARD_WATER, .count = 1, .toX = bucket->x, .toY = bucket->y });
 }
 
-// Sends a farmer to the nearest plot that needs him. Planting and watering go before harvesting. Returns false if there is none.
+// What a farmer does first, from low to high. With a hoe he fills the free soil before he waters the other plots.
+typedef enum { WORK_PLANT, WORK_TEND, WORK_WEEDS, WORK_HARVEST, WORK_NONE } Work;
+
+static Work WorkOn(const Human *human, const Stack *plot)
+{
+    if (StackHasWeeds(plot)) return WORK_WEEDS;
+    if (StackIsRipe(plot)) return WORK_HARVEST;
+    return (human->tools[TOOL_HOE] > 0 && StackSeed(plot) == CARD_NONE) ? WORK_PLANT : WORK_TEND;
+}
+
+// Is a rabbit on its way to these weeds, or eating them?
+static bool AnimalGoesTo(const Farm *farm, int plot)
+{
+    for (int i = 0; i < farm->animalCount; i++) if (farm->animals[i].target == plot) return true;
+    return false;
+}
+
+// Sends a farmer to the nearest plot with the work that goes first. Returns false if there is none.
 static bool FindWork(Farm *farm, Human *human)
 {
     if (FindMule(farm, human, false)) return true;
@@ -1323,18 +1343,18 @@ static bool FindWork(Farm *farm, Human *human)
     Stack *stack = &farm->stacks[human->stack];
     int nearest = -1;
     float best = INFINITY;
-    bool harvests = true;
+    Work first = WORK_NONE;
     for (int i = 0; i < MAX_STACKS; i++) {
         const Stack *plot = &farm->stacks[i];
-        if (!FarmerWants(human, plot) || FarmWorkerOn(farm, i) >= 0) continue;
+        if (!FarmerWants(human, plot) || FarmWorkerOn(farm, i) >= 0 || AnimalGoesTo(farm, i)) continue;
         const float distance = hypotf(plot->x - stack->x, plot->y - stack->y);
-        const bool ripe = StackIsRipe(plot);
-        if (ripe == harvests ? distance >= best : ripe) continue;
+        const Work work = WorkOn(human, plot);
+        if (work > first || (work == first && distance >= best)) continue;
         best = distance;
         nearest = i;
-        harvests = ripe;
+        first = work;
     }
-    if (harvests && FindWater(farm, human)) return true;
+    if (first >= WORK_WEEDS && FindWater(farm, human)) return true;
     if (nearest < 0) return false;
     HopTo(human, stack, farm->stacks[nearest].x, farm->stacks[nearest].y, nearest);
     return true;
@@ -1622,8 +1642,10 @@ static void UpdateHuman(Farm *farm, Human *human, float seconds)
             FillBucket(farm, stack);
             if (++human->fetched >= (int)SettingGet(SET_WELL_WATER)) StepAside(farm, human);
             return;
-        } else if (StackHasWeeds(stack)) ClearWeeds(farm, stack, CARD_HUMAN);
-        else {
+        } else if (StackHasWeeds(stack)) {
+            ClearWeeds(farm, stack, CARD_HUMAN);
+            if (human->farmer && human->tools[TOOL_HOE] > 0) WearTool(farm, human, TOOL_HOE, 1);
+        } else {
             HarvestPlot(farm, stack);
             UseTool(farm, human, index, CARD_NONE);
         }
@@ -1779,14 +1801,22 @@ static int FindWeeds(const Farm *farm, const Animal *rabbit)
     for (int i = 0; i < MAX_STACKS; i++) {
         const Stack *plot = &farm->stacks[i];
         if (!StackHasWeeds(plot) || FarmWorkerOn(farm, i) >= 0) continue;
-        bool taken = false;
-        for (int j = 0; j < farm->animalCount; j++) taken |= farm->animals[j].target == i;
         const float distance = hypotf(plot->x - stack->x, plot->y - stack->y);
-        if (taken || distance >= best) continue;
+        if (AnimalGoesTo(farm, i) || distance >= best) continue;
         best = distance;
         nearest = i;
     }
     return nearest;
+}
+
+// Sometimes a rabbit leaves a fertilizer card next to the plot where it ate weeds. On a full board it goes to the hand.
+static void DropFertilizer(Farm *farm, const Stack *plot)
+{
+    if (RandomPercent(farm) >= (int)SettingGet(SET_RABBIT_FERTILIZER)) return;
+    farm->items[CARD_FERTILIZER]++;
+    const int index = FarmPlaceCard(farm, plot->x, plot->y, CARD_FERTILIZER);
+    const Stack *place = (index >= 0) ? &farm->stacks[index] : plot;
+    AddEvent(farm, (Event){ .type = EVENT_FERTILIZER, .x = place->x, .y = place->y, .count = 1 });
 }
 
 // Hops to weeds and eats them, also when it is hungry or busy with a carrot. Then it goes home and rests for a while.
@@ -1798,6 +1828,7 @@ static void UpdateRabbit(Farm *farm, Animal *rabbit, float seconds)
             rabbit->elapsed += seconds;
             if (rabbit->elapsed < (float)SettingGet(SET_WEEDING_TIME)) return;
             ClearWeeds(farm, plot, CARD_RABBIT);
+            DropFertilizer(farm, plot);
             rabbit->sinceMeal = 0;
             rabbit->resting = (float)SettingGet(SET_RABBIT_REST);
         }
@@ -1937,7 +1968,7 @@ static void PushCard(Farm *farm, int index, Card card)
         }
         farm->items[card]--;
         farm->cardsUsed[card]++;
-        if (IsToolCard(card)) human->tools[card - CARD_WATERING_CAN] += (int)SettingGet(SET_TOOL_PLOTS);
+        if (IsToolCard(card)) human->tools[card - CARD_WATERING_CAN] += ToolUses((Tool)(card - CARD_WATERING_CAN));
         else {
             human->farmer = true;
             stack->cards[0] = CARD_FARMER;

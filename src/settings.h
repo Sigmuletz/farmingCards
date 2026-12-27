@@ -59,6 +59,7 @@ typedef enum {
     SET_RABBIT_HOLDS,
     SET_RABBIT_SPEED,
     SET_RABBIT_REST,
+    SET_RABBIT_FERTILIZER,
     SET_COW_TIME,
     SET_COW_FERTILIZER,
     SET_HORSE_CARRIES,
@@ -86,6 +87,7 @@ typedef enum {
     SET_HORSE_PRICE,
     SET_TOOL_REACH,
     SET_TOOL_PLOTS,
+    SET_HOE_USES,
     // The settings of each crop are in the same order, see CropSetting().
     SET_WHEAT_GROW_TIME,
     SET_WHEAT_TWO_SEEDS_CHANCE,
