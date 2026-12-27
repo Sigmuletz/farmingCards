@@ -23,22 +23,25 @@ ROWS = [
     ("Corn, from sprout to ripe", (128, 128), [f"crops/corn-{i}" for i in range(1, 6)]),
     ("Carrot, from sprout to ripe", (128, 128), [f"crops/carrot-{i}" for i in range(1, 6)]),
     ("Apple tree, from sprout to ripe", (128, 128), [f"crops/apple-{i}" for i in range(1, 6)]),
+    ("Cherry tree, from sprout to ripe", (128, 128), [f"crops/cherry-{i}" for i in range(1, 6)]),
+    ("Oak tree, from sprout to ripe", (128, 128), [f"crops/oak-{i}" for i in range(1, 6)]),
     ("Weeds", (128, 128), ["crops/weeds"]),
-    ("Harvested crops", (128, 128), ["items/wheat", "items/corn", "items/carrot", "items/apple", "items/dandelion"]),
-    ("Seeds", (128, 128), ["items/wheat-seed", "items/corn-seed", "items/carrot-seed", "items/apple-seed"]),
-    ("Other cards and coin", (128, 128), ["items/soil", "items/water", "items/sun", "items/straw-hat", "items/coin"]),
-    ("Tools", (128, 128), ["tools/watering-can", "tools/hoe", "tools/sickle"]),
+    ("Harvested crops", (128, 128), ["items/wheat", "items/corn", "items/carrot", "items/apple",
+                                       "items/cherry", "items/wood", "items/dandelion", "items/flour"]),
+    ("Seeds", (128, 128), ["items/wheat-seed", "items/corn-seed", "items/carrot-seed", "items/apple-seed", "items/cherry-seed", "items/acorn"]),
+    ("Other cards and coin", (128, 128), ["items/soil", "items/water", "items/sun", "items/fertilizer", "items/straw-hat", "items/coin"]),
+    ("Tools", (128, 128), ["tools/watering-can", "tools/hoe", "tools/sickle", "tools/bucket"]),
     ("People", (128, 128), ["people/human", "people/farmer"]),
-    ("Animals", (128, 128), ["animals/mule", "animals/rabbit"]),
+    ("Animals", (128, 128), ["animals/mule", "animals/rabbit", "animals/cow", "animals/horse"]),
     ("Buildings, finished and half built", (128, 128), ["buildings/market", "buildings/warehouse", "buildings/warehouse-building",
                                                          "buildings/seed-vault", "buildings/seed-vault-building"]),
-    ("Other buildings", (128, 128), ["buildings/well", "buildings/house"]),
+    ("Other buildings", (128, 128), ["buildings/well", "buildings/house", "buildings/mill", "buildings/stable"]),
     ("Plot: sky behind the plant", (186, 216), ["plot/sky", "plot/sky-sunny"]),
     ("Plot: ground under the plant", (186, 66), ["plot/ground-dry", "plot/ground-wet"]),
     ("Empty cards", (240, 312), ["cards/basic", "cards/seed", "cards/crop"]),
     ("Empty cards on the board", (70, 91), ["cards/small-basic", "cards/small-seed", "cards/small-crop"]),
 ]
-STANDING = ("crops/", "items/wheat", "items/corn", "items/carrot", "items/apple", "items/dandelion")  # These stand on a line 8 pixels above the lower edge.
+STANDING = ("crops/", "items/wheat", "items/corn", "items/carrot", "items/apple", "items/cherry", "items/wood", "items/dandelion", "items/flour")  # These stand on a line 8 pixels above the lower edge.
 
 MARGIN = 24
 GAP = 32

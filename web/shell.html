@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Farming Cards</title>
-  <meta name="claude:search" content="A realtime farming card game played on an open board without a grid. The player holds a fanned-out hand of cards along the bottom, puts cards down anywhere on the board and stacks them. Stacks snap together vertically, with every card peeking out. Humans do the work: a human card on the well fetches water, on a plot it plants, waters, clears weeds or harvests, and on a pile of crops it makes something, such as a straw hat, a warehouse or a house. Wheat, corn, carrots and apple trees grow on soil. Spare seeds and crops go on a discard pile for coins, which buy seeds, soil, tools and market upgrades. A straw hat turns a human into a farmer, who hops from plot to plot and plants without help. Ten dandelions make a mule, which carries the harvest to storage, and ten carrots a rabbit. Animals get hungry and eat carrots. It has pause and three speeds, and an admin panel that changes timings and values while the game runs.">
+  <meta name="claude:search" content="A realtime farming card game played on a large open board without a grid, with scroll to zoom and drag to pan. The player holds a fanned-out hand of cards along the bottom, puts cards down anywhere on the board and stacks them. Stacks snap together vertically, with every card peeking out. Humans do the work: a human card on the well fetches water, on a plot it plants, waters, clears weeds or harvests, and on a pile of crops it makes something, such as a straw hat, a warehouse or a house. Wheat, corn, carrots and apple, cherry and oak trees grow on soil. Trees give wood for a bucket that keeps water for farmers, for a mill, which grinds wheat into flour, and for a stable with a fenced enclosure for cows and horses. Spare seeds and crops go on a discard pile for coins, which buy seeds, soil, tools and market upgrades. A straw hat turns a human into a farmer, who hops from plot to plot and plants without help. Ten dandelions make a mule, which carries the harvest to storage, and ten carrots a rabbit, which eats weeds and turns carrots into fertilizer for bigger harvests. Cows turn corn into fertilizer, and horses carry crops, wood, water and fertilizer. Animals get hungry and eat carrots or corn. It has pause and three speeds, and an admin panel that changes timings and values while the game runs.">
   <style>
     html, body { margin: 0; height: 100%; background: #26331f; overflow: hidden; }
     body { display: flex; font: 16px/1.4 system-ui, sans-serif; }
@@ -166,12 +166,12 @@
     // ---- Farm history graphs. The game decides which graphs and lines there are, see AdminHistoryJson().
 
     // One colour per crop, in the order of Crop in src/farm.h. These stay apart for colourblind players too.
-    const CROP_COLORS = ['#f2a600', '#00854a', '#d8342c', '#6a4ce2'];
+    const CROP_COLORS = ['#f2a600', '#00854a', '#d8342c', '#6a4ce2', '#ee7fac', '#7a4a21', '#00a7c4', '#8f8f8f'];
     const CHART_COLORS = {
       Crops: CROP_COLORS,
       Seeds: CROP_COLORS,
       Coins: ['#a0622d'],
-      Cards: ['#a0622d', '#257de0', '#f2a600'],     // Soil, water, sun
+      Cards: ['#a0622d', '#257de0', '#f2a600', '#00854a'],     // Soil, water, sun, fertilizer
     };
     const OTHER_COLORS = ['#00a184', '#6a4ce2', '#ee7fac'];
     const VIEW_NOTES = {

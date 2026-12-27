@@ -16,6 +16,9 @@ then drag it onto the board. The game runs in real time.
 to stack it. It snaps into place, and every card below keeps peeking out at the
 top. Stacks never overlap, so a card dropped too close to one lands beside it.
 
+The board is bigger than the view. **Scroll** to zoom in and out at the pointer. Drag
+empty grass to move the view, or hold a card at the edge of the view.
+
 - Stacks on **soil** are plots, where crops grow. Drop soil next to soil and it snaps
   into place, with a fence around the whole **field**. Dragging a plot moves its
   field, and **Shift-drag** takes that plot out. Two fields that touch become one.
@@ -30,39 +33,52 @@ top. Stacks never overlap, so a card dropped too close to one lands beside it.
 
 **Farming**
 
-1. Put a human on the **well**. It fetches 1 water every 3 seconds, until you take
-   the human away.
+1. Put a human on the **well**. The human fetches 10 water, 1 every 3 seconds, and
+   then steps aside. Put the human back for more.
 2. Drag **soil** onto the board to start a plot. This is the only thing that needs
    no human. Empty soil can go back into your hand.
 3. Buy a **wheat seed** or **corn seed** from the market for 1 coin. Stack it on the
    soil with a water, then put a human on top. Each card takes 1 second to apply.
-4. Wheat and corn are ripe in 10 seconds, carrots in 15 and an apple tree in 30.
+4. Wheat and corn are ripe in 10 seconds, carrots in 15 and trees in 30 to 45.
    Put a human on a ripe plot to harvest it. You get 1 wheat or corn, 2 carrots or
-   2 to 5 apples, and at least 1 seed. The soil stays for the next crop.
+   more from a tree, and at least 1 seed. The soil stays for the next crop.
 5. **Sun** is optional. It makes crops on that plot grow twice as fast, for 3 crops.
+   **Fertilizer** from a rabbit or cow adds 2 crops to the next harvest of that plot.
 6. If nothing is planted for 1 minute, **weeds** grow on the soil. A human clears
-   them in 2 seconds, with a 50% chance to find a **dandelion**.
+   them in 2 seconds, with a 50% chance to find a **dandelion**. A rabbit does it by itself.
 7. Drag spare seeds and crops onto the **discard pile** for coins. For cards from
    your hand or from storage, the left half takes the ones you drag and the right
    half takes all of that type. If you have nothing left to grow or sell, you get a
    free wheat seed.
 
+**Trees** grow on soil like the other crops, and also give wood.
+
+| Tree | Ripe in | You get |
+| --- | --- | --- |
+| Apple | 30 seconds | 2 to 5 apples, and a 33% chance of 1 wood |
+| Cherry | 45 seconds | 4 to 8 cherries, and a 33% chance of 1 wood |
+| Oak, from an acorn | 40 seconds | 2 to 4 wood |
+
 A human who is done steps aside and waits for you on the board.
 
 **The market** starts with wheat seeds, corn seeds and soil. The first upgrade costs
-10 coins and adds carrots, apples and sun. The second costs 25 and adds tools.
+10 coins and adds carrots, apples and sun. The second costs 25 and adds
+tools, cherry seeds and acorns. The third costs 60 and adds cows and horses.
 
 **Recipes.** Pile up the cards on the board, then put a human on the pile.
 
 | Makes | From | What it does |
 | --- | --- | --- |
 | Straw hat | 10 wheat | Makes a human a farmer |
+| Bucket | 5 wood | Keeps 10 water for farmers |
 | Warehouse | 10 corn | Stores up to 50 crops |
 | Seed vault | 10 wheat, 5 corn | Stores up to 50 seeds |
 | Well | 5 wheat, 5 corn | A second place to fetch water |
 | House | 10 wheat, 5 apples | Brings 1 more human |
 | Mule | 10 dandelions | Carries up to 20 cards to storage |
-| Rabbit | 10 carrots | Eats carrots. It has no other use yet |
+| Rabbit | 10 carrots | Eats weeds, and turns carrots into fertilizer |
+| Mill | 5 wheat, 10 wood | Grinds wheat into flour |
+| Stable | 10 wood | An enclosure for 2 cows or horses |
 
 **Tools** are cards. Drop one on a human, who then holds it in the lower part of the
 card. A human holds 1 tool. When the human waters, plants or harvests a plot, the
@@ -75,11 +91,18 @@ plots.
 
 **Farmers.** Drop a straw hat on a human to make a farmer, who holds 3 tools. Drop
 water and seeds on a farmer to start planting: the farmer plants and waters the
-nearest plot, then hops on to the next one. A farmer with nothing to plant or water
-harvests what is ripe. Farmers leave weeds and dandelions to you.
+nearest plot, then hops on to the next one. Fertilizer you give a farmer goes on these
+plots too. A farmer with nothing to plant or water
+harvests what is ripe. Farmers leave weeds and dandelions to you. After 10 seconds
+without work, a farmer rides a mule or horse that carries something to storage, also
+when it isn't full.
 
-**Carrying.** Every human carries up to 20 cards besides the tools: water, seeds and
-crops. Drop them on the human. Put a human with crops on a warehouse to store them.
+**Carrying.** Every human carries up to 20 cards besides the tools: water,
+fertilizer, seeds and crops. Drop them on the human. Put a human with crops on a
+warehouse to store them. Mules and horses give nothing to farmers.
+
+**Shaking.** Drag a human, a farmer, an animal or a bucket and shake it, and it drops all its cards
+in piles on the board. This also works when it is hungry. Tools stay in its hands.
 
 **Mules** carry up to 20 crops and seeds. Keep one next to a field, and everything that is
 harvested there jumps onto it. Without a mule the harvest goes to your hand. A
@@ -87,9 +110,34 @@ full mule gets a free human or farmer to ride it to the warehouse and the seed v
 back. Put a human on a mule to go earlier. Taking a human off the well or out of
 other work is up to you.
 
-**Hunger.** Animals get hungry 3 minutes after they ate. A hungry mule stops working
-until you feed it, but it never dies. Drop a carrot on an animal, or put a human
-who carries carrots on it. It eats when the bar on its card is half empty. Humans don't get hungry.
+**Rabbits** hop to weeds anywhere on the board, eat them in 2 seconds and go back to their
+place. After that a rabbit rests for 1 minute before it eats weeds again. Weeds are food for them too, and the dandelions they find go to your hand. They
+also turn 1 carrot into 1 fertilizer in 30 seconds, which goes to your hand. A
+rabbit keeps up to 5 more carrots and eats them one after the other. Stack fertilizer on
+soil at any time before the crop is ripe, and put a human on it. Each plot takes 1 per
+harvest.
+
+**A bucket** up to 2 cards away from a well catches the water that is fetched there, up to 10. When a
+planted plot needs water and a farmer has none, the farmer hops to the nearest bucket and
+takes as much as the plots need. Farmers take water from nowhere else by themselves. You
+can put the bucket next to a field, drop water on it, or shake it to empty it. A human you
+put on it takes the water, or pours in what the human carries.
+
+**The mill** keeps up to 20 wheat. A human on it grinds 2 wheat into 1 flour in 5
+seconds, until the wheat runs out. Flour gives 7 coins.
+
+**The stable** has a fenced enclosure with 2 places. A cow costs 40 coins and a horse
+60, and each needs its own place. Drop corn and carrots on the stable, up to 20 of
+each, and the animals inside eat by themselves. Dragging the stable moves them along.
+
+- **Cows** turn 1 corn into 2 fertilizer in 30 seconds. They always stay in an enclosure.
+- **Horses** work like mules, but are faster and carry 30 cards. They also carry wood,
+  which mules don't, and water and fertilizer. Drop a horse
+  on a free place to bring it back.
+
+**Hunger.** Animals get hungry 3 minutes after they ate. A hungry mule or horse stops
+working until you feed it, but it never dies. Hungry animals jump now and then. Drop a carrot on an animal, or put a human
+who carries carrots on it. A mule eats when the bar on its card is half empty. Humans don't get hungry.
 
 **Storage.** Drop crops on a warehouse and seeds on a seed vault. **Shift-drag** the
 building to pull out 5 cards. On its front card you pick the crop by its picture.
@@ -113,7 +161,7 @@ and 10 of each crop.
 
 **Farm history** in the same panel draws every crop, its seeds and your coins
 over game time. Pick what you own, what you gained in total or what you used in
-total. **Used** also shows soil, water and sun cards and the plots worked with
+total. **Used** also shows soil, water, sun and fertilizer cards and the plots worked with
 each tool. Point at a graph to read the values at that moment. A new farm starts
 a new history. It covers the whole game, with less detail the longer you play.
 

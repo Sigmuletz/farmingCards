@@ -5,16 +5,16 @@ file, keep its name, and build the game again.
 
 | Folder | What is in it | Size |
 | --- | --- | --- |
-| `crops` | Growing wheat, corn, carrots and apple trees. 1 is a sprout and 5 is ripe. Also the weeds. | 128x128 |
-| `items` | Harvested crops, seeds, soil, water, sun, straw hat, coin | 128x128 |
-| `tools` | Watering can, hoe, sickle | 128x128 |
+| `crops` | Growing wheat, corn, carrots and apple, cherry and oak trees. 1 is a sprout and 5 is ripe. Also the weeds. | 128x128 |
+| `items` | Harvested crops, seeds, soil, water, sun, fertilizer, straw hat, coin | 128x128 |
+| `tools` | Watering can, hoe, sickle, bucket | 128x128 |
 | `people` | Human and farmer | 128x128 |
-| `animals` | Mule and rabbit | 128x128 |
-| `buildings` | Market, warehouse, seed vault, well and house. `-building` is half built. | 128x128 |
+| `animals` | Mule, rabbit, cow and horse | 128x128 |
+| `buildings` | Market, warehouse, seed vault, well, house, mill and stable. `-building` is half built. | 128x128 |
 | `plot` | The sky and the ground behind a plant on a soil card | 186x216 and 186x66 |
 | `cards` | Empty cards in the hand: `seed`, `crop`, and `basic` for all others | 240x312 |
 | `cards` | The same cards on the board, with `small-` in front | 70x91 |
-| `board` | The grass, which covers the whole board | 588x580 |
+| `board` | The grass, which covers the whole board | 1600x976 |
 
 - It is all pixel art, saved bigger than it is drawn. Icons are 32x32 pixels, saved
   4 times as big. Seeds and the coin are 16x16, saved 8 times as big, because the game
