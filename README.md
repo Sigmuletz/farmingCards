@@ -25,7 +25,8 @@ empty grass to move the view, or hold a card at the edge of the view.
 - **Humans** do the work. Drag one onto a stack to work there.
 - **Buildings** stack on each other, and you can take a stack of them apart again.
 - All other cards make **loose piles** of up to 20 cards, in any mix. Use them for
-  recipes, or to tidy up your hand. Dragging a card takes the ones on top of it
+  recipes, or to tidy up your hand. Point at a card to see how many you would take.
+  Dragging a card takes the ones on top of it
   along. Drop a pile on soil to use what fits, on the discard pile to sell it, or
   on your hand to take it back.
 

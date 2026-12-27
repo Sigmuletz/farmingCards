@@ -2409,6 +2409,35 @@ static void DrawStatus(void)
     }
 }
 
+// A number at the right of a card on the board
+static void DrawCardCount(Vector2 corner, const char *text)
+{
+    const Vector2 place = ToScreen((Vector2){ corner.x + BOARD_CARD_WIDTH, corner.y });
+    const float width = MeasureText(text, 20) + 16.0f;
+    const float x = fminf(place.x + 6, VIEW.x + VIEW.width - width);
+    const float y = Clamp(place.y - 6, VIEW.y, VIEW.y + VIEW.height - 28);
+    DrawRectangleRounded((Rectangle){ x, y, width, 28 }, 0.4f, 6, INK);
+    DrawText(text, (int)x + 8, (int)y + 4, 20, PAPER);
+}
+
+// How many cards you take from the stack under the pointer, or have just taken from one
+static void DrawStackCount(void)
+{
+    const Vector2 mouse = GetMousePosition();
+    if (!OnBoard(mouse) || panning) return;
+    const int index = (dragged == CARD_NONE) ? StackAt(ToBoard(mouse)) : draggedStack;
+    if (index < 0 || farm.stacks[index].count < 2) return;
+    const Stack *stack = &farm.stacks[index];
+    if (!StackIsPile(stack) && !StackIsBuildings(stack)) return;
+    if (dragged != CARD_NONE) {
+        DrawCardCount(DraggedShown(), TextFormat("%d", stack->count - draggedFirst));
+        return;
+    }
+    const int first = StackedCardAt(index, ToBoard(mouse));
+    const Rectangle card = StackedCardRect(stack, stackShown[index], first);
+    DrawCardCount((Vector2){ card.x, card.y }, TextFormat("%d of %d", stack->count - first, stack->count));
+}
+
 static void DrawDraggedCards(void)
 {
     if (dragged == CARD_NONE) return;
@@ -2478,6 +2507,7 @@ static void DrawGame(void)
     DrawPopups();
     DrawCoinPopup();
     DrawDraggedCards();
+    DrawStackCount();
 }
 
 // ---------------------------------------------------------------- Main loop
