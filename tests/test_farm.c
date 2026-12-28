@@ -1119,6 +1119,8 @@ static void TestCrafts(void)
 
     Craft2(&farm, CARD_CARPENTER_HAT, CARD_CLOTH, 2, CARD_WOOD, 5);
     Craft2(&farm, CARD_MINER_HAT, CARD_CLOTH, 2, CARD_STONE, 5);
+    Craft2(&farm, CARD_MASON_HAT, CARD_CLOTH, 2, CARD_BOARD, 5);
+    Craft2(&farm, CARD_BRICKYARD, CARD_BOARD, 5, CARD_STONE, 5);
     Craft2(&farm, CARD_SMITH_HAT, CARD_CLOTH, 2, CARD_IRON, 5);
     Craft2(&farm, CARD_QUARRY, CARD_BOARD, 5, CARD_WOOD, 5);
     Craft2(&farm, CARD_SMITHY, CARD_BOARD, 5, CARD_STONE, 10);
@@ -1154,6 +1156,17 @@ static void TestCrafts(void)
         Run(&farm, 40.5f);
     }
     CHECK(farm.crops[CROP_STONE] + farm.crops[CROP_IRON] == 310 && farm.crops[CROP_IRON] > 90 && farm.crops[CROP_IRON] < 145);
+
+    // A mason turns 2 stone into 1 brick, and nobody else can.
+    const int brickyard = FarmGetFree(&farm, CARD_BRICKYARD, 600, 300);
+    farm.crops[CROP_STONE] = 50;
+    CHECK(!FarmStackCard(&farm, brickyard, CARD_WOOD));
+    for (int i = 0; i < 5; i++) CHECK(FarmStackCard(&farm, brickyard, CARD_STONE));
+    Run(&farm, 15);
+    CHECK(farm.crops[CROP_BRICK] == 50 && FarmCheckRestack(&farm, farm.humans[0].stack, 0, brickyard) != NULL);
+    Wear(&farm, CARD_MASON);
+    Run(&farm, 16);
+    CHECK(farm.crops[CROP_BRICK] == 52 && farm.crops[CROP_STONE] == 46 && farm.humans[0].on < 0 && CardCoins(CARD_BRICK) == 12);
 
     // A blacksmith turns a hoe or axe and 3 iron into an iron one, which lasts for 50 uses.
     const int smithy = FarmGetFree(&farm, CARD_SMITHY, 600, 0);
@@ -1413,6 +1426,34 @@ static void TestDropCarried(void)
     farm.humans[0].carried[CARD_WATER] = 4;
     CHECK(FarmInHand(&farm, CARD_WATER) == water - 4);
     CHECK(FarmDropCarried(&farm, human, 0, 600, 200) == 4 && FarmInHand(&farm, CARD_WATER) == water);
+}
+
+// A longer shake makes a human drop the tools too. Worn tools stay worn.
+static void TestDropTools(void)
+{
+    Farm farm;
+    Rich(&farm);
+    const int human = FarmPlaceCard(&farm, 200, 200, CARD_HUMAN);
+    Human *holder = &farm.humans[0];
+    CHECK(FarmDropTools(&farm, human, 200, 200) == 0 && FarmDropTools(&farm, 0, 0, 0) == 0);
+    CHECK(FarmStackCard(&farm, human, CARD_HOE) && farm.items[CARD_HOE] == 4);
+    CHECK(FarmDropTools(&farm, human, 200, 200) == 1 && farm.items[CARD_HOE] == 5 && FarmOnBoard(&farm, CARD_HOE) == 1);
+    CHECK(holder->tools[TOOL_HOE] == 0 && FarmStackCard(&farm, human, CARD_AXE) && holder->tools[TOOL_AXE] == 10);
+
+    // Two axes with 13 uses left are two cards. The first one you use again has 3 uses.
+    CHECK(FarmStackCard(&farm, human, CARD_AXE) && holder->tools[TOOL_AXE] == 20);
+    holder->tools[TOOL_AXE] = 13;
+    CHECK(FarmDropTools(&farm, human, 200, 200) == 2 && farm.items[CARD_AXE] == 5 && farm.worn[CARD_AXE] == 7);
+    CHECK(FarmStackCard(&farm, human, CARD_AXE) && holder->tools[TOOL_AXE] == 3 && farm.worn[CARD_AXE] == 0);
+    CHECK(FarmStackCard(&farm, human, CARD_AXE) && holder->tools[TOOL_AXE] == 13);
+
+    // An iron tool stays one, also when little of it is left. Tools that aren't iron wear out first.
+    farm.items[CARD_IRON_AXE] = 1;
+    CHECK(FarmStackCard(&farm, human, CARD_IRON_AXE) && holder->tools[TOOL_AXE] == 63 && holder->iron[TOOL_AXE] == 50);
+    holder->tools[TOOL_AXE] = holder->iron[TOOL_AXE] = 4;
+    CHECK(FarmDropTools(&farm, human, 200, 200) == 1 && farm.items[CARD_IRON_AXE] == 1 && farm.items[CARD_AXE] == 3);
+    for (int i = 0; i < MAX_STACKS; i++) if (farm.stacks[i].cards[0] == CARD_IRON_AXE) FarmTakeCards(&farm, i, 0);
+    CHECK(FarmStackCard(&farm, human, CARD_IRON_AXE) && holder->tools[TOOL_AXE] == 4 && holder->iron[TOOL_AXE] == 4);
 }
 
 // A human with a carrot feeds a hungry mule before the trip. Without one he can only hand over his crops.
@@ -1679,6 +1720,7 @@ int main(void)
     TestCow();
     TestHorse();
     TestDropCarried();
+    TestDropTools();
     TestHungryMule();
     TestAllFree();
     TestIdleFarmer();

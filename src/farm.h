@@ -40,6 +40,7 @@ typedef enum {
     CROP_CLOTH,             // Made from fiber, for hats
     CROP_BOARD,             // Sawn from wood in a sawmill
     CROP_STONE,             // Dug up in a quarry
+    CROP_BRICK,             // Made from stone in a brickyard
     CROP_IRON,              // Dug up in a quarry too, but only by a miner
     CROP_COUNT
 } Crop;
@@ -70,6 +71,7 @@ typedef enum {
     CARD_CLOTH,
     CARD_BOARD,
     CARD_STONE,
+    CARD_BRICK,
     CARD_IRON,
     CARD_HOE,           // Tools, in the same order as Tool. A human holds them.
     CARD_AXE,
@@ -79,12 +81,14 @@ typedef enum {
     CARD_CHEF_HAT,
     CARD_CARPENTER_HAT,
     CARD_MINER_HAT,
+    CARD_MASON_HAT,
     CARD_SMITH_HAT,
     CARD_HUMAN,         // Does all the work
     CARD_FARMER,        // Plants and harvests without help
     CARD_COOK,          // Bakes bread in a bakery
     CARD_CARPENTER,     // Saws boards in a sawmill
     CARD_MINER,         // Digs faster in a quarry, and finds iron
+    CARD_MASON,         // Makes bricks in a brickyard
     CARD_BLACKSMITH,    // Makes iron tools in a smithy
     CARD_RABBIT,        // Eats weeds, and turns carrots into fertilizer
     CARD_MULE,          // Carries the harvest to where it is stored
@@ -99,6 +103,7 @@ typedef enum {
     CARD_BAKERY,        // A cook bakes flour into bread here
     CARD_SAWMILL,       // A carpenter saws wood into boards here
     CARD_QUARRY,        // Humans dig up stone here
+    CARD_BRICKYARD,     // A mason turns stone into bricks here
     CARD_SMITHY,        // A blacksmith turns a tool and iron into an iron tool here
     CARD_STABLE,        // Has an enclosure for cows and horses, and keeps their food
     CARD_COUNT
@@ -145,6 +150,7 @@ typedef struct {
     Card job;                   // CARD_HUMAN, or what his hat makes him. A human has 1 hat at most.
     bool held;                  // The player is dragging him, so he waits
     int tools[TOOL_COUNT];      // Uses left for the tools he holds, 0 for the others
+    int iron[TOOL_COUNT];       // How many of these uses are in iron tools. The others go first.
     int carried[CARD_COUNT];    // Water, fertilizer, seeds and crops
     float elapsed;              // Seconds of work on what he does now
     float idle;                 // Seconds that he has had nothing to do
@@ -217,6 +223,7 @@ typedef struct {
     int seeds[CROP_COUNT];              // Not planted yet: in hand, in loose piles, in seed vaults and carried
     int crops[CROP_COUNT];              // Harvested and not used yet, in hand, in loose piles, in warehouses and carried
     int items[CARD_COUNT];              // The same for soil, water, sun, fertilizer, tools and straw hats
+    int worn[CARD_COUNT];               // Uses that are gone from the tools in items. The next one you use gets them.
     int coins;
     int marketLevel;                    // Upgrades bought
     bool allFree;                       // For testing: the market sells everything for nothing, and FarmGetFree works
@@ -276,6 +283,7 @@ bool FarmMovePlots(Farm *farm, const bool moving[MAX_STACKS], int index, float x
 // A human, an animal or a bucket drops all the cards that it carries in piles near this place. What doesn't fit on the board goes
 // to the hand. first is the lowest bucket of a stack that does it, or 0. Returns how many cards.
 int FarmDropCarried(Farm *farm, int index, int first, float x, float y);
+int FarmDropTools(Farm *farm, int index, float x, float y);     // The same for the tools of a human
 
 // Each check returns NULL if it can be done, otherwise the reason it can't.
 const char *FarmCheckHave(const Farm *farm, Card card);                 // Can you play this card from the hand?
@@ -308,6 +316,8 @@ int ToolUses(Tool tool);                        // Weeds or trees that a new one
 Tool CardTool(Card card);                       // What this tool card does
 int ToolCardUses(Card card);                    // Like ToolUses, but iron tools last longer
 
+// Would a mule or horse with its card at x, y get the harvest of the field with these plots?
+bool FarmReachesField(const Farm *farm, float x, float y, const bool field[MAX_STACKS]);
 int FarmAnimalOf(const Farm *farm, int stack);          // Whose card this stack is, or -1
 int FarmAnimalInHand(const Farm *farm, Card card, int index);   // Of the animals of this type in the hand, or -1
 bool AnimalIsHungry(const Animal *animal);
@@ -329,7 +339,7 @@ const char *FarmCheckUpgrade(const Farm *farm);
 bool FarmUpgrade(Farm *farm);
 
 // Recipes: a pile with exactly these crops
-#define RECIPE_COUNT 19
+#define RECIPE_COUNT 21
 extern const Card RECIPES[RECIPE_COUNT];
 int RecipeNeeds(Card makes, Crop crop);
 
