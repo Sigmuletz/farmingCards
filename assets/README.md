@@ -25,7 +25,8 @@ the game again. To change a picture, replace the file, keep its name, and build 
 | `board` | The grass, which covers the whole board | 1600x976 |
 
 - `sprites-outlined` was made with Krea 2 Turbo in ComfyUI. Its empty cards are the ones
-  from `sprites`.
+  from `sprites`. To make more in the same style, see
+  [tools/sprites-outlined](../tools/sprites-outlined/README.md).
 - `sprites` is all pixel art, saved bigger than it is drawn. Icons are 32x32 pixels, saved
   4 times as big. Seeds and the coin are 16x16, saved 8 times as big, because the game
   shows them small. Empty cards are 60x78, saved 4 times as big.

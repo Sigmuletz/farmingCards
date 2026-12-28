@@ -261,6 +261,7 @@ rules, which you run with `ctest --test-dir build/desktop -C Release`.
 - `assets/sprites-outlined`: the pictures
 - `assets/sprites`: the first set of pictures
 - `tools/sprite_sheet.py`: cuts a sprite sheet into pictures
+- `tools/sprites-outlined`: how to make more pictures in the same style
 - `web/shell.html`: the web page around the game, with the admin panel
 - `tests/test_farm.c`: tests for the farm rules
 - `CMakeLists.txt`, `CMakePresets.json`: the build setup
