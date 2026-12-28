@@ -24,7 +24,9 @@ FetchContent_MakeAvailable(raylib)
 add_executable(farming_cards src/main.c src/farm.c src/history.c src/settings.c src/sprites.c)
 target_link_libraries(farming_cards PRIVATE raylib)
 
-set(SPRITE_FOLDER ${CMAKE_SOURCE_DIR}/assets/sprites)
+# The graphics: "sprites-outlined", or "sprites" for the first set.
+set(SPRITE_SET sprites-outlined)
+set(SPRITE_FOLDER ${CMAKE_SOURCE_DIR}/assets/${SPRITE_SET})
 if(EMSCRIPTEN)
   target_compile_definitions(farming_cards PRIVATE SPRITE_FOLDER="/sprites")
 else()

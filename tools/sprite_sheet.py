@@ -5,6 +5,9 @@
   python3 tools/sprite_sheet.py template         an empty sheet -> assets/sprite-sheet-template.png
   python3 tools/sprite_sheet.py split SHEET.png  SHEET.png -> assets/sprites
 
+Add --set sprites-outlined at the end for the sprites in that folder instead. Its
+sheet is assets/sprite-sheet-outlined.png.
+
 The boxes of a sheet you split have to be where the template has them. Boxes that
 are empty keep the sprite you have. A sheet that is 2, 3 or more times as big
 works too. Needs Pillow: pip install pillow
@@ -114,9 +117,17 @@ def split(path):
 
 
 def main():
+    global SPRITES
     command = sys.argv[1:]
+    sheet = ASSETS / "sprite-sheet.png"
+    if len(command) > 2 and command[-2] == "--set":
+        SPRITES = ASSETS / command[-1]
+        sheet = ASSETS / f"{command[-1].replace('sprites', 'sprite-sheet', 1)}.png"
+        command = command[:-2]
+        if not SPRITES.is_dir():
+            sys.exit(f"There is no folder {SPRITES}")
     if command == ["pack"]:
-        draw_sheet(True).save(ASSETS / "sprite-sheet.png", optimize=True)
+        draw_sheet(True).save(sheet, optimize=True)
     elif command == ["template"]:
         draw_sheet(False).save(ASSETS / "sprite-sheet-template.png", optimize=True)
     elif len(command) == 2 and command[0] == "split":

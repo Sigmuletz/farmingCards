@@ -1,0 +1,127 @@
+{
+ "unet": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "krea2_turbo_fp8_scaled.safetensors",
+   "weight_dtype": "default"
+  },
+  "_meta": {
+   "title": "Load Krea 2 Turbo"
+  }
+ },
+ "clip": {
+  "class_type": "CLIPLoader",
+  "inputs": {
+   "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+   "type": "krea2",
+   "device": "default"
+  },
+  "_meta": {
+   "title": "Load text encoder"
+  }
+ },
+ "vae": {
+  "class_type": "VAELoader",
+  "inputs": {
+   "vae_name": "qwen_image_vae.safetensors"
+  },
+  "_meta": {
+   "title": "Load VAE"
+  }
+ },
+ "items_bread_s2100_p": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "clip",
+    0
+   ],
+   "text": "A vibrant, pixel-art styled sprite for a farming game: one single golden brown loaf of bread with three cuts on the crust, lying sideways, drawn large. Rendered with a clean, bold dark outline, warm saturated colors, soft dithered shading and visible square pixels, in the look of a cozy 16-bit farming game. Set against a completely flat, plain light beige background with generous empty space on all sides and nothing else in the picture, no ground, no shadow, absolutely no text, no letters, no numbers, no watermark, pure imagery only."
+  },
+  "_meta": {
+   "title": "Prompt: items_bread_s2100"
+  }
+ },
+ "items_bread_s2100_z": {
+  "class_type": "ConditioningZeroOut",
+  "inputs": {
+   "conditioning": [
+    "items_bread_s2100_p",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Negative: items_bread_s2100"
+  }
+ },
+ "items_bread_s2100_l": {
+  "class_type": "EmptyLatentImage",
+  "inputs": {
+   "width": 768,
+   "height": 768,
+   "batch_size": 1
+  },
+  "_meta": {
+   "title": "Size: items_bread_s2100"
+  }
+ },
+ "items_bread_s2100_s": {
+  "class_type": "KSampler",
+  "inputs": {
+   "model": [
+    "unet",
+    0
+   ],
+   "positive": [
+    "items_bread_s2100_p",
+    0
+   ],
+   "negative": [
+    "items_bread_s2100_z",
+    0
+   ],
+   "latent_image": [
+    "items_bread_s2100_l",
+    0
+   ],
+   "seed": 2100,
+   "steps": 8,
+   "cfg": 1.0,
+   "sampler_name": "euler",
+   "scheduler": "simple",
+   "denoise": 1.0
+  },
+  "_meta": {
+   "title": "Sample: items_bread_s2100"
+  }
+ },
+ "items_bread_s2100_d": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "items_bread_s2100_s",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Decode: items_bread_s2100"
+  }
+ },
+ "items_bread_s2100_o": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "items_bread_s2100_d",
+    0
+   ],
+   "filename_prefix": "farm_krea2/raw/items_bread_s2100"
+  },
+  "_meta": {
+   "title": "Save: items_bread_s2100"
+  }
+ }
+}

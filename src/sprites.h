@@ -1,4 +1,4 @@
-// The pictures in assets/sprites. Replace a file and build again to change how the game looks.
+// The pictures in SPRITE_SET, see CMakeLists.txt. Replace a file and build again to change how the game looks.
 #ifndef SPRITES_H
 #define SPRITES_H
 
