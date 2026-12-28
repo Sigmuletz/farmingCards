@@ -205,9 +205,10 @@ capability. Without it, the image shows in the panel instead.
 
 ## Change the graphics
 
-Every picture is a PNG file in `assets/sprites`. Replace a file and build again. There
-is also a template for drawing them all on one sheet. See
-[assets/README.md](assets/README.md).
+Every picture is a PNG file in `assets/sprites-outlined`. Replace a file and build again.
+The first set of graphics is still in `assets/sprites`, and `SPRITE_SET` in
+`CMakeLists.txt` picks the set that the game uses. There is also a template for
+drawing them all on one sheet. See [assets/README.md](assets/README.md).
 
 ## Build for the web
 
@@ -257,7 +258,8 @@ rules, which you run with `ctest --test-dir build/desktop -C Release`.
 - `src/settings.c`: every timing and value
 - `src/main.c`: drawing and input
 - `src/sprites.c`: loads the pictures
-- `assets/sprites`: the pictures
+- `assets/sprites-outlined`: the pictures
+- `assets/sprites`: the first set of pictures
 - `tools/sprite_sheet.py`: cuts a sprite sheet into pictures
 - `web/shell.html`: the web page around the game, with the admin panel
 - `tests/test_farm.c`: tests for the farm rules

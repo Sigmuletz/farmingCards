@@ -1,7 +1,15 @@
 # Graphics
 
-Every picture in the game is a PNG file in `sprites`. To change one, replace the
-file, keep its name, and build the game again.
+Every picture in the game is a PNG file. There are two complete sets, with the same
+file names:
+
+| Set | Style |
+| --- | --- |
+| `sprites-outlined` | Detailed pixel art with dark outlines. **The game uses this one.** |
+| `sprites` | The first set, with bigger pixels |
+
+To switch, change `SPRITE_SET` in `CMakeLists.txt` to the name of the folder and build
+the game again. To change a picture, replace the file, keep its name, and build again.
 
 | Folder | What is in it | Size |
 | --- | --- | --- |
@@ -16,7 +24,9 @@ file, keep its name, and build the game again.
 | `cards` | The same cards on the board, with `small-` in front | 70x91 |
 | `board` | The grass, which covers the whole board | 1600x976 |
 
-- It is all pixel art, saved bigger than it is drawn. Icons are 32x32 pixels, saved
+- `sprites-outlined` was made with Krea 2 Turbo in ComfyUI. Its empty cards are the ones
+  from `sprites`.
+- `sprites` is all pixel art, saved bigger than it is drawn. Icons are 32x32 pixels, saved
   4 times as big. Seeds and the coin are 16x16, saved 8 times as big, because the game
   shows them small. Empty cards are 60x78, saved 4 times as big.
 - Pictures of another size are resized, so keep the same shape.
@@ -44,3 +54,6 @@ python3 tools/sprite_sheet.py split my-sheet.png
 Empty boxes keep the sprite you have, so you can replace a few at a time. The grass
 isn't on the sheet, because it is too big. After changing single files, update
 `sprite-sheet.png` with `python3 tools/sprite_sheet.py pack`.
+
+These commands work on `sprites`. For the other set, add `--set sprites-outlined`. Its
+sheet is `sprite-sheet-outlined.png`.
