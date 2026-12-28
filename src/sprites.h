@@ -28,6 +28,8 @@ typedef enum {
     SPRITE_BOARD,
     SPRITE_STONE,
     SPRITE_BRICK,
+    SPRITE_COAL,
+    SPRITE_JEWEL,
     SPRITE_IRON,
     SPRITE_WHEAT_SEED,
     SPRITE_CORN_SEED,
@@ -43,6 +45,8 @@ typedef enum {
     SPRITE_COIN,
     SPRITE_HOE,                                         // In the same order as Tool in farm.h
     SPRITE_AXE,
+    SPRITE_HAMMER,
+    SPRITE_PICKAXE,
     SPRITE_IRON_HOE,
     SPRITE_IRON_AXE,
     SPRITE_BUCKET,

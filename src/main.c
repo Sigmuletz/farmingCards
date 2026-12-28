@@ -85,6 +85,8 @@ static const Color CLOTH = { 214, 196, 152, 255 };
 static const Color BOARDS = { 206, 150, 88, 255 };
 static const Color STONE = { 142, 148, 158, 255 };
 static const Color BRICK = { 178, 84, 62, 255 };
+static const Color COAL = { 72, 70, 82, 255 };
+static const Color JEWEL = { 196, 60, 150, 255 };
 static const Color IRON = { 104, 128, 168, 255 };
 static const Color WEED = { 152, 178, 48, 255 };
 static const Color WATER = { 70, 150, 214, 255 };
@@ -179,21 +181,22 @@ static Color messageColor;
 static float messageLeft = 0;
 
 static const char *const CARD_NAMES[CARD_COUNT] = { "Soil", "Wheat seed", "Corn seed", "Carrot seed", "Apple seed", "Cherry seed", "Acorn", "Flax seed",
-    "Water", "Sun", "Fertilizer", "Wheat", "Corn", "Carrot", "Apple", "Cherry", "Wood", "Fiber", "Dandelion", "Flour", "Bread", "Cloth", "Board", "Stone", "Brick", "Iron", "Hoe", "Axe",
+    "Water", "Sun", "Fertilizer", "Wheat", "Corn", "Carrot", "Apple", "Cherry", "Wood", "Fiber", "Dandelion", "Flour", "Bread", "Cloth", "Board", "Stone", "Brick", "Coal", "Jewel", "Iron", "Hoe", "Axe",
+    "Hammer", "Pickaxe",
     "Iron hoe", "Iron axe", "Straw hat", "Chef's hat", "Work cap", "Miner's hat", "Mason's hat", "Smith's hat", "Human", "Farmer", "Cook", "Carpenter", "Miner", "Mason", "Blacksmith",
     "Rabbit", "Mule", "Cow", "Horse", "Warehouse", "Seed vault", "Well", "Bucket", "House", "Mill", "Bakery", "Sawmill", "Quarry", "Brickyard", "Smithy", "Stable" };
 // The hand sorts itself in this order: who works and what they use, what goes on the board, seeds, then harvested crops.
 static const Card HAND_ORDER[] = { CARD_HUMAN, CARD_FARMER, CARD_COOK, CARD_CARPENTER, CARD_MINER, CARD_MASON, CARD_BLACKSMITH, CARD_HORSE, CARD_MULE, CARD_COW, CARD_RABBIT, CARD_STRAW_HAT, CARD_CHEF_HAT, CARD_CARPENTER_HAT, CARD_MINER_HAT, CARD_MASON_HAT, CARD_SMITH_HAT,
-    CARD_IRON_HOE, CARD_IRON_AXE, CARD_HOE, CARD_AXE,
+    CARD_IRON_HOE, CARD_IRON_AXE, CARD_HOE, CARD_AXE, CARD_HAMMER, CARD_PICKAXE,
     CARD_SOIL, CARD_WATER, CARD_SUN, CARD_FERTILIZER, CARD_WHEAT_SEED, CARD_CORN_SEED, CARD_CARROT_SEED, CARD_APPLE_SEED, CARD_CHERRY_SEED, CARD_ACORN, CARD_FLAX_SEED,
-    CARD_WHEAT, CARD_CORN, CARD_CARROT, CARD_APPLE, CARD_CHERRY, CARD_DANDELION, CARD_FLOUR, CARD_BREAD, CARD_FIBER, CARD_CLOTH, CARD_WOOD, CARD_BOARD, CARD_STONE, CARD_BRICK, CARD_IRON };
+    CARD_WHEAT, CARD_CORN, CARD_CARROT, CARD_APPLE, CARD_CHERRY, CARD_DANDELION, CARD_FLOUR, CARD_BREAD, CARD_FIBER, CARD_CLOTH, CARD_WOOD, CARD_BOARD, CARD_STONE, CARD_BRICK, CARD_COAL, CARD_JEWEL, CARD_IRON };
 #define HAND_TYPES ((int)(sizeof HAND_ORDER/sizeof HAND_ORDER[0]))
 static const Card GOODS[] = { CARD_WHEAT_SEED, CARD_CORN_SEED, CARD_SOIL, CARD_CARROT_SEED, CARD_APPLE_SEED, CARD_SUN,
     CARD_HOE, CARD_AXE, CARD_CHERRY_SEED, CARD_ACORN, CARD_FLAX_SEED, CARD_COW, CARD_HORSE };
 #define GOODS_COUNT ((int)(sizeof GOODS/sizeof GOODS[0]))
-static const char *const TOOL_NAMES[TOOL_COUNT] = { "Hoe", "Axe" };
-static const char *const CROP_NAMES[CROP_COUNT] = { "Wheat", "Corn", "Carrot", "Apple", "Cherry", "Wood", "Fiber", "Dandelion", "Flour", "Bread", "Cloth", "Board", "Stone", "Brick", "Iron" };
-static const char *const MANY_CROPS[CROP_COUNT] = { "Wheat", "Corn", "Carrots", "Apples", "Cherries", "Wood", "Fiber", "Dandelions", "Flour", "Bread", "Cloth", "Boards", "Stone", "Bricks", "Iron" };
+static const char *const TOOL_NAMES[TOOL_COUNT] = { "Hoe", "Axe", "Hammer", "Pickaxe" };
+static const char *const CROP_NAMES[CROP_COUNT] = { "Wheat", "Corn", "Carrot", "Apple", "Cherry", "Wood", "Fiber", "Dandelion", "Flour", "Bread", "Cloth", "Board", "Stone", "Brick", "Coal", "Jewel", "Iron" };
+static const char *const MANY_CROPS[CROP_COUNT] = { "Wheat", "Corn", "Carrots", "Apples", "Cherries", "Wood", "Fiber", "Dandelions", "Flour", "Bread", "Cloth", "Boards", "Stone", "Bricks", "Coal", "Jewels", "Iron" };
 static const char *const SEED_NAMES[CROP_PLANTED_COUNT] = { "Wheat", "Corn", "Carrot", "Apple", "Cherry", "Acorn", "Flax" };
 static const char *const PLANT_NAMES[CROP_PLANTED_COUNT] = { "Wheat", "Corn", "Carrot", "Apple tree", "Cherry tree", "Oak tree", "Flax" };
 
@@ -261,7 +264,7 @@ static int StoredKinds(Card building)
 static Rectangle StoredRect(Card building, Crop crop)
 {
     const Rectangle area = StorageRect(building);
-    const int columns = (building == CARD_SEED_VAULT) ? (CROP_PLANTED_COUNT + 1)/2 : 5;
+    const int columns = (building == CARD_SEED_VAULT) ? (CROP_PLANTED_COUNT + 1)/2 : (CROP_COUNT + 2)/3;
     const float width = (area.width - 8)/columns;
     const float height = (building == CARD_SEED_VAULT) ? 45 : 30;
     return (Rectangle){ area.x + 4 + (int)crop%columns*width, area.y + 18 + (int)crop/columns*height, width, height };
@@ -334,7 +337,7 @@ static Rectangle StoredColumn(Rectangle card, const Building *building, Crop cro
     const int kinds = KindsInside(building);
     int place = 0;
     for (int i = 0; i < (int)crop; i++) place += building->stored[i] > 0;
-    const int most = (kinds > 2*STORED_COLUMNS) ? STORED_COLUMNS + 1 : STORED_COLUMNS;
+    const int most = (kinds > 2*STORED_COLUMNS) ? (int)fmaxf(STORED_COLUMNS + 1, (float)((kinds + 2)/3)) : STORED_COLUMNS;
     const int row = place/most;
     const int rows = (kinds + most - 1)/most;
     const int columns = (row < rows - 1) ? most : kinds - row*most;
@@ -967,12 +970,13 @@ static void ReportEvents(void)
                 else if (event->card == CARD_CHEF_HAT) ShowGoodMessage("The chef's hat is ready. Put it on a human to get a cook.");
                 else if (event->card == CARD_CARPENTER_HAT) ShowGoodMessage("The cap is ready. Put it on a human to get a carpenter.");
                 else if (event->card == CARD_MINER_HAT) ShowGoodMessage("The hat is ready. Put it on a human to get a miner.");
+                else if (event->card == CARD_HAMMER || event->card == CARD_PICKAXE) ShowGoodMessage(TextFormat("The %s is ready. Give it to a miner.", name));
                 else if (event->card == CARD_MASON_HAT) ShowGoodMessage("The hat is ready. Put it on a human to get a mason.");
                 else if (event->card == CARD_SMITH_HAT) ShowGoodMessage("The hat is ready. Put it on a human to get a blacksmith.");
                 else if (event->card == CARD_SAWMILL) ShowGoodMessage("The sawmill is ready. Put wood in it, then a carpenter.");
                 else if (event->card == CARD_QUARRY) ShowGoodMessage("The quarry is ready. Put a human on it to dig up stone.");
                 else if (event->card == CARD_BRICKYARD) ShowGoodMessage("The brickyard is ready. Put stone in it, then a mason.");
-                else if (event->card == CARD_SMITHY) ShowGoodMessage("The smithy is ready. Put iron and a hoe or axe in it, then a blacksmith.");
+                else if (event->card == CARD_SMITHY) ShowGoodMessage("The smithy is ready. Put iron, coal and a hoe or axe in it, then a blacksmith.");
                 else if (event->card == CARD_BAKERY) ShowGoodMessage("The bakery is ready. Put flour in it, then a cook.");
                 else if (event->card == CARD_BUCKET) ShowGoodMessage("The bucket is ready. Put it close to a well.");
                 else if (event->card == CARD_MULE) ShowGoodMessage("Your mule is here. Put it next to a field.");
@@ -1434,6 +1438,8 @@ static void DrawCardPicture(Card card, float x, float y, float size)
         case CARD_FERTILIZER: DrawIcon(SPRITE_FERTILIZER, x, y, size); break;
         case CARD_HOE:
         case CARD_AXE:
+        case CARD_HAMMER:
+        case CARD_PICKAXE:
         case CARD_IRON_HOE:
         case CARD_IRON_AXE: DrawIcon((Sprite)(SPRITE_HOE + (card - CARD_HOE)), x, y, size); break;
         case CARD_STRAW_HAT: DrawIcon(SPRITE_STRAW_HAT, x, y, size); break;
@@ -1487,6 +1493,8 @@ static void DrawCardPicture(Card card, float x, float y, float size)
         case CARD_BOARD:
         case CARD_STONE:
         case CARD_BRICK:
+        case CARD_COAL:
+        case CARD_JEWEL:
         case CARD_IRON:
         case CARD_FLOUR: DrawProduce(CardCrop(card), x, y + size*7/16, size); break;
         case CARD_WAREHOUSE:
@@ -1500,7 +1508,7 @@ static const char *CardNote(Card card)
     if (card == CARD_SUN) return TextFormat("%gx, %g crop%s", SettingGet(SET_SUN_BOOST), SettingGet(SET_SUN_CROPS),
         (SettingGet(SET_SUN_CROPS) == 1) ? "" : "s");
     if (card == CARD_FERTILIZER) return TextFormat("+%g crop%s", SettingGet(SET_FERTILIZER_CROPS), (SettingGet(SET_FERTILIZER_CROPS) == 1) ? "" : "s");
-    if (IsToolCard(card)) return TextFormat("%d %s", ToolCardUses(card), (CardTool(card) == TOOL_HOE) ? "weeds" : "trees");
+    if (IsToolCard(card)) return TextFormat("%d %s", ToolCardUses(card), (CardTool(card) == TOOL_HOE) ? "weeds" : (CardTool(card) == TOOL_AXE) ? "trees" : "digs");
     if (IsHatCard(card)) return "For a human";
     if (IsHumanCard(card)) return "";       // The tools are there
     if (IsAnimalCard(card)) return (FarmAnimalInHand(&farm, card, 0) >= 0 && AnimalIsHungry(&farm.animals[FarmAnimalInHand(&farm, card, 0)])) ? "Hungry" : (card == CARD_COW) ? "Eats corn" : "Eats carrots";
@@ -1567,7 +1575,7 @@ static void DrawStorage(Card building)
 
 static Color CardEdge(Card card)
 {
-    static const Color CROP_EDGES[CROP_COUNT] = { WHEAT, LEAF, CARROT, APPLE, CHERRY, WOOD, FLAX, WEED, FLOUR, BREAD, CLOTH, BOARDS, STONE, BRICK, IRON };
+    static const Color CROP_EDGES[CROP_COUNT] = { WHEAT, LEAF, CARROT, APPLE, CHERRY, WOOD, FLAX, WEED, FLOUR, BREAD, CLOTH, BOARDS, STONE, BRICK, COAL, JEWEL, IRON };
     if (IsSeedCard(card) || IsCropCard(card)) return CROP_EDGES[CardCrop(card)];
     switch (card) {
         case CARD_SOIL: return SOIL;
@@ -1594,6 +1602,8 @@ static Color CardEdge(Card card)
         case CARD_COW: return (Color){ 232, 160, 160, 255 };
         case CARD_HORSE: return (Color){ 176, 98, 46, 255 };
         case CARD_HOE:
+        case CARD_HAMMER:
+        case CARD_PICKAXE:
         case CARD_AXE: return (Color){ 110, 126, 142, 255 };
         default: return INK_SOFT;
     }
@@ -1695,7 +1705,7 @@ static void DrawBuildingPicture(const Stack *stack, int index, Rectangle card)
 static void DrawSitePicture(const Stack *stack, Rectangle card)
 {
     const Card site = stack->cards[0];
-    Card cards[3] = { CARD_CORN, CARD_CARROT };
+    Card cards[4] = { CARD_CORN, CARD_CARROT };
     int count = 1;
     if (site == CARD_MILL) cards[0] = CARD_WHEAT;
     else if (site == CARD_BAKERY) cards[0] = CARD_FLOUR;
@@ -1703,16 +1713,21 @@ static void DrawSitePicture(const Stack *stack, Rectangle card)
     else if (site == CARD_BRICKYARD) cards[0] = CARD_STONE;
     else if (site == CARD_SMITHY) {
         cards[0] = CARD_IRON;
-        cards[1] = CARD_HOE;
-        cards[2] = CARD_AXE;
-        count = 3;
+        cards[1] = CARD_COAL;
+        cards[2] = CARD_HOE;
+        cards[3] = CARD_AXE;
+        count = 4;
     } else count = 2;
-    DrawCardPicture(site, card.x + card.width/2, card.y + 42, 64);
+    // Four kinds take two rows, with a smaller building above them.
+    const bool rows = count > 2;
+    DrawCardPicture(site, card.x + card.width/2, card.y + (rows ? 35 : 42), rows ? 40 : 64);
     for (int i = 0; i < count; i++) {
         const int stored = FarmSiteHolds(stack, cards[i]);
-        const float x = card.x + card.width*(2*i + 1)/(2*count);
-        DrawCardPicture(cards[i], x - ((count == 3) ? 4 : 7), card.y + 82, 16);
-        DrawText(TextFormat("%d", stored), (int)x + ((count == 3) ? 5 : 3), (int)card.y + 78, 10, (stored > 0) ? INK : INK_SOFT);
+        const int columns = rows ? 2 : count;
+        const float x = card.x + card.width*(2*(i%columns) + 1)/(2*columns);
+        const float y = card.y + ((rows && i < 2) ? 65 : 82);
+        DrawCardPicture(cards[i], x - 7, y, 16);
+        DrawText(TextFormat("%d", stored), (int)x + 3, (int)y - 4, 10, (stored > 0) ? INK : INK_SOFT);
     }
 }
 
@@ -2460,8 +2475,10 @@ static const char *CardUse(Card card)
     if (card == CARD_FLOUR) return "For a chef's hat, or bake it into bread in a bakery.";
     if (card == CARD_CLOTH) return "For the hats of a carpenter, miner, mason and blacksmith.";
     if (card == CARD_BOARD) return "For a quarry, a brickyard, a smithy and a mason's hat.";
-    if (card == CARD_STONE) return "For bricks, a brickyard, a smithy and a miner's hat.";
-    if (card == CARD_IRON) return "For iron tools and a smith's hat.";
+    if (card == CARD_STONE) return "For bricks, buildings, a hammer, a pickaxe and a miner's hat.";
+    if (card == CARD_IRON) return "For iron tools and a smith's hat. A miner digs it up with a pickaxe.";
+    if (card == CARD_COAL) return "A blacksmith needs it for iron tools.";
+    if (card == CARD_JEWEL) return "A rare find. Discard it for a very good price.";
     if (card == CARD_BRICK) return "Discard it for a good price.";
     if (card == CARD_BREAD) return "Discard it for a good price.";
     if (card == CARD_DANDELION) return "Pile up a few for a mule, or discard it.";
@@ -2472,22 +2489,24 @@ static const char *CardUse(Card card)
         case CARD_FERTILIZER: return "Stack it on soil for a bigger harvest.";
         case CARD_HOE: return "For a farmer, who then clears weeds to plant there.";
         case CARD_AXE: return TextFormat("For a human. +%g wood from every tree.", SettingGet(SET_AXE_WOOD));
+        case CARD_HAMMER: return "For a miner, who digs up stone and rarely a jewel.";
+        case CARD_PICKAXE: return "For a miner, who then digs up coal and iron.";
         case CARD_BUCKET: return TextFormat("Keeps %g water from a well close to it, for farmers.", SettingGet(SET_BUCKET_STORAGE));
         case CARD_STRAW_HAT: return "Makes a human a farmer, who holds 2 tools.";
         case CARD_IRON_HOE: return "A hoe that lasts longer. For a farmer.";
         case CARD_IRON_AXE: return "An axe that lasts longer. For a human.";
         case CARD_CARPENTER_HAT: return "Makes a human a carpenter, who saws boards in a sawmill.";
-        case CARD_MINER_HAT: return "Makes a human a miner, who digs faster and finds iron.";
+        case CARD_MINER_HAT: return "Makes a human a miner, who digs faster and uses a pickaxe.";
         case CARD_MASON_HAT: return "Makes a human a mason, who makes bricks in a brickyard.";
         case CARD_SMITH_HAT: return "Makes a human a blacksmith, who makes iron tools in a smithy.";
         case CARD_CARPENTER: return "Saws boards when there is wood in a sawmill.";
-        case CARD_MINER: return "Digs up stone and iron. Drag it onto a quarry.";
+        case CARD_MINER: return "Digs up stone. Finds coal and iron with a pickaxe.";
         case CARD_MASON: return "Makes bricks when there is stone in a brickyard.";
         case CARD_BLACKSMITH: return "Makes iron tools when there is work in a smithy.";
         case CARD_SAWMILL: return TextFormat("A carpenter saws %g wood into 1 board here.", SettingGet(SET_BOARD_WOOD));
-        case CARD_QUARRY: return "Humans dig up stone here. A miner also finds iron.";
+        case CARD_QUARRY: return "Humans dig up stone here, and miners with a pickaxe coal and iron.";
         case CARD_BRICKYARD: return TextFormat("A mason makes %g stone into 1 brick here.", SettingGet(SET_BRICK_STONE));
-        case CARD_SMITHY: return TextFormat("A blacksmith makes an iron tool from a tool and %g iron.", SettingGet(SET_FORGE_IRON));
+        case CARD_SMITHY: return TextFormat("Makes an iron tool from a tool, %g iron and %g coal.", SettingGet(SET_FORGE_IRON), SettingGet(SET_FORGE_COAL));
         case CARD_CHEF_HAT: return "Makes a human a cook, who bakes bread in a bakery.";
         case CARD_COOK: return "Bakes bread when there is flour in a bakery.";
         case CARD_BAKERY: return TextFormat("A cook bakes %g flour into 1 bread here.", SettingGet(SET_BREAD_FLOUR));
@@ -2557,8 +2576,8 @@ static const char *SiteNote(int index)
         case CARD_SAWMILL: return TextFormat("Sawmill with %d of %g wood. %g make 1 board.", stored[CROP_WOOD], SettingGet(SET_SITE_STORAGE), SettingGet(SET_BOARD_WOOD));
         case CARD_QUARRY: return TextFormat("A human digs up %g stone here, 1 every %gs.", SettingGet(SET_QUARRY_DIGS), SettingGet(SET_STONE_TIME));
         case CARD_BRICKYARD: return TextFormat("Brickyard with %d of %g stone. %g make 1 brick.", stored[CROP_STONE], SettingGet(SET_SITE_STORAGE), SettingGet(SET_BRICK_STONE));
-        case CARD_SMITHY: return TextFormat("Smithy. Iron: %d, hoes: %d, axes: %d. A tool takes %g iron.", stored[CROP_IRON],
-            FarmSiteHolds(stack, CARD_HOE), FarmSiteHolds(stack, CARD_AXE), SettingGet(SET_FORGE_IRON));
+        case CARD_SMITHY: return TextFormat("Smithy. Iron: %d, coal: %d, hoes: %d, axes: %d. A tool takes %g iron, %g coal.", stored[CROP_IRON], stored[CROP_COAL],
+            FarmSiteHolds(stack, CARD_HOE), FarmSiteHolds(stack, CARD_AXE), SettingGet(SET_FORGE_IRON), SettingGet(SET_FORGE_COAL));
         case CARD_BAKERY: return TextFormat("Bakery with %d of %g flour. %g make 1 bread.", stored[CROP_FLOUR], SettingGet(SET_SITE_STORAGE), SettingGet(SET_BREAD_FLOUR));
         case CARD_STABLE: return TextFormat("Stable with %d corn and %d carrots.", stored[CROP_CORN], stored[CROP_CARROT]);
         default: return (stack->count == 1) ? "A human came to live here." : TextFormat("%d houses. A human came to live in each.", stack->count);
@@ -2573,9 +2592,9 @@ static const char *SiteHint(int index)
     if (stack->cards[0] == CARD_BUCKET) return TextFormat("Fills up within %g cards of a well. Farmers take water out of it.", SettingGet(SET_WELL_REACH));
     if (stack->cards[0] == CARD_MILL) return "Drop wheat on it, then a human.";
     if (stack->cards[0] == CARD_SAWMILL) return "Drop wood on it. Only a carpenter can saw here.";
-    if (stack->cards[0] == CARD_QUARRY) return TextFormat("A miner takes %gs, and sometimes finds iron.", SettingGet(SET_MINER_TIME));
+    if (stack->cards[0] == CARD_QUARRY) return TextFormat("A miner takes %gs, and finds coal and iron with a pickaxe.", SettingGet(SET_MINER_TIME));
     if (stack->cards[0] == CARD_BRICKYARD) return "Drop stone on it. Only a mason can work here.";
-    if (stack->cards[0] == CARD_SMITHY) return "Drop iron and a hoe or axe on it. Only a blacksmith can work here.";
+    if (stack->cards[0] == CARD_SMITHY) return "Drop iron, coal and a hoe or axe on it, for a blacksmith.";
     if (stack->cards[0] == CARD_BAKERY) return "Drop flour on it. Only a cook can bake here.";
     return "Drag a human onto it.";
 }
@@ -2602,7 +2621,7 @@ static void DrawStackStatus(int index)
         if (HoldsTool(human)) DrawStatusNote("Drag and shake long to drop the tools.");
         else if (HumanCarries(human) > 0) DrawStatusNote("Drag and shake to drop the cards.");
         second = (stack->cards[0] == CARD_FARMER) ? "Harvests when free. Give it water and seeds to plant." :
-            (human->job == CARD_MINER) ? ((human->on < 0) ? "Drag it onto a quarry." : "Finds stone, and sometimes iron.") : (human->job != CARD_HUMAN) ? "Goes to work when a workshop has what it needs." : "Drag it onto a stack to work there.";
+            (human->job == CARD_MINER) ? ((human->on < 0) ? "Drag it onto a quarry. Give it a hammer or a pickaxe." : "Finds coal and iron with a pickaxe, and rarely a jewel with a hammer.") : (human->job != CARD_HUMAN) ? "Goes to work when a workshop has what it needs." : "Drag it onto a stack to work there.";
     } else if (StackIsAnimal(stack)) {
         const Animal *animal = &farm.animals[FarmAnimalOf(&farm, index)];
         DrawStatusLine(0, AnimalNote(animal), INK);

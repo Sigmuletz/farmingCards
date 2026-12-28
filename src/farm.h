@@ -41,7 +41,9 @@ typedef enum {
     CROP_BOARD,             // Sawn from wood in a sawmill
     CROP_STONE,             // Dug up in a quarry
     CROP_BRICK,             // Made from stone in a brickyard
-    CROP_IRON,              // Dug up in a quarry too, but only by a miner
+    CROP_COAL,              // Dug up by a miner with a pickaxe, for a smithy
+    CROP_JEWEL,             // Rarely found by a miner with a hammer
+    CROP_IRON,              // Dug up by a miner with a pickaxe
     CROP_COUNT
 } Crop;
 
@@ -72,10 +74,14 @@ typedef enum {
     CARD_BOARD,
     CARD_STONE,
     CARD_BRICK,
+    CARD_COAL,
+    CARD_JEWEL,
     CARD_IRON,
     CARD_HOE,           // Tools, in the same order as Tool. A human holds them.
     CARD_AXE,
-    CARD_IRON_HOE,      // The same tools, but they last longer. A blacksmith makes them.
+    CARD_HAMMER,
+    CARD_PICKAXE,
+    CARD_IRON_HOE,      // The same as the first two, but they last longer. A blacksmith makes them.
     CARD_IRON_AXE,
     CARD_STRAW_HAT,     // Hats turn a human into a farmer, cook and so on, in the same order as the cards below.
     CARD_CHEF_HAT,
@@ -87,7 +93,7 @@ typedef enum {
     CARD_FARMER,        // Plants and harvests without help
     CARD_COOK,          // Bakes bread in a bakery
     CARD_CARPENTER,     // Saws boards in a sawmill
-    CARD_MINER,         // Digs faster in a quarry, and finds iron
+    CARD_MINER,         // Digs faster in a quarry, and finds more with a hammer or pickaxe
     CARD_MASON,         // Makes bricks in a brickyard
     CARD_BLACKSMITH,    // Makes iron tools in a smithy
     CARD_RABBIT,        // Eats weeds, and turns carrots into fertilizer
@@ -104,7 +110,7 @@ typedef enum {
     CARD_SAWMILL,       // A carpenter saws wood into boards here
     CARD_QUARRY,        // Humans dig up stone here
     CARD_BRICKYARD,     // A mason turns stone into bricks here
-    CARD_SMITHY,        // A blacksmith turns a tool and iron into an iron tool here
+    CARD_SMITHY,        // A blacksmith turns a tool, iron and coal into an iron tool here
     CARD_STABLE,        // Has an enclosure for cows and horses, and keeps their food
     CARD_COUNT
 } Card;
@@ -114,6 +120,8 @@ typedef enum {
     TOOL_NONE = -1,
     TOOL_HOE,           // Clearing weeds, for farmers
     TOOL_AXE,           // Extra wood from trees
+    TOOL_HAMMER,        // Stone and sometimes a jewel, for miners
+    TOOL_PICKAXE,       // Coal and iron, for miners
     TOOL_COUNT
 } Tool;
 
@@ -312,7 +320,7 @@ int FarmHumanInHand(const Farm *farm, Card card, int index);    // Of the humans
 float FarmWorkProgress(const Farm *farm, int human);    // 0 to 1, for what he does now
 int HumanCarries(const Human *human);                   // All water, fertilizer, seeds and crops
 int HumanToolSlots(const Human *human);
-int ToolUses(Tool tool);                        // Weeds or trees that a new one lasts for
+int ToolUses(Tool tool);                        // Weeds, trees or digs that a new one lasts for
 Tool CardTool(Card card);                       // What this tool card does
 int ToolCardUses(Card card);                    // Like ToolUses, but iron tools last longer
 
@@ -339,7 +347,7 @@ const char *FarmCheckUpgrade(const Farm *farm);
 bool FarmUpgrade(Farm *farm);
 
 // Recipes: a pile with exactly these crops
-#define RECIPE_COUNT 21
+#define RECIPE_COUNT 23
 extern const Card RECIPES[RECIPE_COUNT];
 int RecipeNeeds(Card makes, Crop crop);
 

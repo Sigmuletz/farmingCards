@@ -1119,6 +1119,8 @@ static void TestCrafts(void)
 
     Craft2(&farm, CARD_CARPENTER_HAT, CARD_CLOTH, 2, CARD_WOOD, 5);
     Craft2(&farm, CARD_MINER_HAT, CARD_CLOTH, 2, CARD_STONE, 5);
+    Craft2(&farm, CARD_HAMMER, CARD_WOOD, 5, CARD_STONE, 5);
+    Craft2(&farm, CARD_PICKAXE, CARD_WOOD, 5, CARD_STONE, 10);
     Craft2(&farm, CARD_MASON_HAT, CARD_CLOTH, 2, CARD_BOARD, 5);
     Craft2(&farm, CARD_BRICKYARD, CARD_BOARD, 5, CARD_STONE, 5);
     Craft2(&farm, CARD_SMITH_HAT, CARD_CLOTH, 2, CARD_IRON, 5);
@@ -1141,7 +1143,7 @@ static void TestCrafts(void)
     Run(&farm, 16);
     CHECK(farm.crops[CROP_BOARD] == 52 && farm.crops[CROP_WOOD] == 46 && farm.humans[0].on < 0);
 
-    // Everyone digs up stone, 10 at a time. A miner is faster, and finds iron too.
+    // Everyone digs up stone, 10 at a time. A miner is faster.
     Wear(&farm, CARD_HUMAN);
     const int quarry = FarmGetFree(&farm, CARD_QUARRY, 300, 0);
     CHECK(!FarmStackCard(&farm, quarry, CARD_STONE) && FarmRestackCards(&farm, farm.humans[0].stack, 0, quarry) == 1);
@@ -1155,7 +1157,41 @@ static void TestCrafts(void)
         CHECK(farm.humans[0].on < 0 && FarmRestackCards(&farm, farm.humans[0].stack, 0, quarry) == 1);
         Run(&farm, 40.5f);
     }
-    CHECK(farm.crops[CROP_STONE] + farm.crops[CROP_IRON] == 310 && farm.crops[CROP_IRON] > 90 && farm.crops[CROP_IRON] < 145);
+    CHECK(farm.crops[CROP_STONE] == 260 && farm.crops[CROP_IRON] == 50 && farm.crops[CROP_COAL] == 50);
+
+    // With a pickaxe a miner digs up coal and iron instead, and with a hammer stone and rarely a jewel. Both wear out.
+    Human *miner = &farm.humans[0];
+    miner->tools[TOOL_PICKAXE] = 1000;
+    for (int i = 0; i < 20; i++) {
+        Run(&farm, 2);
+        CHECK(FarmRestackCards(&farm, miner->stack, 0, quarry) == 1);
+        Run(&farm, 40.5f);
+    }
+    CHECK(farm.crops[CROP_STONE] == 260 && miner->tools[TOOL_PICKAXE] == 800);
+    CHECK(farm.crops[CROP_IRON] + farm.crops[CROP_COAL] == 300 && farm.crops[CROP_IRON] > 115 && farm.crops[CROP_COAL] > 115);
+    CHECK(farm.crops[CROP_JEWEL] == 50);
+    miner->tools[TOOL_PICKAXE] = 0;
+    farm.items[CARD_HAMMER] = 1;
+    CHECK(FarmStackCard(&farm, miner->stack, CARD_HAMMER) && miner->tools[TOOL_HAMMER] == 30 && !FarmStackCard(&farm, miner->stack, CARD_AXE));
+    miner->tools[TOOL_HAMMER] = 1000;
+    for (int i = 0; i < 40; i++) {
+        Run(&farm, 2);
+        CHECK(FarmRestackCards(&farm, miner->stack, 0, quarry) == 1);
+        Run(&farm, 40.5f);
+    }
+    CHECK(farm.crops[CROP_STONE] + farm.crops[CROP_JEWEL] == 710 && farm.crops[CROP_JEWEL] > 50 && farm.crops[CROP_JEWEL] < 80);
+    miner->tools[TOOL_HAMMER] = 0;
+
+    // They do nothing for others.
+    Wear(&farm, CARD_HUMAN);
+    miner->tools[TOOL_PICKAXE] = 5;
+    farm.crops[CROP_STONE] = 50;
+    const int coal = farm.crops[CROP_COAL];
+    Run(&farm, 2);
+    FarmRestackCards(&farm, miner->stack, 0, quarry);
+    Run(&farm, 81);
+    CHECK(farm.crops[CROP_STONE] == 60 && farm.crops[CROP_COAL] == coal && miner->tools[TOOL_PICKAXE] == 5);
+    miner->tools[TOOL_PICKAXE] = 0;
 
     // A mason turns 2 stone into 1 brick, and nobody else can.
     const int brickyard = FarmGetFree(&farm, CARD_BRICKYARD, 600, 300);
@@ -1168,18 +1204,21 @@ static void TestCrafts(void)
     Run(&farm, 16);
     CHECK(farm.crops[CROP_BRICK] == 52 && farm.crops[CROP_STONE] == 46 && farm.humans[0].on < 0 && CardCoins(CARD_BRICK) == 12);
 
-    // A blacksmith turns a hoe or axe and 3 iron into an iron one, which lasts for 50 uses.
+    // A blacksmith turns a hoe or axe, 3 iron and 2 coal into an iron one, which lasts for 50 uses.
     const int smithy = FarmGetFree(&farm, CARD_SMITHY, 600, 0);
-    farm.crops[CROP_IRON] = 50;
+    farm.crops[CROP_IRON] = farm.crops[CROP_COAL] = 50;
     Wear(&farm, CARD_BLACKSMITH);
     CHECK(FarmStackCard(&farm, smithy, CARD_AXE) && FarmStackCard(&farm, smithy, CARD_HOE) && !FarmStackCard(&farm, smithy, CARD_IRON_HOE) && !FarmStackCard(&farm, smithy, CARD_WOOD));
     CHECK(FarmInHand(&farm, CARD_AXE) == 4 && FarmInHand(&farm, CARD_HOE) == 4 && FarmSiteHolds(&farm.stacks[smithy], CARD_AXE) == 1);
     Run(&farm, 3);
     CHECK(farm.humans[0].on < 0);
     for (int i = 0; i < 7; i++) CHECK(FarmStackCard(&farm, smithy, CARD_IRON));
+    Run(&farm, 15);
+    CHECK(farm.humans[0].on < 0 && farm.crops[CROP_IRON] == 50);      // No coal yet
+    for (int i = 0; i < 5; i++) CHECK(FarmStackCard(&farm, smithy, CARD_COAL));
     Run(&farm, 30);
     CHECK(farm.items[CARD_IRON_HOE] == 1 && farm.items[CARD_IRON_AXE] == 1 && farm.items[CARD_HOE] == 4 && farm.items[CARD_AXE] == 4);
-    CHECK(farm.crops[CROP_IRON] == 44 && FarmSiteHolds(&farm.stacks[smithy], CARD_IRON) == 1 && farm.humans[0].on < 0);
+    CHECK(farm.crops[CROP_COAL] == 46 && farm.crops[CROP_IRON] == 44 && FarmSiteHolds(&farm.stacks[smithy], CARD_IRON) == 1 && farm.humans[0].on < 0);
     CHECK(FarmStackCard(&farm, farm.humans[0].stack, CARD_IRON_AXE) && farm.humans[0].tools[TOOL_AXE] == 50 && FarmInHand(&farm, CARD_IRON_AXE) == 0);
     CHECK(MarketLevel(CARD_IRON_AXE) < 0 && !FarmStackCard(&farm, farm.humans[0].stack, CARD_IRON_HOE));
 }

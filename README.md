@@ -87,20 +87,24 @@ tools, cherry seeds, acorns and flax seeds. The third costs 60 and adds cows and
 | Cloth | 5 fiber | For the hats below. 10 fiber make 2 cloth at once, and so on |
 | Work cap | 5 wood, 2 cloth | Makes a human a carpenter |
 | Sawmill | 15 wood | A carpenter saws wood into boards |
-| Quarry | 5 boards, 5 wood | Humans dig up stone, and miners also find iron |
+| Quarry | 5 boards, 5 wood | Humans dig up stone, and miners also coal and iron |
 | Miner's hat | 2 cloth, 5 stone | Makes a human a miner |
+| Hammer | 5 wood, 5 stone | A miner digs up stone with it, and rarely a jewel |
+| Pickaxe | 5 wood, 10 stone | A miner digs up coal and iron with it |
 | Mason's hat | 2 cloth, 5 boards | Makes a human a mason |
 | Brickyard | 5 boards, 5 stone | A mason makes stone into bricks |
 | Smithy | 5 boards, 10 stone | A blacksmith makes iron tools |
 | Smith's hat | 2 cloth, 5 iron | Makes a human a blacksmith |
 
 **Tools** are cards. Drop one on a human, who then holds it in the lower part of the
-card. A human holds 1 tool, and a farmer 2. Each lasts for 10 uses.
+card. A human holds 1 tool, and a farmer 2. Hoes and axes last for 10 uses, hammers and
+pickaxes for 30.
 
 - **Hoe**: for a farmer with seeds, who then plants all free soil first and clears weeds
   after that, to plant there too. Without seeds the farmer leaves weeds alone.
 - **Axe**: gives 1 extra wood from every apple, cherry or oak tree that this human
   harvests. Other crops don't wear it.
+- **Hammer** and **pickaxe**: for a miner in a quarry, see the crafts below. You make them yourself.
 
 **Farmers.** Drop a straw hat on a human to make a farmer, who holds 2 tools. Drop
 water and seeds on a farmer to start planting: the farmer plants and waters the
@@ -167,13 +171,14 @@ who carries carrots on it. A mule eats when the bar on its card is half empty. H
 
 1. A **carpenter** saws 2 wood into 1 board in a sawmill.
 2. Every human can dig up stone in a **quarry**, 1 in 8 seconds. After 10 digs they leave, so
-   drag them back for more. A **miner** needs 4 seconds, and 1 in 3 digs gives iron instead.
+   drag them back for more. A **miner** needs 4 seconds. With a pickaxe a miner finds coal and
+   iron instead of stone, and with a hammer stone and rarely (3%) a jewel, worth 100 coins.
 3. A **mason** makes 2 stone into 1 brick in a brickyard. A brick is worth 12 coins.
-4. A **blacksmith** turns 3 iron and a hoe or axe into an iron hoe or iron axe in a smithy.
+4. A **blacksmith** turns 3 iron, 2 coal and a hoe or axe into an iron hoe or iron axe in a smithy.
    Iron tools last for 50 uses.
 
-Drop the wood, stone, iron and tools on the sawmill, the brickyard and the smithy yourself.
-Carpenters, masons and blacksmiths then go there without help. Horses carry wood, boards, stone, bricks and iron, but mules
+Drop the wood, stone, iron, coal and tools on the sawmill, the brickyard and the smithy yourself.
+Carpenters, masons and blacksmiths then go there without help. Horses carry wood, boards, stone, bricks, coal and iron, but mules
 don't.
 
 **Storage.** Drop crops on a warehouse and seeds on a seed vault. **Shift-drag** the
