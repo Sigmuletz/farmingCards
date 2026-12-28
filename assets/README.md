@@ -15,10 +15,10 @@ the game again. To change a picture, replace the file, keep its name, and build 
 | --- | --- | --- |
 | `crops` | Growing wheat, corn, carrots and apple, cherry and oak trees. 1 is a sprout and 5 is ripe. Also the weeds. | 128x128 |
 | `items` | Harvested crops, seeds, soil, water, sun, fertilizer, hats, coin | 128x128 |
-| `tools` | Hoe, axe, bucket | 128x128 |
-| `people` | Human, farmer, cook, carpenter, miner and blacksmith | 128x128 |
+| `tools` | Hoe, axe, hammer, pickaxe, bucket | 128x128 |
+| `people` | Human, farmer, cook, carpenter, miner, mason and blacksmith | 128x128 |
 | `animals` | Mule, rabbit, cow and horse | 128x128 |
-| `buildings` | Market, warehouse, seed vault, well, house, mill, bakery, sawmill, quarry, smithy and stable. `-building` is half built. | 128x128 |
+| `buildings` | Market, warehouse, seed vault, well, house, mill, bakery, sawmill, quarry, brickyard, smithy and stable. `-building` is half built. | 128x128 |
 | `plot` | The sky and the ground behind a plant on a soil card | 186x216 and 186x66 |
 | `cards` | Empty cards in the hand: `seed`, `crop`, and `basic` for all others | 240x312 |
 | `cards` | The same cards on the board, with `small-` in front | 70x91 |
@@ -27,6 +27,8 @@ the game again. To change a picture, replace the file, keep its name, and build 
 - `sprites-outlined` was made with Krea 2 Turbo in ComfyUI. Its empty cards are the ones
   from `sprites`. To make more in the same style, see
   [tools/sprites-outlined](../tools/sprites-outlined/README.md).
+- The mason, the hat and the brickyard are the carpenter, the work cap and the smithy in other
+  colors. The coal is the stone. The bricks, jewel, hammer and pickaxe were drawn by a script.
 - `sprites` is all pixel art, saved bigger than it is drawn. Icons are 32x32 pixels, saved
   4 times as big. Seeds and the coin are 16x16, saved 8 times as big, because the game
   shows them small. Empty cards are 60x78, saved 4 times as big.

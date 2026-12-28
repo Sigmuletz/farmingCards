@@ -12,7 +12,7 @@
 
 const Card RECIPES[RECIPE_COUNT] = { CARD_STRAW_HAT, CARD_BUCKET, CARD_WAREHOUSE, CARD_SEED_VAULT, CARD_WELL, CARD_HOUSE,
     CARD_MULE, CARD_RABBIT, CARD_MILL, CARD_STABLE, CARD_BAKERY, CARD_CHEF_HAT, CARD_CLOTH,
-    CARD_CARPENTER_HAT, CARD_SAWMILL, CARD_QUARRY, CARD_MINER_HAT, CARD_SMITHY, CARD_SMITH_HAT };
+    CARD_CARPENTER_HAT, CARD_SAWMILL, CARD_QUARRY, CARD_MINER_HAT, CARD_HAMMER, CARD_PICKAXE, CARD_MASON_HAT, CARD_BRICKYARD, CARD_SMITHY, CARD_SMITH_HAT };
 
 // What humans make in workshops out of what you put there
 typedef struct {
@@ -26,6 +26,7 @@ static const Craft CRAFTS[] = {
     { CARD_MILL, CARD_HUMAN, CROP_WHEAT, CROP_FLOUR, SET_FLOUR_WHEAT, SET_FLOUR_TIME },
     { CARD_BAKERY, CARD_COOK, CROP_FLOUR, CROP_BREAD, SET_BREAD_FLOUR, SET_BREAD_TIME },
     { CARD_SAWMILL, CARD_CARPENTER, CROP_WOOD, CROP_BOARD, SET_BOARD_WOOD, SET_BOARD_TIME },
+    { CARD_BRICKYARD, CARD_MASON, CROP_STONE, CROP_BRICK, SET_BRICK_STONE, SET_BRICK_TIME },
     { CARD_SMITHY, CARD_BLACKSMITH, CROP_IRON, CROP_IRON, SET_FORGE_IRON, SET_FORGE_TIME },
 };
 
@@ -100,6 +101,9 @@ int CardCoins(Card card)
     if (card == CARD_CLOTH) return (int)SettingGet(SET_CLOTH_COINS);
     if (card == CARD_BOARD) return (int)SettingGet(SET_BOARD_COINS);
     if (card == CARD_STONE) return (int)SettingGet(SET_STONE_COINS);
+    if (card == CARD_BRICK) return (int)SettingGet(SET_BRICK_COINS);
+    if (card == CARD_COAL) return (int)SettingGet(SET_COAL_COINS);
+    if (card == CARD_JEWEL) return (int)SettingGet(SET_JEWEL_COINS);
     if (card == CARD_IRON) return (int)SettingGet(SET_IRON_COINS);
     if (IsCropCard(card)) return (int)SettingGet(CropSetting(CardCrop(card), SET_WHEAT_COINS));
     return 0;
@@ -164,6 +168,22 @@ int RecipeNeeds(Card makes, Crop crop)
         case CARD_MINER_HAT:
             if (crop == CROP_CLOTH) setting = SET_MINER_CLOTH;
             if (crop == CROP_STONE) setting = SET_MINER_STONE;
+            break;
+        case CARD_HAMMER:
+            if (crop == CROP_WOOD) setting = SET_HAMMER_WOOD;
+            if (crop == CROP_STONE) setting = SET_HAMMER_STONE;
+            break;
+        case CARD_PICKAXE:
+            if (crop == CROP_WOOD) setting = SET_PICKAXE_WOOD;
+            if (crop == CROP_STONE) setting = SET_PICKAXE_STONE;
+            break;
+        case CARD_MASON_HAT:
+            if (crop == CROP_CLOTH) setting = SET_MASON_CLOTH;
+            if (crop == CROP_BOARD) setting = SET_MASON_BOARDS;
+            break;
+        case CARD_BRICKYARD:
+            if (crop == CROP_BOARD) setting = SET_BRICKYARD_BOARDS;
+            if (crop == CROP_STONE) setting = SET_BRICKYARD_STONE;
             break;
         case CARD_SMITHY:
             if (crop == CROP_BOARD) setting = SET_SMITHY_BOARDS;
@@ -484,10 +504,10 @@ bool MuleIsFull(const Animal *mule)
 
 static bool IsHeavy(Card card)
 {
-    return card == CARD_WOOD || card == CARD_BOARD || card == CARD_STONE || card == CARD_IRON;
+    return card == CARD_WOOD || card == CARD_BOARD || card == CARD_STONE || card == CARD_BRICK || card == CARD_COAL || card == CARD_IRON;
 }
 
-// Mules only carry what goes in a warehouse or seed vault, and leave wood, stone and iron to horses.
+// Mules only carry what goes in a warehouse or seed vault, and leave wood, stone, bricks, coal and iron to horses.
 static bool Carries(const Animal *animal, Card card)
 {
     if (animal->card == CARD_HORSE && (IsHeavy(card) || card == CARD_WATER || card == CARD_FERTILIZER)) return true;
@@ -550,7 +570,7 @@ int ToolUses(Tool tool)
 
 Tool CardTool(Card card)
 {
-    return (Tool)((card - CARD_HOE)%TOOL_COUNT);
+    return (Tool)(card - ((card >= CARD_IRON_HOE) ? CARD_IRON_HOE : CARD_HOE));
 }
 
 int ToolCardUses(Card card)
@@ -573,10 +593,21 @@ static bool TakeForPlot(Farm *farm, Human *human, Card card)
     return true;
 }
 
+// Takes the most worn tool of this type that isn't in use, and returns its uses.
+static int TakeTool(Farm *farm, Card card)
+{
+    const int uses = ToolCardUses(card);
+    const int worn = (farm->worn[card] < uses) ? farm->worn[card] : uses - 1;
+    farm->worn[card] -= worn;
+    farm->items[card]--;
+    return uses - worn;
+}
+
 static void WearTool(Farm *farm, Human *human, Tool tool)
 {
     farm->toolPlotsUsed[tool]++;
-    if (--human->tools[tool] > 0) return;
+    if (--human->tools[tool] < human->iron[tool]) human->iron[tool] = human->tools[tool];
+    if (human->tools[tool] > 0) return;
     const Stack *stack = &farm->stacks[human->stack];
     AddEvent(farm, (Event){ .type = EVENT_WORN, .x = stack->x, .y = stack->y, .card = (Card)(CARD_HOE + (int)tool) });
 }
@@ -642,7 +673,7 @@ int BuildingStorage(Card building)
 static bool SiteTakes(Card site, Card card)
 {
     if (site == CARD_BUCKET) return card == CARD_WATER;
-    if (site == CARD_SMITHY && (card == CARD_HOE || card == CARD_AXE)) return true;
+    if (site == CARD_SMITHY && (card == CARD_HOE || card == CARD_AXE || card == CARD_COAL)) return true;
     if (CraftAt(site) != NULL) return card == CropCard(CraftAt(site)->from);
     return site == CARD_STABLE && (card == CARD_CORN || card == CARD_CARROT);
 }
@@ -1296,9 +1327,9 @@ static float DistanceToPlots(const Farm *farm, const Stack *card, const bool plo
     return best;
 }
 
-static bool IsNearPlots(const Farm *farm, const Animal *animal, const bool plots[MAX_STACKS])
+bool FarmReachesField(const Farm *farm, float x, float y, const bool field[MAX_STACKS])
 {
-    return DistanceToPlots(farm, &farm->stacks[animal->stack], plots) <= (float)SettingGet(SET_MULE_REACH);
+    return DistanceToPlots(farm, &(Stack){ .x = x, .y = y }, field) <= (float)SettingGet(SET_MULE_REACH);
 }
 
 static void TakeWater(Human *human, Stack *bucket, int count)
@@ -1371,7 +1402,8 @@ static bool IsSupplied(const Stack *stack)
     const Craft *craft = CraftAt(stack->cards[0]);
     const int *stored = stack->buildings[0].stored;
     if (craft == NULL || stored[craft->from] < (int)SettingGet(craft->needs)) return false;
-    return craft->site != CARD_SMITHY || stored[SitePlace(CARD_HOE)] + stored[SitePlace(CARD_AXE)] > 0;
+    if (craft->site != CARD_SMITHY) return true;
+    return stored[CROP_COAL] >= (int)SettingGet(SET_FORGE_COAL) && stored[SitePlace(CARD_HOE)] + stored[SitePlace(CARD_AXE)] > 0;
 }
 
 // Can he make something in this workshop now, or dig in this quarry?
@@ -1389,7 +1421,8 @@ static const char *WhyNoCraft(const Human *human, Card site)
     switch (site) {
         case CARD_BAKERY: return can ? "Put flour in the bakery first" : "Only a cook can bake. Make a chef's hat.";
         case CARD_SAWMILL: return can ? "Put wood in the sawmill first" : "Only a carpenter can saw. Make a carpenter cap.";
-        case CARD_SMITHY: return can ? "Put iron and a hoe or axe in the smithy first" : "Only a blacksmith can work here. Make a smith's hat.";
+        case CARD_BRICKYARD: return can ? "Put stone in the brickyard first" : "Only a mason can make bricks. Make a mason's hat.";
+        case CARD_SMITHY: return can ? "Put iron, coal and a hoe or axe in the smithy first" : "Only a blacksmith can work here. Make a smith's hat.";
         default: return "Put wheat in the mill first";
     }
 }
@@ -1636,7 +1669,7 @@ static float WorkTime(const Human *human, const Stack *stack)
     if (CraftAt(stack->cards[0]) != NULL) return (float)SettingGet(CraftAt(stack->cards[0])->time);
     if (stack->cards[0] == CARD_QUARRY) return (float)SettingGet((human->job == CARD_MINER) ? SET_MINER_TIME : SET_STONE_TIME);
     if (human->making == CARD_CLOTH) return (float)SettingGet(SET_CLOTH_TIME)*stack->count/RecipeNeeds(CARD_CLOTH, CROP_FIBER);
-    if (IsHatCard(human->making) || human->making == CARD_BUCKET) return (float)SettingGet(SET_HAT_TIME);
+    if (IsHatCard(human->making) || IsToolCard(human->making) || human->making == CARD_BUCKET) return (float)SettingGet(SET_HAT_TIME);
     return (human->making != CARD_NONE) ? (float)SettingGet(SET_BUILD_TIME) : 0;
 }
 
@@ -1657,7 +1690,7 @@ static void PutMade(Farm *farm, int index, Card card, int count)
     *stack = (Stack){ .x = stack->x, .y = stack->y, .count = count };
     for (int i = 0; i < count; i++) stack->cards[i] = card;
     if (IsCropCard(card)) GainCrops(farm, CardCrop(card), count);
-    if (IsHatCard(card)) farm->items[card]++;
+    if (IsHatCard(card) || IsToolCard(card)) farm->items[card]++;
     if (IsAnimalCard(card)) farm->animals[farm->animalCount++] = (Animal){ .card = card, .stack = index, .target = -1, .pen = -1 };
     Settle(farm, index);        // A stable is wider than the pile
     AddEvent(farm, (Event){ .type = EVENT_MADE, .x = stack->x, .y = stack->y, .card = card });
@@ -1702,20 +1735,29 @@ static void Produce(Farm *farm, Stack *site)
         GiveGoods(farm, site, craft->to);
         return;
     }
+    stored[CROP_COAL] -= (int)SettingGet(SET_FORGE_COAL);
+    farm->crops[CROP_COAL] -= (int)SettingGet(SET_FORGE_COAL);
     const Card tool = (stored[SitePlace(CARD_HOE)] > 0) ? CARD_HOE : CARD_AXE;
     const Card iron = (Card)(CARD_IRON_HOE + (int)CardTool(tool));
     stored[SitePlace(tool)]--;
-    farm->items[tool]--;
+    TakeTool(farm, tool);
     farm->cardsUsed[tool]++;
     farm->items[iron]++;
     AddEvent(farm, (Event){ .type = EVENT_MADE, .x = site->x, .y = site->y, .card = iron });
 }
 
-// Everyone finds stone in a quarry. A miner sometimes finds iron instead.
-static void Dig(Farm *farm, const Human *human, const Stack *quarry)
+// Everyone finds stone in a quarry. A miner with a pickaxe finds coal and iron instead, and one with a hammer rarely a jewel.
+static void Dig(Farm *farm, Human *human, const Stack *quarry)
 {
-    const bool iron = human->job == CARD_MINER && RandomPercent(farm) < (int)SettingGet(SET_IRON_CHANCE);
-    GiveGoods(farm, quarry, iron ? CROP_IRON : CROP_STONE);
+    Crop found = CROP_STONE;
+    if (human->job == CARD_MINER && human->tools[TOOL_PICKAXE] > 0) {
+        found = (RandomPercent(farm) < (int)SettingGet(SET_IRON_CHANCE)) ? CROP_IRON : CROP_COAL;
+        WearTool(farm, human, TOOL_PICKAXE);
+    } else if (human->job == CARD_MINER && human->tools[TOOL_HAMMER] > 0) {
+        if (RandomPercent(farm) < (int)SettingGet(SET_JEWEL_CHANCE)) found = CROP_JEWEL;
+        WearTool(farm, human, TOOL_HAMMER);
+    }
+    GiveGoods(farm, quarry, found);
 }
 
 static void HarvestPlot(Farm *farm, Stack *stack, Human *human);
@@ -2023,7 +2065,8 @@ static const char *CheckSite(const Stack *stack, Card card)
         case CARD_BAKERY: return "A bakery only takes flour, and a cook to bake it";
         case CARD_SAWMILL: return "A sawmill only takes wood, and a carpenter to saw it";
         case CARD_QUARRY: return "A quarry only takes a human, who digs there";
-        case CARD_SMITHY: return "A smithy takes iron, a hoe or an axe, and a blacksmith";
+        case CARD_BRICKYARD: return "A brickyard only takes stone, and a mason to make bricks";
+        case CARD_SMITHY: return "A smithy takes iron, coal, a hoe or an axe, and a blacksmith";
         case CARD_STABLE: return "A stable only takes corn and carrots, to feed its animals";
         default: return "A house takes no cards";
     }
@@ -2036,7 +2079,7 @@ static const char *CheckGive(const Human *human, Card card)
         int held = 0;
         for (int tool = 0; tool < TOOL_COUNT; tool++) held += human->tools[tool] > 0;
         if (human->tools[CardTool(card)] > 0 || held < HumanToolSlots(human)) return NULL;
-        return "A human holds 1 tool. A straw hat makes it 2.";
+        return "Its hands are full. Drag and shake it long to drop a tool.";
     }
     if (IsSupply(card) || IsCropCard(card)) return CanCarryMore(human) ? NULL : "This human can't carry more";
     return "A human can't use this";
@@ -2096,10 +2139,13 @@ static void PushCard(Farm *farm, int index, Card card)
             human->carried[card]++;
             return;
         }
-        farm->items[card]--;
         farm->cardsUsed[card]++;
-        if (IsToolCard(card)) human->tools[CardTool(card)] += ToolCardUses(card);
-        else {
+        if (IsToolCard(card)) {
+            const int uses = TakeTool(farm, card);
+            human->tools[CardTool(card)] += uses;
+            if (card >= CARD_IRON_HOE) human->iron[CardTool(card)] += uses;
+        } else {
+            farm->items[card]--;
             human->job = (Card)(CARD_FARMER + (card - CARD_STRAW_HAT));
             stack->cards[0] = human->job;
         }
@@ -2180,6 +2226,26 @@ bool FarmStackCard(Farm *farm, int index, Card card)
     return true;
 }
 
+// Drops all these cards in piles near this place, and returns how many.
+static int DropCards(Farm *farm, int cards[CARD_COUNT], float x, float y)
+{
+    const int total = CountCards(cards);
+
+    int left = total;
+    int pile = -1;
+    for (Card card = 0; card < CARD_COUNT; card++) {
+        for (; cards[card] > 0; left--) {
+            if (pile < 0 || farm->stacks[pile].count == MAX_STACK_CARDS) {
+                const int size = (left < MAX_STACK_CARDS) ? left : MAX_STACK_CARDS;
+                pile = NewStack(farm, x, y, BOARD_CARD_HEIGHT + (size - 1)*(float)STACK_STEP);
+            }
+            cards[card]--;        // Without a pile it is in the hand now
+            if (pile >= 0) PushCard(farm, pile, card);
+        }
+    }
+    return total;
+}
+
 int FarmDropCarried(Farm *farm, int index, int first, float x, float y)
 {
     if (index < 0 || index >= MAX_STACKS) return 0;
@@ -2195,21 +2261,29 @@ int FarmDropCarried(Farm *farm, int index, int first, float x, float y)
             farm->stacks[index].buildings[i].stored[0] = 0;
         }
     }
-    const int total = CountCards(carried);
+    return DropCards(farm, carried, x, y);
+}
 
-    int left = total;
-    int pile = -1;
-    for (Card card = 0; card < CARD_COUNT; card++) {
-        for (; carried[card] > 0; left--) {
-            if (pile < 0 || farm->stacks[pile].count == MAX_STACK_CARDS) {
-                const int cards = (left < MAX_STACK_CARDS) ? left : MAX_STACK_CARDS;
-                pile = NewStack(farm, x, y, BOARD_CARD_HEIGHT + (cards - 1)*(float)STACK_STEP);
-            }
-            carried[card]--;        // Without a pile it is in the hand now
-            if (pile >= 0) PushCard(farm, pile, card);
+int FarmDropTools(Farm *farm, int index, float x, float y)
+{
+    const int owner = FarmHumanOf(farm, index);
+    if (owner < 0) return 0;
+    Human *human = &farm->humans[owner];
+    int cards[CARD_COUNT] = { 0 };
+    for (int tool = 0; tool < TOOL_COUNT; tool++) {
+        for (int iron = 0; iron < 2; iron++) {
+            const int left = iron ? human->iron[tool] : human->tools[tool] - human->iron[tool];
+            if (left <= 0) continue;
+            const Card card = (Card)((iron ? CARD_IRON_HOE : CARD_HOE) + tool);
+            const int count = (left + ToolCardUses(card) - 1)/ToolCardUses(card);
+            cards[card] = count;
+            farm->items[card] += count;
+            farm->worn[card] += count*ToolCardUses(card) - left;
+            farm->cardsUsed[card] -= count;     // They get used again
         }
+        human->tools[tool] = human->iron[tool] = 0;
     }
-    return total;
+    return DropCards(farm, cards, x, y);
 }
 
 bool FarmMovePlots(Farm *farm, const bool moving[MAX_STACKS], int index, float x, float y)
@@ -2464,7 +2538,7 @@ static void LoadHarvest(Farm *farm, const Stack *stack, Harvest harvest)
     FarmField(farm, (int)(stack - farm->stacks), field);
     for (int i = 0; i < farm->animalCount; i++) {
         Animal *mule = &farm->animals[i];
-        if (!CanLoad(mule) || !IsNearPlots(farm, mule, field)) continue;
+        if (!CanLoad(mule) || !FarmReachesField(farm, farm->stacks[mule->stack].x, farm->stacks[mule->stack].y, field)) continue;
         harvest.yield -= LoadMule(farm, mule, CropCard(harvest.crop), harvest.yield, stack->x, stack->y);
         harvest.seeds -= LoadMule(farm, mule, (Card)(CARD_WHEAT_SEED + (int)harvest.crop), harvest.seeds, stack->x, stack->y);
         harvest.wood -= LoadMule(farm, mule, CARD_WOOD, harvest.wood, stack->x, stack->y);
